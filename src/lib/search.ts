@@ -1,4 +1,4 @@
-import { MODULES, type Tab } from './nav';
+import { ALL_TABS, type Tab } from './nav';
 
 /**
  * Forgiving, synonym-aware search so kitchen words find the right checks:
@@ -50,12 +50,10 @@ const MODULE_KEYWORDS: Partial<Record<Tab, string>> = {
   cleaning: 'clean sanitising maintenance schedule',
   cooking: 'cook validation poultry mince reheating',
   cooling: 'cool chill blast cooling',
-  kitchen: 'tasks jobs roster prep',
   suppliers: 'delivery deliveries receiving goods invoices',
   staff: 'training sickness hygiene team',
   allergens: 'allergen allergy matrix menu',
   calibration: 'thermometer probe calibrate ice point',
-  proven: 'proven cooking methods audit',
   complaints: 'complaint customer feedback',
   incidents: 'incident accident recall pest',
   review: '4-week review fcp verification',
@@ -88,7 +86,7 @@ export function matchesSearch(query: string, haystack: string): boolean {
 }
 
 export interface SearchHit {
-  id: Tab | 'chiller-grid';
+  id: Tab | 'chiller-grid' | 'guided' | 'trust';
   label: string;
   desc: string;
 }
@@ -99,7 +97,13 @@ export function searchModules(query: string): SearchHit[] {
   if (matchesSearch(query, 'chiller grid all fridges temperature checks freezer refrigeration')) {
     hits.push({ id: 'chiller-grid', label: 'Chiller grid', desc: 'All fridges & freezers on one screen' });
   }
-  for (const m of MODULES) {
+  if (matchesSearch(query, 'guided checks tap go fridge by fridge automated')) {
+    hits.push({ id: 'guided', label: 'Guided checks', desc: 'Tap & go, fridge by fridge' });
+  }
+  if (matchesSearch(query, 'pin sign off audit trail verifier score certificates expiry closed days trust settings')) {
+    hits.push({ id: 'trust', label: 'Trust & verifier', desc: 'PIN, audit trail, certificates, closed days' });
+  }
+  for (const m of ALL_TABS) {
     if (matchesSearch(query, `${m.label} ${m.short} ${m.desc} ${MODULE_KEYWORDS[m.id] ?? ''}`)) {
       hits.push({ id: m.id, label: m.label, desc: m.desc });
     }

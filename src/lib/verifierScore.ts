@@ -6,7 +6,6 @@ import type { Tab } from './nav';
 import { loadClosedRanges, openDatesBetween, shiftDate } from './closedDays';
 import { expiryAlerts, loadCertificates } from './expiry';
 import { analyseTrends } from './trends';
-import { listCorrectiveActions } from './correctiveActions';
 import { backupStatus } from './backupStatus';
 import { pinsEnabled } from './pinAuth';
 
@@ -53,7 +52,7 @@ export interface ScoreInput {
 export interface ScoreFix {
   id: string;
   message: string;
-  tab?: Tab;
+  tab?: Tab | 'trust';
   points: number; // points this fix would recover (approx.)
 }
 
@@ -98,7 +97,7 @@ export function computeVerifierScore(input: ScoreInput): VerifierScore {
       fixes.push({
         id: 'records',
         message: `${missing} daily check${missing === 1 ? '' : 's'} missing in the last ${input.windowDays} days (${input.openDays} open days). Keep temps, diary and cleaning logged every open day.`,
-        tab: 'today',
+        tab: 'home',
         points: round1(SCORE_WEIGHTS.records * (1 - ratio)),
       });
     }
@@ -110,7 +109,7 @@ export function computeVerifierScore(input: ScoreInput): VerifierScore {
     fixes.push({
       id: 'corrective',
       message: `Close out ${input.openFollowUps} corrective action${input.openFollowUps === 1 ? '' : 's'} still marked as needing follow-up.`,
-      tab: 'records',
+      tab: 'temps',
       points: Math.min(SCORE_WEIGHTS.corrective, input.openFollowUps * 5),
     });
   }
@@ -120,8 +119,8 @@ export function computeVerifierScore(input: ScoreInput): VerifierScore {
     add('certificates', 'Certificates in date', SCORE_WEIGHTS.certificates / 2);
     fixes.push({
       id: 'certs-none',
-      message: 'Add supplier certificates, staff training and venue registration expiry dates on Verify.',
-      tab: 'verify',
+      message: 'Add supplier certificates, staff training and venue registration expiry dates in Trust & verifier.',
+      tab: 'trust',
       points: SCORE_WEIGHTS.certificates / 2,
     });
   } else {
@@ -131,7 +130,7 @@ export function computeVerifierScore(input: ScoreInput): VerifierScore {
       fixes.push({
         id: 'certs-expired',
         message: `Renew ${input.expiredCerts} expired certificate${input.expiredCerts === 1 ? '' : 's'} before verification.`,
-        tab: 'verify',
+        tab: 'trust',
         points: Math.min(SCORE_WEIGHTS.certificates, input.expiredCerts * 7.5),
       });
     }
@@ -139,7 +138,7 @@ export function computeVerifierScore(input: ScoreInput): VerifierScore {
       fixes.push({
         id: 'certs-soon',
         message: `${input.expiringCerts} certificate${input.expiringCerts === 1 ? '' : 's'} expire within 30 days — book renewals now.`,
-        tab: 'verify',
+        tab: 'trust',
         points: Math.min(SCORE_WEIGHTS.certificates, input.expiringCerts * 2.5),
       });
     }
@@ -151,8 +150,8 @@ export function computeVerifierScore(input: ScoreInput): VerifierScore {
   if (input.trendBad + input.trendWarn > 0) {
     fixes.push({
       id: 'trends',
-      message: `Check ${input.trendBad + input.trendWarn} unit${input.trendBad + input.trendWarn === 1 ? '' : 's'} with temperature trend warnings on Today.`,
-      tab: 'today',
+      message: `Check ${input.trendBad + input.trendWarn} unit${input.trendBad + input.trendWarn === 1 ? '' : 's'} with temperature trend warnings on Home.`,
+      tab: 'home',
       points: Math.min(SCORE_WEIGHTS.trends, trendLost),
     });
   }
@@ -165,7 +164,7 @@ export function computeVerifierScore(input: ScoreInput): VerifierScore {
       message: input.backup === 'never'
         ? 'Back up your records — they live on this device only.'
         : 'Back up again — your last backup is over a week old.',
-      tab: 'settings',
+      tab: 'trust',
       points: input.backup === 'never' ? 10 : 6,
     });
   }
@@ -175,8 +174,8 @@ export function computeVerifierScore(input: ScoreInput): VerifierScore {
   if (!input.pinOn) {
     fixes.push({
       id: 'pin',
-      message: 'Turn on PIN sign-off in Settings so records show who recorded them.',
-      tab: 'settings',
+      message: 'Turn on PIN sign-off in Trust & verifier so records show who recorded them.',
+      tab: 'trust',
       points: 10,
     });
   }
@@ -226,7 +225,12 @@ export function gatherVerifierScore(today: string): VerifierScore {
     completedChecks,
     openDays: openDays.length,
     windowDays,
-    openFollowUps: listCorrectiveActions().filter((a) => a.followUpNeeded).length,
+    openFollowUps: records.filter((r) => {
+      const unit = units.find((u) => u.id === r.unitId);
+      const v = parseFloat(r.temperature);
+      return unit && r.date >= from && !Number.isNaN(v) &&
+        (v < unit.minTemp || v > unit.maxTemp) && !r.correctiveAction;
+    }).length,
     expiredCerts: alerts.filter((a) => a.state === 'expired').length,
     expiringCerts: alerts.filter((a) => a.state === 'due-soon').length,
     certsRecorded: certs.length,

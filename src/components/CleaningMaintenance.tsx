@@ -3,6 +3,8 @@ import { load, save } from '../lib/storage';
 import { Plus, Trash2, Sparkles, Wrench } from 'lucide-react';
 import { format } from 'date-fns';
 import { STORAGE_KEYS } from '../lib/storageKeys';
+import { appendAudit } from '../lib/auditTrail';
+import { unsignedSignOff } from '../lib/pinAuth';
 
 interface CleaningEntry {
   id: string;
@@ -55,6 +57,8 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
     const updated = [entry, ...cleaningEntries];
     setCleaningEntries(updated);
     save(CLEANING_KEY, updated);
+    appendAudit(unsignedSignOff(recorder), 'cleaning', entry.id, 'create',
+      `Cleaning: ${entry.task} (${entry.date}) by ${entry.cleanedBy || recorder}`);
     setShowSheet(false);
   };
 
@@ -73,9 +77,12 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
   };
 
   const deleteCleaning = (id: string) => {
+    const removed = cleaningEntries.find((e) => e.id === id);
     const updated = cleaningEntries.filter((e) => e.id !== id);
     setCleaningEntries(updated);
     save(CLEANING_KEY, updated);
+    appendAudit(unsignedSignOff(recorder), 'cleaning', id, 'edit',
+      `Cleaning entry deleted: ${removed?.task ?? id} (${removed?.date ?? ''})`);
   };
 
   const deleteMaintenance = (id: string) => {

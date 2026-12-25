@@ -1,4 +1,5 @@
 import { useState, useEffect, type Dispatch, type SetStateAction } from 'react';
+import { safeSetItem } from './storage';
 
 export function useLocalStorage<T>(key: string, defaultValue: T): [T, Dispatch<SetStateAction<T>>] {
   const [state, setState] = useState<T>(() => {
@@ -11,7 +12,7 @@ export function useLocalStorage<T>(key: string, defaultValue: T): [T, Dispatch<S
   });
 
   useEffect(() => {
-    localStorage.setItem(key, JSON.stringify(state));
+    safeSetItem(key, JSON.stringify(state));
   }, [key, state]);
 
   return [state, setState];

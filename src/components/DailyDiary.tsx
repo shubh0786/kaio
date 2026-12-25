@@ -2,6 +2,8 @@ import { useState, useCallback, useEffect } from 'react';
 import { format, addDays, subDays, isToday } from 'date-fns';
 import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from 'lucide-react';
 import { load, save } from '../lib/storage';
+import { appendAudit } from '../lib/auditTrail';
+import { unsignedSignOff } from '../lib/pinAuth';
 
 const STORAGE_KEY = 'cafe-diary-checks';
 
@@ -93,9 +95,11 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
       const next = { ...current, ...updates };
       entries[dateKey] = next;
       save(STORAGE_KEY, entries);
+      appendAudit(unsignedSignOff(recorder), 'diary', dateKey, 'edit',
+        `Diary ${dateKey} updated: ${Object.keys(updates).join(', ')}`);
       setEntry(next);
     },
-    [dateKey, getEntries, getEntry]
+    [dateKey, getEntries, getEntry, recorder]
   );
 
   const goToDate = useCallback(

@@ -1,9 +1,8 @@
 import { useState, useRef } from 'react';
 import { Download, Upload, X, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { format } from 'date-fns';
-import { isKaioStorageKey } from '../lib/storageKeys';
+import { isKaioStorageKey, STORAGE_KEYS } from '../lib/storageKeys';
 import { saveStr } from '../lib/storage';
-import { STORAGE_KEYS } from '../lib/storageKeys';
 
 export default function GlobalExport({ recorder, onClose }: { recorder: string; onClose: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -26,6 +25,7 @@ export default function GlobalExport({ recorder, onClose }: { recorder: string; 
   };
 
   const downloadBackup = () => {
+    saveStr(STORAGE_KEYS.lastBackupAt, new Date().toISOString());
     const data = gatherBackupData();
     const meta = {
       _backup: {
@@ -44,7 +44,6 @@ export default function GlobalExport({ recorder, onClose }: { recorder: string; 
     a.download = `kaio-full-backup-${format(new Date(), 'yyyy-MM-dd-HHmm')}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    saveStr(STORAGE_KEYS.lastBackupAt, new Date().toISOString());
   };
 
   const handleRestore = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -55,11 +54,28 @@ export default function GlobalExport({ recorder, onClose }: { recorder: string; 
       try {
         const raw = ev.target?.result as string;
         const data = JSON.parse(raw);
-        if (typeof data !== 'object' || data === null) throw new Error('Invalid format');
-
+        if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+          throw new Error('Invalid format');
+        }
+        // Safe restore: only Kaio keys, validated shapes, old keys cleared first
+        // so stale records cannot survive a restore and foreign keys are ignored.
+        const entries = Object.entries(data).filter(([key]) => key !== '_backup');
+        const kaioEntries = entries.filter(([key]) => isKaioStorageKey(key));
+        if (kaioEntries.length === 0) throw new Error('No Kaio data in backup');
+        for (const [key, value] of kaioEntries) {
+          const ok = typeof value === 'string' || Array.isArray(value) ||
+            (typeof value === 'object' && value !== null) ||
+            typeof value === 'number' || typeof value === 'boolean';
+          if (!ok) throw new Error(`Invalid value for ${key}`);
+        }
+        const oldKeys: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && isKaioStorageKey(key)) oldKeys.push(key);
+        }
+        oldKeys.forEach((key) => localStorage.removeItem(key));
         let restored = 0;
-        for (const [key, value] of Object.entries(data)) {
-          if (key === '_backup') continue;
+        for (const [key, value] of kaioEntries) {
           localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
           restored++;
         }
