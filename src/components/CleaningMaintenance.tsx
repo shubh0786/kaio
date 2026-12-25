@@ -5,6 +5,9 @@ import { format } from 'date-fns';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { appendAudit } from '../lib/auditTrail';
 import { unsignedSignOff } from '../lib/pinAuth';
+import CleaningMap from './CleaningMap';
+import { LateEntryField } from './LateEntryField';
+import { lateReasonRequired, validateLateEntry, withLateAuditDetail } from '../lib/lateEntry';
 
 interface CleaningEntry {
   id: string;
@@ -34,11 +37,17 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
   const [formDate, setFormDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [formTask, setFormTask] = useState('');
   const [formPerson, setFormPerson] = useState(recorder);
+  const [enteredAt, setEnteredAt] = useState(() => new Date().toISOString());
+  const [lateReason, setLateReason] = useState('');
+  const [lateError, setLateError] = useState<string | undefined>();
 
   const resetForm = () => {
     setFormDate(format(new Date(), 'yyyy-MM-dd'));
     setFormTask('');
     setFormPerson(recorder);
+    setEnteredAt(new Date().toISOString());
+    setLateReason('');
+    setLateError(undefined);
   };
 
   const openSheet = () => {
@@ -48,6 +57,7 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
 
   const addCleaning = () => {
     if (!formTask.trim()) return;
+    if (lateReasonRequired(formDate, enteredAt)) { const err = validateLateEntry(lateReason); if (err) { setLateError(err); return; } }
     const entry: CleaningEntry = {
       id: crypto.randomUUID(),
       date: formDate,
@@ -62,13 +72,14 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
       'cleaning',
       entry.id,
       'complete',
-      `Cleaning completed: ${entry.task} (${entry.date}, cleaned by ${entry.cleanedBy || 'not recorded'})`,
+      withLateAuditDetail(`Cleaning completed: ${entry.task} (${entry.date}, cleaned by ${entry.cleanedBy || 'not recorded'})`, lateReason),
     );
     setShowSheet(false);
   };
 
   const addMaintenance = () => {
     if (!formTask.trim()) return;
+    if (lateReasonRequired(formDate, enteredAt)) { const err = validateLateEntry(lateReason); if (err) { setLateError(err); return; } }
     const entry: MaintenanceEntry = {
       id: crypto.randomUUID(),
       date: formDate,
@@ -83,7 +94,7 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
       'cleaning',
       entry.id,
       'complete',
-      `Maintenance completed: ${entry.task} (${entry.date}, completed by ${entry.completedBy || 'not recorded'})`,
+      withLateAuditDetail(`Maintenance completed: ${entry.task} (${entry.date}, completed by ${entry.completedBy || 'not recorded'})`, lateReason),
     );
     setShowSheet(false);
   };
@@ -149,6 +160,8 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
           <Wrench size={16} /> Maintenance
         </button>
       </div>
+
+      {tab === 'cleaning' && <CleaningMap recorder={recorder} />}
 
       {entries.length === 0 && (
         <div className="card rounded-2xl p-8 text-center">
@@ -243,6 +256,7 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
                   className="glass-input w-full px-4 py-3 rounded-xl text-sm"
                 />
               </div>
+              <LateEntryField recordedFor={formDate} enteredAt={enteredAt} value={lateReason} onChange={setLateReason} error={lateError} />
               <div className="flex gap-3 pt-2">
                 <button onClick={() => setShowSheet(false)} className="btn-outline flex-1 py-3 min-h-[44px] rounded-xl text-sm">
                   Cancel
