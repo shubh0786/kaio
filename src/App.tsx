@@ -12,6 +12,7 @@ import TodayHome from './components/TodayHome';
 import TodayTasks from './components/TodayTasks';
 import QuickTempCheck from './components/QuickTempCheck';
 import ChillerGrid from './components/ChillerGrid';
+import GuidedFlow from './components/GuidedFlow';
 import RecordsHome from './components/RecordsHome';
 import VerifyHome from './components/VerifyHome';
 import SettingsHome from './components/SettingsHome';
@@ -115,15 +116,16 @@ function App() {
   const isChecks = view === 'checks';
   const isQuickTemp = view === 'quick-temp';
   const isChillerGrid = view === 'chiller-grid';
-  const isDetail = isModule || isChecks || isQuickTemp || isChillerGrid;
+  const isGuided = view === 'guided';
+  const isDetail = isModule || isChecks || isQuickTemp || isChillerGrid || isGuided;
   const meta = isModule ? moduleMeta(view as Tab) : undefined;
-  const detailTitle = isChecks ? "Today's checks" : isQuickTemp ? 'Quick check' : isChillerGrid ? 'Chiller grid' : meta?.label;
-  const backTarget = isChecks || isQuickTemp || isChillerGrid ? 'today' : isModule && DAILY_MODULES.includes(view as Tab) ? 'today' : 'records';
+  const detailTitle = isChecks ? "Today's checks" : isQuickTemp ? 'Quick check' : isChillerGrid ? 'Chiller grid' : isGuided ? 'Guided checks' : meta?.label;
+  const backTarget = isChecks || isQuickTemp || isChillerGrid || isGuided ? 'today' : isModule && DAILY_MODULES.includes(view as Tab) ? 'today' : 'records';
 
   const renderArea = () => {
     switch (area) {
       case 'today':
-        return <TodayHome recorder={recorder} onOpen={openModule} onChecks={() => go('checks')} onChillerGrid={() => go('chiller-grid')} onBackup={() => setShowExport(true)} />;
+        return <TodayHome recorder={recorder} onOpen={openModule} onChecks={() => go('checks')} onGuided={() => go('guided')} onChillerGrid={() => go('chiller-grid')} onBackup={() => setShowExport(true)} />;
       case 'records':
         return <RecordsHome onOpen={openModule} onChillerGrid={() => go('chiller-grid')} />;
       case 'verify':
@@ -245,6 +247,8 @@ function App() {
             <QuickTempCheck recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} />
           ) : isChillerGrid ? (
             <ChillerGrid recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} />
+          ) : isGuided ? (
+            <GuidedFlow recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} onOpenReview={() => go('review')} />
           ) : isModule ? (
             <Suspense fallback={<TabLoader />}>
               <div className="max-w-4xl mx-auto">{renderModule()}</div>

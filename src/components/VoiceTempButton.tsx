@@ -19,9 +19,11 @@ interface Pending {
 export default function VoiceTempButton({
   units,
   onConfirm,
+  confirmLabel = 'Fill in grid',
 }: {
   units: Unit[];
   onConfirm: (unitId: string, temperature: number) => void;
+  confirmLabel?: string;
 }) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState('');
@@ -135,7 +137,7 @@ export default function VoiceTempButton({
                 setPending(null);
               }}
             >
-              Fill in grid
+              {confirmLabel}
             </Button>
             <Button size="md" variant="secondary" onClick={() => setPending(null)}>Discard</Button>
           </div>

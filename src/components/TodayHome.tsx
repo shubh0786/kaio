@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
-import { ListChecks, Thermometer, ArrowRight, CloudUpload, CalendarOff } from 'lucide-react';
+import { ListChecks, Thermometer, ArrowRight, CloudUpload, CalendarOff, Play } from 'lucide-react';
 import { buildTodayTasks, computeCompliance } from '../lib/todayTasks';
 import type { Tab } from '../lib/nav';
 import { Card } from './ui/Card';
@@ -19,12 +19,14 @@ export default function TodayHome({
   recorder,
   onOpen,
   onChecks,
+  onGuided,
   onChillerGrid,
   onBackup,
 }: {
   recorder: string;
   onOpen: (tab: Tab) => void;
   onChecks: () => void;
+  onGuided: () => void;
   onChillerGrid: () => void;
   onBackup: () => void;
 }) {
@@ -125,7 +127,11 @@ export default function TodayHome({
 
       {closedToday ? null : c.total > 0 ? (
         <div className="space-y-2">
-          <Button block size="lg" icon={ListChecks} onClick={onChecks}>Start today's checks</Button>
+          <Button block size="lg" icon={Play} onClick={onGuided}>Start guided checks — tap & go</Button>
+          <p className="text-xs text-center" style={{ color: 'var(--text-muted)' }}>
+            Fridge by fridge: tap the temperature, it saves and the next one comes up.
+          </p>
+          <Button block size="lg" variant="secondary" icon={ListChecks} onClick={onChecks}>Start today's checks</Button>
           <Button block size="lg" variant="secondary" icon={Thermometer} onClick={onChillerGrid}>Chiller grid — all fridges</Button>
         </div>
       ) : (

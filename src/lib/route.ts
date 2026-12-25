@@ -21,7 +21,7 @@ export function getRoute(): ParsedRoute {
 
 /** Resolved area for a view (used for nav highlighting). */
 export function areaOfView(view: string): Area {
-  if (view === '' || view === 'today' || view === 'checks' || view === 'quick-temp' || view === 'chiller-grid') return 'today';
+  if (view === '' || view === 'today' || view === 'checks' || view === 'quick-temp' || view === 'chiller-grid' || view === 'guided') return 'today';
   if (view === 'records') return 'records';
   if (view === 'verify') return 'verify';
   if (view === 'settings') return 'settings';
