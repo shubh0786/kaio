@@ -6,6 +6,7 @@ import { gatherBackupData } from '../lib/backup';
 import { KAIO_SCHEMA_VERSION, saveStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { clearTodaysRecords, enterDemoMode, exitDemoMode, fullReset, isDemoVenueActive } from '../lib/demoMode';
+import { displayPhoto } from '../lib/kaioPhotos';
 
 /**
  * "Try demo / Reset for testing" card (Settings + Today).
@@ -93,6 +94,12 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
 
   return (
     <Card size="lg">
+      <div className="relative overflow-hidden rounded-2xl mb-3" style={{ aspectRatio: '21 / 9' }}>
+        <img src={displayPhoto.src} alt={displayPhoto.alt} loading="lazy" decoding="async"
+          className="absolute inset-0 w-full h-full object-cover" />
+        <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, transparent 50%, rgba(6, 42, 52, 0.55))' }} />
+        <span className="absolute bottom-2 left-3 text-[11px] font-bold tracking-[0.14em] uppercase text-white">Demo venue</span>
+      </div>
       <div className="flex items-center gap-3 mb-3">
         <span className="record-card-icon" style={{ background: 'rgba(139,92,246,0.12)', color: 'var(--kaio-purple)' }}>
           <Beaker size={18} />

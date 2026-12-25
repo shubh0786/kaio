@@ -27,6 +27,7 @@ import PinSignOff from './PinSignOff';
 import VoiceTempButton from './VoiceTempButton';
 import TempChips from './TempChips';
 import EmptyState from './EmptyState';
+import { photoForUnitName } from '../lib/kaioPhotos';
 import '../styles/guided.css';
 
 type Phase = 'boot' | 'pin' | 'flow' | 'corrective' | 'summary';
@@ -582,6 +583,13 @@ export default function GuidedFlow({
       <div className="g-stage">
       {current.kind === 'temp' ? (
         <Card key={current.id} size="lg" className={dir === 'back' ? 'g-slide-back' : 'g-slide-fwd'}>
+          {(() => { const photo = photoForUnitName(current.unit.name); return (
+            <div className="relative overflow-hidden rounded-2xl mb-4" style={{ aspectRatio: '21 / 9' }}>
+              <img src={photo.src} alt={`${current.unit.name}: ${photo.alt}`} loading="lazy" decoding="async"
+                className="absolute inset-0 w-full h-full object-cover" />
+              <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, transparent 55%, rgba(6, 42, 52, 0.45))' }} />
+            </div>
+          ); })()}
           <div className="text-center mb-4">
             <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-faint)' }}>
               Tap the temperature — it saves by itself

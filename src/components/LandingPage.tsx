@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { KaioLogo } from './KaioLogo';
 import { loadStr } from '../lib/storage';
+import { cafeHero } from '../lib/kaioPhotos';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 
 interface LandingPageProps {
@@ -136,9 +137,11 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
 
       {/* Hero */}
       <section className="relative overflow-hidden">
+        <img src={cafeHero.src} alt="" aria-hidden="true" loading="lazy" decoding="async"
+          className="absolute inset-0 w-full h-full object-cover pointer-events-none" style={{ opacity: 0.16 }} />
         <div
           className="absolute inset-0 pointer-events-none"
-          style={{ background: 'radial-gradient(ellipse 80% 60% at 50% -10%, rgba(34, 197, 94, 0.12), transparent)' }}
+          style={{ background: 'linear-gradient(180deg, color-mix(in srgb, var(--bg) 55%, transparent), var(--bg) 92%), radial-gradient(ellipse 80% 60% at 50% -10%, rgba(34, 197, 94, 0.12), transparent)' }}
         />
         <div className="max-w-5xl mx-auto px-4 pt-16 pb-20 md:pt-24 md:pb-28 text-center relative">
           <div className="flex justify-center mb-6"><KaioLogo dark={dark} className="h-24 w-auto" /></div>
@@ -177,6 +180,14 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
           <p className="text-xs" style={{ color: 'var(--text-faint)' }}>
             Built for MPI Simply Safe &amp; Suitable template FCPs · Works offline · Your data stays on your device
           </p>
+          <figure className="relative overflow-hidden rounded-3xl mt-10 mx-auto max-w-3xl shadow-lg" style={{ aspectRatio: '16 / 9' }}>
+            <img src={cafeHero.src} alt={cafeHero.alt} loading="lazy" decoding="async"
+              className="absolute inset-0 w-full h-full object-cover" />
+            <figcaption className="absolute inset-x-0 bottom-0 text-left px-5 py-4 text-sm font-semibold text-white"
+              style={{ background: 'linear-gradient(180deg, transparent, rgba(6, 42, 52, 0.82))' }}>
+              Built for real cafés — checks done between coffees, not after close.
+            </figcaption>
+          </figure>
         </div>
       </section>
 

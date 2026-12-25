@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle, Store, Thermometer, SprayCan, ClipboardCheck, ChevronRight } from 'lucide-react';
 import { ComplianceRing, EmptyStateScene, GlowBackdrop, Sparkline, type VisualTone } from './visuals';
+import { storePhotos } from '../lib/kaioPhotos';
 
 /* Franchise HQ dashboard — mock design. Demo/local data only until cloud
    multi-site lands; clearly labelled, never mixed with real records. */
@@ -77,9 +78,14 @@ export default function FranchiseHQ() {
         ))}
       </div>
       <div className="flex flex-col gap-3">
-        {stores.map((s) => (
+        {stores.map((s, i) => (
           <div key={s.name} className={`card kv-glass-card kv-glow-${toneName(s.score)} p-4`}>
             <div className="flex items-start gap-3">
+              <div className="relative overflow-hidden rounded-2xl shrink-0" style={{ width: 72, aspectRatio: '1 / 1' }}>
+                <img src={storePhotos[i % storePhotos.length].src} alt={`${s.name}: ${storePhotos[i % storePhotos.length].alt}`}
+                  loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" />
+                <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, transparent 60%, rgba(6, 42, 52, 0.35))' }} />
+              </div>
               <div className="flex-1 min-w-0">
                 <p className="text-[15px] font-bold truncate" style={{ color: 'var(--text)' }}>{s.name}</p>
                 <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{s.area} · <span style={{ color: s.trend.startsWith('+') ? '#22c55e' : '#ef4444' }}>{s.trend}</span></p>
