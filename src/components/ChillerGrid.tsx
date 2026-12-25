@@ -144,10 +144,13 @@ export default function ChillerGrid({
   if (phase === 'done') {
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-28 md:pb-10">
-        <Card size="lg">
+        <Card size="lg" className="g-summary-enter">
           <div className="flex flex-col items-center text-center gap-3 py-4">
-            <span className="completed-check" style={{ width: 48, height: 48, background: '#22c55e' }}>
-              <Check size={24} color="#fff" />
+            <span className="g-celebrate">
+              <span className="g-celebrate-ring" aria-hidden="true" />
+              <span className="completed-check g-celebrate-badge" style={{ width: 48, height: 48, background: '#22c55e' }}>
+                <Check size={24} color="#fff" />
+              </span>
             </span>
             <h2 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>Chiller checks saved</h2>
             <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
@@ -172,12 +175,17 @@ export default function ChillerGrid({
       <VoiceTempButton units={units} onConfirm={(unitId, temp) => setValue(unitId, temp)} />
 
       <div className="space-y-3">
-        {units.map((u) => {
+        {units.map((u, ui) => {
           const v = values[u.id];
           const has = v !== null && v !== undefined;
           const ok = has && isInRange(v as number, u);
           return (
-            <Card key={u.id} size="lg">
+            <Card
+              key={u.id}
+              size="lg"
+              className={`g-unit-card g-row-enter ${has ? (ok ? 'g-unit-ok' : 'g-unit-bad') : ''}`}
+              style={{ animationDelay: `${Math.min(ui, 8) * 45}ms` }}
+            >
               <div className="flex items-center justify-between gap-3 mb-2">
                 <div>
                   <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{u.name}</p>
@@ -186,7 +194,8 @@ export default function ChillerGrid({
                   </p>
                 </div>
                 <span
-                  className="temp-value"
+                  key={has ? String(v) : 'none'}
+                  className="temp-value g-status g-status-pop"
                   style={{ fontSize: 28, color: !has ? 'var(--text-faint)' : ok ? '#22c55e' : '#ef4444' }}
                 >
                   {has ? `${(v as number).toFixed(1)}°C` : '—'}
@@ -233,7 +242,7 @@ export default function ChillerGrid({
               </div>
 
               {has && (
-                <p className="text-xs mt-2 flex items-center gap-1" style={{ color: ok ? '#22c55e' : '#ef4444' }}>
+                <p key={ok ? 'ok' : 'bad'} className="text-xs mt-2 flex items-center gap-1 g-status g-row-enter" style={{ color: ok ? '#22c55e' : '#ef4444' }}>
                   <CheckCircle2 size={14} /> {ok ? 'Within safe range' : 'Outside safe range — corrective action required'}
                 </p>
               )}

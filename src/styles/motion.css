@@ -1,0 +1,438 @@
+/* ============================================================
+   Kaio motion system
+   ------------------------------------------------------------
+   Imported after index.css (see src/main.tsx) so these utilities
+   layer over the base theme. Deep navy / teal-cyan identity is
+   inherited from the theme tokens (--mock-grad etc.) — this file
+   only adds movement, never new brand colours.
+
+   Rules of the system:
+   - transform + opacity only (compositor-friendly, no layout).
+     The two exceptions are SVG stroke-dashoffset (tick / ring)
+     and the registered --pct custom property (conic gauge),
+     neither of which triggers layout.
+   - Base styles are always the FINAL visible state; keyframes
+     animate `from` hidden, with fill-mode `backwards` (holds the
+     from-state during stagger delays, retains nothing after).
+     So disabling animation can never hide content, and no
+     lingering transform breaks position:fixed descendants
+     (sheets, guided-flow footers) inside animated wrappers.
+   - Stagger via the --i custom property:
+       <div class="motion-stagger">
+         <div style="--i:0">…</div><div style="--i:1">…</div>
+       </div>
+     or just .motion-stagger / .motion-reveal with no --i and the
+     nth-child fallbacks below assign the index. Inline --i wins.
+     Prefer <Reveal index={n}> / <Stagger> from
+     src/components/motion.tsx in React code.
+   - Everything is neutralised under prefers-reduced-motion.
+   ============================================================ */
+
+:root {
+  --motion-ease-out: cubic-bezier(0.16, 1, 0.3, 1);        /* expo-out: fast start, soft land */
+  --motion-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1); /* slight overshoot for pops/taps */
+  --motion-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --motion-dur-fast: 160ms;
+  --motion-dur: 420ms;
+  --motion-dur-slow: 720ms;
+  --motion-stagger-step: 55ms;
+  --motion-rise: 14px;
+}
+
+/* Register --pct so conic-gradient gauges (e.g. .today-gauge, which
+   reads calc(var(--pct) * 1%)) can transition smoothly when the
+   percentage changes. Unsupported browsers just snap — fine. */
+@property --pct {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+/* ---------- Keyframes (kaio- prefixed: no collisions) ---------- */
+
+@keyframes kaio-page-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.995); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes kaio-reveal-in {
+  from { opacity: 0; transform: translateY(var(--motion-rise, 14px)); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes kaio-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes kaio-pop-in {
+  0%   { opacity: 0; transform: scale(0.82); }
+  60%  { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes kaio-scale-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes kaio-slide-up-in {
+  from { opacity: 0; transform: translateY(28px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes kaio-shimmer-slide {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(100%); }
+}
+@keyframes kaio-progress-fill-in {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(var(--value, 0)); }
+}
+@keyframes kaio-ripple {
+  from { opacity: 0.32; transform: translate(-50%, -50%) scale(0); }
+  to   { opacity: 0;    transform: translate(-50%, -50%) scale(2.6); }
+}
+@keyframes kaio-tick-draw {
+  from { stroke-dashoffset: 32; }
+  to   { stroke-dashoffset: 0; }
+}
+@keyframes kaio-ring-draw {
+  from { stroke-dashoffset: 151; }
+  to   { stroke-dashoffset: 0; }
+}
+@keyframes kaio-float {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-8px); }
+}
+@keyframes kaio-pulse-soft {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50%      { opacity: 1;    transform: scale(1.06); }
+}
+@keyframes kaio-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes kaio-tab-icon-pop {
+  0%   { transform: translateY(1px) scale(0.85); }
+  60%  { transform: translateY(-1px) scale(1.12); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+/* ---------- Page / screen entrance ----------
+   Put on a wrapper keyed by route/view so it replays per screen. */
+.motion-page-enter {
+  animation: kaio-page-in var(--motion-dur) var(--motion-ease-out) backwards;
+}
+
+/* ---------- Reveal + stagger ----------
+   --i = index in the sequence; --motion-delay overrides the
+   computed delay when a one-off offset is needed. */
+.motion-reveal {
+  animation: kaio-reveal-in var(--motion-dur) var(--motion-ease-out) backwards;
+  animation-delay: var(--motion-delay, calc(var(--i, 0) * var(--motion-stagger-step)));
+}
+.motion-reveal--fade  { animation-name: kaio-fade-in; }
+.motion-reveal--pop   { animation-name: kaio-pop-in; animation-timing-function: var(--motion-ease-spring); }
+.motion-reveal--scale { animation-name: kaio-scale-in; }
+.motion-reveal--sheet { animation-name: kaio-slide-up-in; }
+
+/* Scroll-triggered variant (used by <Reveal inView>): pending state
+   is opt-in via the modifier, JS flips to --visible on intersect.
+   If JS/IO is unavailable the component renders visible directly. */
+.motion-reveal--pending {
+  opacity: 0;
+  transform: translateY(var(--motion-rise, 14px));
+  animation: none;
+}
+.motion-reveal--visible {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--motion-dur) var(--motion-ease-out),
+    transform var(--motion-dur) var(--motion-ease-out);
+  transition-delay: var(--motion-delay, calc(var(--i, 0) * var(--motion-stagger-step)));
+}
+
+/* Container form: direct children cascade in. Inline --i on a child
+   overrides the nth-child fallback index. */
+.motion-stagger > * {
+  animation: kaio-reveal-in var(--motion-dur) var(--motion-ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * var(--motion-stagger-step));
+}
+.motion-stagger > *:nth-child(1)  { --i: 0; }
+.motion-stagger > *:nth-child(2)  { --i: 1; }
+.motion-stagger > *:nth-child(3)  { --i: 2; }
+.motion-stagger > *:nth-child(4)  { --i: 3; }
+.motion-stagger > *:nth-child(5)  { --i: 4; }
+.motion-stagger > *:nth-child(6)  { --i: 5; }
+.motion-stagger > *:nth-child(7)  { --i: 6; }
+.motion-stagger > *:nth-child(8)  { --i: 7; }
+.motion-stagger > *:nth-child(9)  { --i: 8; }
+.motion-stagger > *:nth-child(10) { --i: 9; }
+.motion-stagger > *:nth-child(11) { --i: 10; }
+.motion-stagger > *:nth-child(12) { --i: 11; }
+/* Children past 12 keep --i: 0 unless set inline — cap the cascade
+   so long lists never feel laggy. */
+.motion-stagger--pop > * { animation-name: kaio-pop-in; animation-timing-function: var(--motion-ease-spring); }
+.motion-stagger--fade > * { animation-name: kaio-fade-in; }
+
+/* ---------- Tap feedback ---------- */
+.motion-tap {
+  transition:
+    transform var(--motion-dur-fast) var(--motion-ease-spring),
+    background-color 220ms ease,
+    color 220ms ease,
+    border-color 220ms ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.motion-tap:active { transform: scale(0.96); }
+.motion-tap--sm:active { transform: scale(0.9); }
+.motion-tap--lg:active { transform: scale(0.985); }
+.motion-tap:disabled:active { transform: none; }
+
+/* Centre-out ripple for buttons/pills. Needs a clipping context —
+   don't put on shadowed cards (overflow:hidden clips the shadow). */
+.motion-ripple {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.motion-ripple::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 120%;
+  aspect-ratio: 1;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(94, 234, 212, 0.45) 0%, rgba(34, 211, 238, 0.12) 55%, transparent 70%);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0);
+  pointer-events: none;
+}
+.motion-ripple:active::after {
+  animation: kaio-ripple 520ms var(--motion-ease-out) backwards;
+}
+
+/* ---------- Bottom tab bar: sliding pill ----------
+   Structure (App.tsx):
+     <div class="motion-tabbar" style="--active-index:1; --tab-count:4">
+       <span class="motion-tab-pill" aria-hidden="true"></span>
+       <button class="motion-tab-item" aria-current="page">…</button> × n
+     </div>
+   The pill is exactly one tab-slot wide and slides by whole slots
+   (translateX % is relative to its own width); the visible capsule
+   is the centred ::before, matching the 52×32 .bar-icon footprint. */
+.motion-tabbar {
+  position: relative;
+  isolation: isolate;
+}
+.motion-tab-pill {
+  position: absolute;
+  top: 6px; /* aligns with .bottom-bar-item padding-top */
+  left: 0;
+  width: calc(100% / var(--tab-count, 4));
+  height: 32px;
+  transform: translateX(calc(var(--active-index, 0) * 100%));
+  transition: transform 380ms var(--motion-ease-spring);
+  will-change: transform;
+  pointer-events: none;
+  z-index: 0;
+}
+.motion-tab-pill::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 52px;
+  height: 32px;
+  border-radius: 999px;
+  transform: translateX(-50%);
+  background: var(--mock-grad-soft, rgba(20, 184, 166, 0.16));
+  border: 1px solid rgba(45, 212, 191, 0.35);
+  box-shadow: 0 4px 16px rgba(20, 184, 166, 0.22), inset 0 1px 0 rgba(94, 234, 212, 0.18);
+}
+.motion-tab-item {
+  position: relative;
+  z-index: 1;
+}
+.motion-tab-item[aria-current='page'] .bar-icon svg,
+.motion-tab-item.is-active .bar-icon svg {
+  animation: kaio-tab-icon-pop 360ms var(--motion-ease-spring) backwards;
+}
+.motion-tab-item .bar-icon {
+  transition: transform var(--motion-dur-fast) var(--motion-ease-spring);
+}
+.motion-tab-item:active .bar-icon { transform: scale(0.9); }
+
+/* Desktop sidebar items: same tap + icon pop, no sliding pill
+   (row heights vary, a pill would misalign). */
+.motion-nav-item svg {
+  transition: transform var(--motion-dur-fast) var(--motion-ease-spring);
+}
+.motion-nav-item.is-active svg { transform: scale(1.12); }
+.motion-nav-item:active { transform: scale(0.98); }
+
+/* ---------- Progress bar (scaleX, never width) ----------
+     <div class="motion-progress"><div class="motion-progress-fill"
+       style="--value:0.72"></div></div>
+   --value is 0..1. Changing it transitions; adding
+   .motion-progress-fill--animate plays the fill-in on mount;
+   .motion-progress-fill--shimmer adds a travelling highlight. */
+.motion-progress {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--kaio-surface-muted, rgba(148, 163, 184, 0.18));
+  overflow: hidden;
+}
+.motion-progress-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--mock-grad, linear-gradient(135deg, #0d9488, #14b8a6 45%, #22d3ee));
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.4);
+  transform-origin: left center;
+  transform: scaleX(var(--value, 0));
+  transition: transform var(--motion-dur-slow) var(--motion-ease-out);
+  overflow: hidden;
+}
+.motion-progress-fill--animate {
+  animation: kaio-progress-fill-in var(--motion-dur-slow) var(--motion-ease-out) backwards;
+  animation-delay: var(--motion-delay, 80ms);
+}
+.motion-progress-fill--shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.45) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: kaio-shimmer-slide 1.8s var(--motion-ease-in-out) infinite;
+}
+
+/* ---------- Gauges & rings ---------- */
+/* Conic gauge: pair with .today-gauge (reads --pct). */
+.motion-gauge {
+  transition: --pct 900ms var(--motion-ease-out);
+}
+/* SVG ring arc: set stroke-dasharray/offset inline (or via
+   <AnimatedRing>), this class animates offset changes. */
+.motion-ring-arc {
+  transform: rotate(-90deg);
+  transform-origin: center;
+  transition: stroke-dashoffset 900ms var(--motion-ease-out);
+}
+
+/* ---------- Success tick ----------
+   <svg class="motion-tick" viewBox="0 0 52 52">
+     <circle class="motion-tick-circle" cx="26" cy="26" r="24"/>
+     <path class="motion-tick-path" d="M14 27l8 8 16-17"/>
+   </svg>
+   Or use <SuccessTick> from motion.tsx. Final state is drawn, so
+   reduced-motion still shows a complete tick. */
+.motion-tick { overflow: visible; }
+.motion-tick-circle {
+  fill: none;
+  stroke-dasharray: 151;
+  stroke-dashoffset: 0;
+  animation: kaio-ring-draw 560ms var(--motion-ease-out) backwards;
+}
+.motion-tick-path {
+  fill: none;
+  stroke-dasharray: 32;
+  stroke-dashoffset: 0;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: kaio-tick-draw 380ms var(--motion-ease-out) 420ms backwards;
+}
+.motion-success-pop {
+  animation: kaio-pop-in 480ms var(--motion-ease-spring) backwards;
+}
+
+/* ---------- Skeleton shimmer ---------- */
+.motion-skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--kaio-surface-muted, rgba(148, 163, 184, 0.16));
+}
+.motion-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 25%, rgba(94, 234, 212, 0.14) 50%, transparent 75%);
+  transform: translateX(-100%);
+  animation: kaio-shimmer-slide 1.5s var(--motion-ease-in-out) infinite;
+}
+.motion-skeleton--text { height: 14px; border-radius: 7px; }
+.motion-skeleton--circle { border-radius: 999px; aspect-ratio: 1; }
+
+/* ---------- Ambient helpers (hero orbs, badges, loaders) ---------- */
+.motion-float { animation: kaio-float 5s ease-in-out infinite; }
+.motion-pulse-soft { animation: kaio-pulse-soft 2.4s ease-in-out infinite; }
+.motion-spin-slow { animation: kaio-spin 1.1s linear infinite; }
+.motion-fade-in { animation: kaio-fade-in var(--motion-dur) var(--motion-ease-out) backwards; }
+.motion-pop-in { animation: kaio-pop-in 480ms var(--motion-ease-spring) backwards; }
+.motion-backdrop-enter { animation: kaio-fade-in 220ms ease-out backwards; }
+.motion-sheet-enter { animation: kaio-slide-up-in 340ms var(--motion-ease-out) backwards; }
+
+/* Animated numbers: keep digits from jittering while counting. */
+.motion-number {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+/* ---------- Reduced motion: everything settles instantly ----------
+   Animations off (base = final state, so nothing is hidden),
+   transitions off (tab pill / progress / ring jump to value),
+   ambient loops off, tap scale off. */
+@media (prefers-reduced-motion: reduce) {
+  .motion-page-enter,
+  .motion-reveal,
+  .motion-stagger > *,
+  .motion-fade-in,
+  .motion-pop-in,
+  .motion-success-pop,
+  .motion-backdrop-enter,
+  .motion-sheet-enter,
+  .motion-float,
+  .motion-pulse-soft,
+  .motion-spin-slow,
+  .motion-tick-circle,
+  .motion-tick-path,
+  .motion-progress-fill--animate,
+  .motion-progress-fill--shimmer::after,
+  .motion-skeleton::after,
+  .motion-ripple:active::after,
+  .motion-tab-item[aria-current='page'] .bar-icon svg,
+  .motion-tab-item.is-active .bar-icon svg {
+    animation: none !important;
+  }
+  .motion-reveal--pending {
+    opacity: 1;
+    transform: none;
+  }
+  .motion-reveal--visible,
+  .motion-tap,
+  .motion-tab-pill,
+  .motion-tab-item .bar-icon,
+  .motion-nav-item svg,
+  .motion-progress-fill,
+  .motion-gauge,
+  .motion-ring-arc {
+    transition: none !important;
+  }
+  .motion-tap:active,
+  .motion-tap--sm:active,
+  .motion-tap--lg:active,
+  .motion-tab-item:active .bar-icon,
+  .motion-nav-item:active {
+    transform: none;
+  }
+  .motion-nav-item.is-active svg { transform: none; }
+}
+
+@media print {
+  .motion-page-enter,
+  .motion-reveal,
+  .motion-stagger > *,
+  .motion-skeleton::after,
+  .motion-progress-fill--shimmer::after {
+    animation: none !important;
+  }
+}

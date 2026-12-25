@@ -126,7 +126,7 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
       </div>
 
       {toast && (
-        <div className="save-toast" role="status">
+        <div className="save-toast g-toast-enter" role="status">
           <CheckCircle2 size={18} /> {toast}
         </div>
       )}
@@ -155,7 +155,7 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
             {units.map((u, i) => {
               const done = records.some((r) => r.unitId === u.id && r.date === today && r.temperature);
               return (
-                <button key={u.id} onClick={() => { setUnitIdx(i); setStep('check'); }} className="task-card">
+                <button key={u.id} onClick={() => { setUnitIdx(i); setStep('check'); }} className="task-card g-equip g-row-enter" style={{ animationDelay: `${Math.min(i, 8) * 45}ms` }}>
                   <span className="task-card-icon" style={{ background: done ? 'rgba(34,197,94,0.12)' : 'rgba(22,163,74,0.12)', color: done ? '#22c55e' : 'var(--navy)' }}>
                     <Thermometer size={20} />
                   </span>
@@ -172,7 +172,7 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
       )}
 
       {step === 'check' && (
-        <Card size="lg">
+        <Card key={unit.id} size="lg" className="g-slide-fwd">
           <h2 className="text-lg font-semibold mb-1" style={{ color: 'var(--text)' }}>{unit.name}</h2>
           <p className="text-sm mb-4" style={{ color: 'var(--text-muted)' }}>Enter today's temperature.</p>
           <TemperatureInput unitName={unit.name} min={unit.minTemp} max={unit.maxTemp} onSave={handleSave} />
@@ -195,9 +195,9 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
       )}
 
       {step === 'review' && lastTemp !== null && (
-        <Card size="lg">
+        <Card size="lg" className="g-summary-enter">
           <div className="flex flex-col items-center text-center gap-3 py-4">
-            <span className="completed-check" style={{ width: 48, height: 48, background: lastFailed ? 'var(--kaio-orange)' : '#22c55e' }}>
+            <span className="completed-check g-celebrate-badge" style={{ width: 48, height: 48, background: lastFailed ? 'var(--kaio-orange)' : '#22c55e' }}>
               {lastFailed ? <AlertTriangle /> : <Check size={24} color="#fff" />}
             </span>
             <h2 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>{unit.name} check saved</h2>

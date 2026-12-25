@@ -27,6 +27,7 @@ import PinSignOff from './PinSignOff';
 import VoiceTempButton from './VoiceTempButton';
 import TempChips from './TempChips';
 import EmptyState from './EmptyState';
+import '../styles/guided.css';
 
 type Phase = 'boot' | 'pin' | 'flow' | 'corrective' | 'summary';
 
@@ -37,6 +38,16 @@ const DUE_ICONS: Record<DueKind, typeof Flame> = {
   expiry: ShieldAlert,
   'cleaning-deep': SprayCan,
 };
+
+// Summary confetti-lite: fixed burst vectors (no re-render randomness),
+// teal/cyan/green with a touch of sun-yellow. CSS-only, reduced-motion off.
+const CONFETTI = [
+  [-92, -58, -140, '#22d3ee'], [-64, -86, 120, '#14b8a6'], [-30, -102, -90, '#fbbf24'],
+  [8, -110, 160, '#22c55e'], [44, -96, -120, '#22d3ee'], [78, -72, 90, '#14b8a6'],
+  [104, -34, -160, '#fbbf24'], [-108, -16, 140, '#22c55e'], [112, 8, 110, '#22d3ee'],
+  [-96, 30, -110, '#14b8a6'], [88, 44, 150, '#22c55e'], [-58, 62, 80, '#22d3ee'],
+  [34, 74, -140, '#fbbf24'], [-12, 84, 120, '#14b8a6'],
+] as const;
 
 interface CleaningEntry { id: string; date: string; task: string; cleanedBy: string }
 interface DiaryEntryShape {
@@ -96,6 +107,8 @@ export default function GuidedFlow({
   const [results, setResults] = useState<GuidedResult[]>([]);
   const [signOff, setSignOff] = useState<SignOff | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  // Slide direction for the card animation only (advance = fwd, undo = back).
+  const [dir, setDir] = useState<'fwd' | 'back'>('fwd');
   const [exact, setExact] = useState('');
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
@@ -184,6 +197,7 @@ export default function GuidedFlow({
   }, [currentId, phase]);
 
   const advance = (result: GuidedResult, flashText?: string) => {
+    setDir('fwd');
     const nextResults = [...results.filter((r) => r.itemId !== result.itemId), result];
     setResults(nextResults);
     const goNext = () => {
@@ -238,6 +252,7 @@ export default function GuidedFlow({
         ),
       );
     }
+    setDir('fwd');
     setPhase('flow');
     const next = nextGuidedIndex(index, items.length);
     setExact('');
@@ -265,6 +280,7 @@ export default function GuidedFlow({
 
   const undoLast = () => {
     if (index === 0 || flash) return;
+    setDir('back');
     const prev = items[index - 1];
     setResults((r) => r.filter((x) => x.itemId !== prev.id));
     setExact('');
@@ -398,10 +414,27 @@ export default function GuidedFlow({
     const mins = Math.floor(elapsed / 60);
     const secs = elapsed % 60;
     return wrap(
-      <Card size="lg">
+      <Card size="lg" className="g-summary-enter">
         <div className="flex flex-col items-center text-center gap-3 py-4">
-          <span className="completed-check" style={{ width: 56, height: 56, background: '#22c55e' }}>
-            <PartyPopper size={28} color="#fff" />
+          <span className="g-celebrate">
+            <span className="g-celebrate-ring" aria-hidden="true" />
+            {s.skipped === 0 && CONFETTI.map(([x, y, r, colour], i) => (
+              <span
+                key={i}
+                className="g-confetti"
+                aria-hidden="true"
+                style={{
+                  background: colour,
+                  animationDelay: `${i * 28}ms`,
+                  ['--gx' as string]: `${x}px`,
+                  ['--gy' as string]: `${y}px`,
+                  ['--gr' as string]: `${r}deg`,
+                }}
+              />
+            ))}
+            <span className="completed-check g-celebrate-badge" style={{ width: 56, height: 56, background: '#22c55e' }}>
+              <PartyPopper size={28} color="#fff" />
+            </span>
           </span>
           <h2 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>
             {results.length === 0 ? 'All done today' : s.skipped === 0 ? 'All done!' : 'Guided checks finished'}
@@ -433,8 +466,8 @@ export default function GuidedFlow({
           )}
           {results.length > 0 && (
             <div className="w-full text-left space-y-1 mt-1">
-              {results.map((r) => (
-                <p key={r.itemId} className="text-sm flex justify-between gap-3" style={{ color: 'var(--text-muted)' }}>
+              {results.map((r, i) => (
+                <p key={r.itemId} className="text-sm flex justify-between gap-3 g-row-enter" style={{ color: 'var(--text-muted)', animationDelay: `${Math.min(i, 8) * 45}ms` }}>
                   <span>{r.label}</span>
                   <span style={{ color: r.outcome === 'pass' || r.outcome === 'done' ? '#22c55e' : r.outcome === 'fail' ? '#ef4444' : 'var(--text-faint)', fontWeight: 600 }}>
                     {r.detail ?? (r.outcome === 'skipped' ? 'Skipped' : 'Done')}
@@ -528,22 +561,27 @@ export default function GuidedFlow({
           Skip <SkipForward size={16} />
         </button>
       </div>
-      <div className="today-progress-track mb-4">
-        <div className="today-progress-fill" style={{ width: `${progress.pct}%` }} />
+      <div className={`g-progress ${items.length > 1 && items.length <= 16 ? 'mb-2' : 'mb-4'}`} role="progressbar" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={index + (flash ? 1 : 0)} aria-label={progress.label}>
+        <div
+          className="g-progress-fill"
+          style={{ transform: `scaleX(${items.length ? (index + (flash ? 1 : 0)) / items.length : 1})` }}
+        />
       </div>
+      {items.length > 1 && items.length <= 16 && (
+        <div className="g-dots mb-4" aria-hidden="true">
+          {items.map((item, i) => {
+            const done = results.find((r) => r.itemId === item.id);
+            const state = i === index && !flash ? 'is-current'
+              : done?.outcome === 'skipped' ? 'is-skipped'
+              : done || i < index ? 'is-done' : '';
+            return <span key={item.id} className={`g-dot ${state}`} />;
+          })}
+        </div>
+      )}
 
-      {flash ? (
-        <Card size="lg">
-          <div className="flex flex-col items-center text-center gap-3 py-10">
-            <span className="completed-check" style={{ width: 64, height: 64, background: '#22c55e' }}>
-              <Check size={32} color="#fff" />
-            </span>
-            <p className="text-lg font-semibold" style={{ color: 'var(--text)' }}>{flash}</p>
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Next one coming up…</p>
-          </div>
-        </Card>
-      ) : current.kind === 'temp' ? (
-        <Card size="lg">
+      <div className="g-stage">
+      {current.kind === 'temp' ? (
+        <Card key={current.id} size="lg" className={dir === 'back' ? 'g-slide-back' : 'g-slide-fwd'}>
           <div className="text-center mb-4">
             <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-faint)' }}>
               Tap the temperature — it saves by itself
@@ -606,7 +644,7 @@ export default function GuidedFlow({
           </div>
         </Card>
       ) : current.kind === 'diary' ? (
-        <Card size="lg">
+        <Card key={current.id} size="lg" className={dir === 'back' ? 'g-slide-back' : 'g-slide-fwd'}>
           <div className="flex flex-col items-center text-center gap-3 py-4">
             <span className="task-card-icon" style={{ width: 52, height: 52, background: 'rgba(10,94,94,0.12)', color: 'var(--navy)' }}>
               <ClipboardCheck size={26} />
@@ -622,7 +660,7 @@ export default function GuidedFlow({
           </div>
         </Card>
       ) : current.kind === 'cleaning' ? (
-        <Card size="lg">
+        <Card key={current.id} size="lg" className={dir === 'back' ? 'g-slide-back' : 'g-slide-fwd'}>
           <div className="flex flex-col items-center text-center gap-3 py-4">
             <span className="task-card-icon" style={{ width: 52, height: 52, background: 'rgba(10,94,94,0.12)', color: 'var(--navy)' }}>
               <SprayCan size={26} />
@@ -636,9 +674,9 @@ export default function GuidedFlow({
           </div>
         </Card>
       ) : current.kind === 'due' ? (
-        <Card size="lg">
+        <Card key={current.id} size="lg" className={dir === 'back' ? 'g-slide-back' : 'g-slide-fwd'}>
           <div className="flex flex-col items-center text-center gap-3 py-4">
-            <span className="task-card-icon" style={{ width: 52, height: 52, background: 'rgba(245,158,11,0.12)', color: '#f59e0b' }}>
+            <span className="task-card-icon g-icon-pulse" style={{ width: 52, height: 52, background: 'rgba(245,158,11,0.12)', color: '#f59e0b' }}>
               {(() => { const Icon = DUE_ICONS[current.dueKind]; return <Icon size={26} />; })()}
             </span>
             <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-faint)' }}>
@@ -653,9 +691,9 @@ export default function GuidedFlow({
           </div>
         </Card>
       ) : (
-        <Card size="lg">
+        <Card key={current.id} size="lg" className={dir === 'back' ? 'g-slide-back' : 'g-slide-fwd'}>
           <div className="flex flex-col items-center text-center gap-3 py-4">
-            <span className="task-card-icon" style={{ width: 52, height: 52, background: 'rgba(239,68,68,0.1)', color: '#ef4444' }}>
+            <span className="task-card-icon g-icon-pulse" style={{ width: 52, height: 52, background: 'rgba(239,68,68,0.1)', color: '#ef4444' }}>
               <CalendarCheck size={26} />
             </span>
             <h2 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>4-week review overdue</h2>
@@ -669,6 +707,20 @@ export default function GuidedFlow({
           </div>
         </Card>
       )}
+      {flash && (
+        <div className="g-saved-overlay" role="status">
+          <span className="g-tick-wrap" aria-hidden="true">
+            <span className="g-tick-ring" />
+            <svg width="80" height="80" viewBox="0 0 80 80">
+              <circle className="g-tick-circle" cx="40" cy="40" r="34" />
+              <path className="g-tick-check" d="M26 41.5 L36 51 L55 30" />
+            </svg>
+          </span>
+          <p className="g-saved-text">{flash}</p>
+          <p className="g-saved-sub">Next one coming up…</p>
+        </div>
+      )}
+      </div>
     </div>,
   );
 }

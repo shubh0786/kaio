@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Moon, Sun, Info, Store, User } from 'lucide-react';
 import { loadStr, saveStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
@@ -8,6 +8,7 @@ import BackupStatusCard from './BackupStatusCard';
 import PinSettings from './PinSettings';
 import DemoModeCard from './DemoModeCard';
 import { ClosedDaysCard } from './Phase3Cards';
+import { Reveal } from './motion';
 
 export default function SettingsHome({
   recorder,
@@ -31,7 +32,7 @@ export default function SettingsHome({
       <h1 className="text-xl font-semibold tracking-tight mb-1" style={{ color: 'var(--text)' }}>Settings</h1>
       <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }}>Business details, data safety, and preferences.</p>
 
-      <section className="mb-6">
+      <section className="mb-6 motion-reveal" style={{ '--i': 0 } as CSSProperties}>
         <SectionTitle className="mb-3">Business profile</SectionTitle>
         <Card size="lg">
           <div className="space-y-4">
@@ -53,22 +54,22 @@ export default function SettingsHome({
         </Card>
       </section>
 
-      <PinSettings recorder={recorder} />
+      <Reveal index={1}><PinSettings recorder={recorder} /></Reveal>
 
-      <section className="mb-6">
+      <section className="mb-6 motion-reveal" style={{ '--i': 1 } as CSSProperties}>
         <SectionTitle className="mb-3">Closed days</SectionTitle>
         <ClosedDaysCard />
       </section>
 
-      <section className="mb-6">
+      <section className="mb-6 motion-reveal" style={{ '--i': 2 } as CSSProperties}>
         <SectionTitle className="mb-3">Backup & restore</SectionTitle>
         <BackupStatusCard onBackup={onBackup} onRestore={onBackup} />
       </section>
 
-      <section className="mb-6">
+      <section className="mb-6 motion-reveal" style={{ '--i': 3 } as CSSProperties}>
         <SectionTitle className="mb-3">App appearance</SectionTitle>
         <Card size="lg">
-          <button onClick={toggleTheme} className="w-full flex items-center gap-3 text-left">
+          <button onClick={toggleTheme} className="motion-tap motion-tap--lg w-full flex items-center gap-3 text-left">
             <span className="record-card-icon" style={{ background: 'rgba(22,163,74,0.12)', color: 'var(--navy)' }}>
               {dark ? <Sun size={18} /> : <Moon size={18} />}
             </span>
@@ -81,7 +82,7 @@ export default function SettingsHome({
         </Card>
       </section>
 
-      <section className="mb-6">
+      <section className="mb-6 motion-reveal" style={{ '--i': 4 } as CSSProperties}>
         <SectionTitle className="mb-3">Try demo / Reset for testing</SectionTitle>
         <DemoModeCard />
         <div className="mt-3">

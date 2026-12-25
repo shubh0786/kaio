@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense, type CSSProperties } from 'react';
 import { Moon, Sun, ArrowLeft, WifiOff } from 'lucide-react';
 import { loadStr, saveStr, isDemoMode, ensureSchemaVersion, getLastStorageError, STORAGE_ERROR_EVENT, type StorageErrorDetail } from './lib/storage';
 import { STORAGE_KEYS, hasExistingKaioData } from './lib/storageKeys';
@@ -43,8 +43,11 @@ const MODULE_IDS = MODULES.map((m) => m.id);
 
 function TabLoader() {
   return (
-    <div className="flex items-center justify-center py-16">
-      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Loading…</p>
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-6" role="status" aria-label="Loading">
+      <div className="motion-skeleton motion-skeleton--text" style={{ width: '42%', height: 22 }} />
+      <div className="motion-skeleton mt-4" style={{ height: 132, borderRadius: 22 }} />
+      <div className="motion-skeleton mt-3" style={{ height: 72, borderRadius: 18 }} />
+      <div className="motion-skeleton mt-3" style={{ height: 72, borderRadius: 18 }} />
     </div>
   );
 }
@@ -251,8 +254,8 @@ function App() {
             const Icon = a.icon;
             const active = area === a.id;
             return (
-              <button key={a.id} onClick={() => go(a.id)}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg mb-0.5 text-left transition-all"
+              <button key={a.id} onClick={() => go(a.id)} aria-current={active ? 'page' : undefined}
+                className={`motion-tap motion-nav-item ${active ? 'is-active' : ''} w-full flex items-center gap-3 px-3 py-2.5 rounded-lg mb-0.5 text-left transition-all`}
                 style={active
                   ? { background: 'var(--bg-card)', color: 'var(--text-nav-active)', fontWeight: 600, boxShadow: 'var(--shadow-card)' }
                   : { color: 'var(--text-nav)' }}>
@@ -263,7 +266,7 @@ function App() {
           })}
         </nav>
         <div className="px-4 py-3">
-          <button onClick={toggleTheme} className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left" style={{ color: 'var(--text-muted)' }}>
+          <button onClick={toggleTheme} className="motion-tap w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left" style={{ color: 'var(--text-muted)' }}>
             <span className="theme-icon inline-block">{dark ? <Sun size={16} /> : <Moon size={16} />}</span>
             <span className="text-[12px] font-medium">{dark ? 'Light mode' : 'Dark mode'}</span>
           </button>
@@ -286,7 +289,7 @@ function App() {
           <div className="px-3 py-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               {isDetail ? (
-                <button onClick={() => go(backTarget)} className="p-1.5 -ml-1 rounded-lg" style={{ color: 'var(--text-muted)' }} aria-label="Back">
+                <button onClick={() => go(backTarget)} className="motion-tap motion-tap--sm p-1.5 -ml-1 rounded-lg" style={{ color: 'var(--text-muted)' }} aria-label="Back">
                   <ArrowLeft size={20} />
                 </button>
               ) : null}
@@ -296,7 +299,7 @@ function App() {
                 <KaioLogo dark={dark} className="h-10 w-auto" />
               )}
             </div>
-            <button onClick={toggleTheme} className="p-1.5 rounded-lg" style={{ color: 'var(--text-muted)' }} aria-label="Toggle theme">
+            <button onClick={toggleTheme} className="motion-tap motion-tap--sm p-1.5 rounded-lg" style={{ color: 'var(--text-muted)' }} aria-label="Toggle theme">
               <span className="theme-icon inline-block">{dark ? <Sun size={18} /> : <Moon size={18} />}</span>
             </button>
           </div>
@@ -305,7 +308,7 @@ function App() {
         {/* Desktop detail header */}
         {isDetail && detailTitle && (
           <div className="hidden md:flex items-center px-6 lg:px-8 py-4" style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border)' }}>
-            <button onClick={() => go(backTarget)} className="flex items-center gap-1.5 text-sm font-medium mr-4" style={{ color: 'var(--text-muted)' }}>
+            <button onClick={() => go(backTarget)} className="motion-tap flex items-center gap-1.5 text-sm font-medium mr-4" style={{ color: 'var(--text-muted)' }}>
               <ArrowLeft size={16} /> Back
             </button>
             <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>{detailTitle}</h2>
@@ -313,6 +316,7 @@ function App() {
         )}
 
         <div className={`flex-1 ${isDetail ? 'content-area-mobile' : ''}`} style={{ background: 'var(--bg-content)' }}>
+          <div key={view} className="motion-page-enter">
           {isChecks ? (
             <TodayTasks onOpen={openModule} onQuickTemp={() => go('quick-temp')} />
           ) : isQuickTemp ? (
@@ -330,18 +334,23 @@ function App() {
           ) : (
             renderArea()
           )}
+          </div>
         </div>
       </div>
 
       {/* Mobile bottom bar — 4 areas */}
       <div className="bottom-bar md:hidden no-print">
-        <div className="flex items-center justify-around">
+        <div
+          className="motion-tabbar flex items-center justify-around"
+          style={{ '--active-index': Math.max(0, AREA_NAV.findIndex((a) => a.id === area)), '--tab-count': AREA_NAV.length } as CSSProperties}
+        >
+          <span className="motion-tab-pill" aria-hidden="true" />
           {AREA_NAV.map((a) => {
             const Icon = a.icon;
             const active = area === a.id;
             return (
-              <button key={a.id} onClick={() => go(a.id)} className="bottom-bar-item" style={active ? { color: 'var(--text-nav-active)' } : {}}>
-                <div className="bar-icon" style={active ? { background: 'var(--bg-hover)' } : {}}><Icon size={20} /></div>
+              <button key={a.id} onClick={() => go(a.id)} aria-current={active ? 'page' : undefined} className="bottom-bar-item motion-tab-item motion-tap motion-tap--sm" style={active ? { color: 'var(--text-nav-active)' } : {}}>
+                <div className="bar-icon"><Icon size={20} /></div>
                 <span>{a.short}</span>
               </button>
             );

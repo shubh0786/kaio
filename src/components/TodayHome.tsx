@@ -15,8 +15,37 @@ import { addClosedRange, isClosedDay, loadClosedRanges, reopenDate } from '../li
 import DemoModeCard from './DemoModeCard';
 import { loadGuidedQueue } from '../lib/guidedQueue';
 import { GUIDED_PERIOD_LABELS } from '../lib/guidedFlow';
+import { ComplianceRing, FridgeIllustration, GlowBackdrop, Sparkline } from './visuals';
+import { load } from '../lib/storage';
+import { STORAGE_KEYS } from '../lib/storageKeys';
+import type { Unit, TemperatureRecord } from '../temp-log/types';
 
 const TONE = { good: '#22c55e', warn: '#f59e0b', bad: '#ef4444' };
+
+/**
+ * Last-7-days temperature-check completion (%) derived from the
+ * existing units/records — visual only, no data model change.
+ * Returns null until at least two days have any record, so the
+ * sparkline never invents a trend from a single day.
+ */
+function tempCheckTrend(today: string): number[] | null {
+  const units = load<Unit[]>(STORAGE_KEYS.tempUnits, []);
+  if (units.length === 0) return null;
+  const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
+  const points: number[] = [];
+  let daysWithData = 0;
+  for (let back = 6; back >= 0; back--) {
+    const d = new Date(`${today}T12:00:00`);
+    d.setDate(d.getDate() - back);
+    const date = format(d, 'yyyy-MM-dd');
+    const done = units.filter((u) =>
+      records.some((r) => r.unitId === u.id && r.date === date && r.temperature),
+    ).length;
+    if (done > 0) daysWithData++;
+    points.push(Math.round((done / units.length) * 100));
+  }
+  return daysWithData >= 2 ? points : null;
+}
 
 export default function TodayHome({
   recorder,
@@ -43,12 +72,14 @@ export default function TodayHome({
   const guided = closedToday ? null : loadGuidedQueue().queue;
   const guidedDue = guided?.items.length ?? 0;
   const bk = backupStatus();
+  const trend = closedToday ? null : tempCheckTrend(today);
 
   const chipText = c.total === 0 ? 'Set up' : c.overdue > 0 || c.pct < 60 ? 'Overdue' : c.pct < 90 ? 'Needs attention' : 'Good';
   const chipCls = c.total === 0 ? 'badge-neutral' : c.overdue > 0 || c.pct < 60 ? 'badge-danger' : c.pct < 90 ? 'badge-warn' : 'badge-success';
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-28 md:pb-10">
+    <div className="kv-page max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-28 md:pb-10">
+      <GlowBackdrop tone={c.total === 0 ? 'neutral' : c.statusTone} />
       <p className="text-[11px] font-medium tracking-[0.14em] uppercase mb-1" style={{ color: 'var(--text-faint)' }}>
         {format(new Date(), 'EEEE, d MMMM yyyy')}
       </p>
@@ -97,14 +128,29 @@ export default function TodayHome({
       <VerifierScoreCard compact onOpen={onOpen} />
 
       {!closedToday && (
-      <Card size="lg" className="mb-4">
+      <Card size="lg" className={`mb-4 kv-glass-card kv-glow-${c.statusTone}`}>
         <div className="flex flex-col items-center gap-4">
-          <div className="flex items-center gap-5">
-            <div className="today-gauge" style={{ '--pct': `${c.pct}` } as React.CSSProperties}>
-              <div className="today-gauge-inner">
-                <span className="today-gauge-pct">{c.pct}%</span>
-                <span className="today-gauge-label">{c.insideLabel}</span>
-              </div>
+          <div className="flex items-center justify-center gap-4 flex-wrap">
+            <ComplianceRing pct={c.pct} tone={c.statusTone} size={132}>
+              <span className="today-gauge-pct">{c.pct}%</span>
+              <span className="today-gauge-label">{c.insideLabel}</span>
+            </ComplianceRing>
+            <div className="flex flex-col items-center gap-1">
+              <FridgeIllustration status={c.statusTone} size={82} />
+              {trend && (
+                <>
+                  <Sparkline
+                    points={trend}
+                    tone={c.statusTone}
+                    width={118}
+                    height={34}
+                    label={`Temperature checks completed over the last 7 days: ${trend.join('%, ')}%`}
+                  />
+                  <span className="text-[10px] font-semibold tracking-[0.12em] uppercase" style={{ color: 'var(--text-faint)' }}>
+                    Temp checks · 7 days
+                  </span>
+                </>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -152,6 +198,7 @@ export default function TodayHome({
         <div className="mt-2">
           <EmptyState
             icon={Thermometer}
+            scene="fridge"
             title="No daily checks set up yet"
             description="Add your fridges and freezers to start tracking today's compliance."
             actionLabel="Set up temperatures"

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import type { Unit } from '../temp-log/types';
 import { isInRange } from '../lib/chillerGrid';
 import { formatTempChip, lastValueChip, smartTempChips } from '../lib/tempChips';
@@ -26,6 +27,17 @@ export default function TempChips({
 }) {
   const guided = variant === 'guided';
   const lastChip = lastValueChip(unit, lastValue);
+  // Selection burst: purely visual, fires alongside onPick — picking still
+  // saves/advances immediately, the ripple/pop never delays it.
+  const [burst, setBurst] = useState<{ n: number; seq: number } | null>(null);
+  const burstTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (burstTimer.current) clearTimeout(burstTimer.current); }, []);
+  const pick = (n: number) => {
+    setBurst((b) => ({ n, seq: (b?.seq ?? 0) + 1 }));
+    if (burstTimer.current) clearTimeout(burstTimer.current);
+    burstTimer.current = setTimeout(() => setBurst(null), 550);
+    onPick(n);
+  };
 
   return (
     <div
@@ -44,7 +56,7 @@ export default function TempChips({
           <button
             key={n}
             type="button"
-            className="temp-quick-btn"
+            className={`temp-quick-btn g-chip${burst?.n === n ? ' is-bursting' : ''}`}
             aria-pressed={value === undefined ? undefined : selected}
             aria-label={`${formatTempChip(n).replace('°', ' degrees')}, ${ok ? 'in' : 'out of'} safe range${isLast ? ', last recorded' : ''}${isLimit ? ', safe limit' : ''}`}
             style={{
@@ -71,9 +83,12 @@ export default function TempChips({
                     fontWeight: isLast || isLimit ? 700 : undefined,
                   }),
             }}
-            onClick={() => onPick(n)}
+            onClick={() => pick(n)}
           >
-            <span>{formatTempChip(n)}</span>
+            {burst?.n === n && (
+              <span key={burst.seq} className={`g-ripple${ok ? '' : ' is-bad'}`} aria-hidden="true" />
+            )}
+            <span className="g-chip-label">{formatTempChip(n)}</span>
             {tag && (
               <span
                 style={{

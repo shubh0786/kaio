@@ -1,0 +1,261 @@
+/* ============================================================
+   Kaio graphical visuals (workstream 2)
+   Animated gradient glows, glass sheen, status glows, ring /
+   sparkline draw animations and illustrated-scene idle motion.
+
+   Performance rules for low-end café tablets:
+   - animate transform + opacity only (filter used once, static,
+     on the ring arc — never animated);
+   - slow, large, soft gradients instead of many small blurs
+     (no backdrop-filter, no animated box-shadow);
+   - every animation is disabled under prefers-reduced-motion,
+     leaving the final static state fully visible.
+   Palette: deep navy #04101f, teal→cyan gradients, status
+   green/amber/red. The single transparent sun logo is untouched.
+   ============================================================ */
+
+:root {
+  --kv-teal: #14b8a6;
+  --kv-cyan: #22d3ee;
+  --kv-good: #22c55e;
+  --kv-warn: #f59e0b;
+  --kv-bad: #ef4444;
+  --kv-glow-strength: 0.16; /* light theme: whisper, not neon */
+}
+.dark {
+  --kv-glow-strength: 0.34;
+}
+
+/* ---------- page scaffold for a GlowBackdrop ---------- */
+.kv-page { position: relative; isolation: isolate; }
+.kv-page > *:not(.kv-glow-backdrop) { position: relative; z-index: 1; }
+
+/* ---------- animated gradient glow backdrop ---------- */
+.kv-glow-backdrop {
+  position: absolute;
+  inset: -24px -16px auto -16px;
+  height: 420px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.kv-glow-blob {
+  position: absolute;
+  border-radius: 999px;
+  will-change: transform, opacity;
+}
+.kv-glow-blob-a {
+  width: 340px; height: 340px; top: -160px; right: -70px;
+  background: radial-gradient(circle at 35% 35%,
+    rgba(34, 211, 238, var(--kv-glow-strength)),
+    rgba(20, 184, 166, calc(var(--kv-glow-strength) * 0.55)) 45%,
+    transparent 70%);
+  animation: kv-drift-a 26s ease-in-out infinite alternate;
+}
+.kv-glow-blob-b {
+  width: 300px; height: 300px; top: 40px; left: -130px;
+  background: radial-gradient(circle at 60% 40%,
+    rgba(20, 184, 166, calc(var(--kv-glow-strength) * 0.8)),
+    rgba(14, 165, 233, calc(var(--kv-glow-strength) * 0.4)) 50%,
+    transparent 72%);
+  animation: kv-drift-b 32s ease-in-out infinite alternate;
+}
+.kv-glow-backdrop[data-tone='warn'] .kv-glow-blob-a {
+  background: radial-gradient(circle at 35% 35%,
+    rgba(245, 158, 11, var(--kv-glow-strength)),
+    rgba(20, 184, 166, calc(var(--kv-glow-strength) * 0.45)) 48%,
+    transparent 70%);
+}
+.kv-glow-backdrop[data-tone='bad'] .kv-glow-blob-a {
+  background: radial-gradient(circle at 35% 35%,
+    rgba(239, 68, 68, var(--kv-glow-strength)),
+    rgba(245, 158, 11, calc(var(--kv-glow-strength) * 0.4)) 48%,
+    transparent 70%);
+}
+@keyframes kv-drift-a {
+  from { transform: translate3d(0, 0, 0) scale(1); opacity: 0.85; }
+  to   { transform: translate3d(-46px, 34px, 0) scale(1.14); opacity: 1; }
+}
+@keyframes kv-drift-b {
+  from { transform: translate3d(0, 0, 0) scale(1.1); opacity: 0.75; }
+  to   { transform: translate3d(40px, -26px, 0) scale(0.96); opacity: 1; }
+}
+
+/* ---------- glass / gradient card sheen ---------- */
+.kv-glass-card { position: relative; overflow: hidden; }
+.kv-glass-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(115deg,
+    transparent 32%,
+    rgba(153, 246, 228, 0.10) 46%,
+    rgba(34, 211, 238, 0.14) 52%,
+    transparent 66%);
+  transform: translateX(-110%);
+  animation: kv-sheen 9s ease-in-out infinite;
+}
+@keyframes kv-sheen {
+  0%, 62%  { transform: translateX(-110%); }
+  88%, 100% { transform: translateX(110%); }
+}
+
+/* ---------- status colour glows (static shadow, no animation) ---------- */
+.kv-glow-good { box-shadow: 0 10px 34px rgba(34, 197, 94, 0.16), 0 2px 10px rgba(4, 16, 31, 0.18); }
+.kv-glow-warn { box-shadow: 0 10px 34px rgba(245, 158, 11, 0.18), 0 2px 10px rgba(4, 16, 31, 0.18); }
+.kv-glow-bad  { box-shadow: 0 10px 34px rgba(239, 68, 68, 0.20), 0 2px 10px rgba(4, 16, 31, 0.18); }
+.kv-glow-teal { box-shadow: 0 10px 34px rgba(20, 184, 166, 0.20), 0 2px 10px rgba(4, 16, 31, 0.18); }
+.dark .kv-glow-good { box-shadow: 0 12px 38px rgba(34, 197, 94, 0.22), inset 0 1px 0 rgba(134, 239, 172, 0.10); }
+.dark .kv-glow-warn { box-shadow: 0 12px 38px rgba(245, 158, 11, 0.24), inset 0 1px 0 rgba(252, 211, 77, 0.10); }
+.dark .kv-glow-bad  { box-shadow: 0 12px 38px rgba(239, 68, 68, 0.26), inset 0 1px 0 rgba(252, 165, 165, 0.10); }
+.dark .kv-glow-teal { box-shadow: 0 12px 38px rgba(20, 184, 166, 0.26), inset 0 1px 0 rgba(94, 234, 212, 0.12); }
+
+/* ---------- compliance ring ---------- */
+.kv-ring { position: relative; flex-shrink: 0; display: inline-flex; }
+.kv-ring-halo {
+  position: absolute; inset: 6%;
+  border-radius: 999px;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.20), transparent 68%);
+  animation: kv-ring-pulse 3.6s ease-in-out infinite;
+}
+.kv-ring[data-tone='good'] .kv-ring-halo { background: radial-gradient(circle, rgba(34, 197, 94, 0.22), transparent 68%); }
+.kv-ring[data-tone='warn'] .kv-ring-halo { background: radial-gradient(circle, rgba(245, 158, 11, 0.24), transparent 68%); }
+.kv-ring[data-tone='bad']  .kv-ring-halo { background: radial-gradient(circle, rgba(239, 68, 68, 0.26), transparent 68%); }
+@keyframes kv-ring-pulse {
+  0%, 100% { transform: scale(0.94); opacity: 0.55; }
+  50%      { transform: scale(1.06); opacity: 1; }
+}
+.kv-ring-arc {
+  /* pathLength=100 on the circle; --kv-ring-offset set inline.
+     Base state is the final arc, so reduced-motion / no-JS
+     animation support still shows the correct value. */
+  stroke-dasharray: 100;
+  stroke-dashoffset: var(--kv-ring-offset, 0);
+  filter: drop-shadow(0 0 5px rgba(34, 211, 238, 0.45));
+  animation: kv-ring-draw 1.15s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: stroke-dashoffset 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.kv-ring[data-tone='good'] .kv-ring-arc { filter: drop-shadow(0 0 5px rgba(34, 197, 94, 0.45)); }
+.kv-ring[data-tone='warn'] .kv-ring-arc { filter: drop-shadow(0 0 5px rgba(245, 158, 11, 0.5)); }
+.kv-ring[data-tone='bad']  .kv-ring-arc { filter: drop-shadow(0 0 5px rgba(239, 68, 68, 0.5)); }
+@keyframes kv-ring-draw {
+  from { stroke-dashoffset: 100; }
+  to   { stroke-dashoffset: var(--kv-ring-offset, 0); }
+}
+.kv-ring-centre {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 2px;
+  text-align: center; pointer-events: none;
+}
+
+/* ---------- sparkline draw ---------- */
+.kv-spark { display: block; overflow: visible; }
+.kv-spark-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 100; /* pathLength=100 */
+  stroke-dashoffset: 0;
+  animation: kv-spark-draw 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+@keyframes kv-spark-draw {
+  from { stroke-dashoffset: 100; }
+  to   { stroke-dashoffset: 0; }
+}
+.kv-spark-area { opacity: 1; animation: kv-fade-in 0.9s ease-out 0.55s both; }
+.kv-spark-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kv-dot-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 1.25s both;
+}
+@keyframes kv-dot-pop {
+  from { transform: scale(0); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+@keyframes kv-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* ---------- illustrated fridge / empty-state scenes ---------- */
+.kv-illustration { display: block; }
+.kv-float { animation: kv-float 5.5s ease-in-out infinite; }
+@keyframes kv-float {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-4px); }
+}
+.kv-vapour {
+  opacity: 0;
+  animation: kv-vapour-rise 3.4s ease-out infinite;
+}
+.kv-vapour-2 { animation-delay: 1.1s; }
+.kv-vapour-3 { animation-delay: 2.2s; }
+@keyframes kv-vapour-rise {
+  0%   { transform: translateY(4px); opacity: 0; }
+  35%  { opacity: 0.75; }
+  100% { transform: translateY(-9px); opacity: 0; }
+}
+.kv-status-dot { animation: kv-dot-pulse 2.4s ease-in-out infinite; }
+@keyframes kv-dot-pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.45; }
+}
+.kv-scene-orbit {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kv-orbit-spin 42s linear infinite;
+}
+@keyframes kv-orbit-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+.kv-scene-check {
+  stroke-dasharray: 100; /* pathLength=100 */
+  stroke-dashoffset: 0;
+  animation: kv-spark-draw 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.35s both;
+}
+.kv-scene-bar {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: kv-bar-grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.kv-scene-bar-2 { animation-delay: 0.12s; }
+.kv-scene-bar-3 { animation-delay: 0.24s; }
+.kv-scene-bar-4 { animation-delay: 0.36s; }
+@keyframes kv-bar-grow {
+  from { transform: scaleY(0); }
+  to   { transform: scaleY(1); }
+}
+.kv-scene-sparkle { animation: kv-sparkle 3s ease-in-out infinite; }
+.kv-scene-sparkle-2 { animation-delay: 1.4s; }
+@keyframes kv-sparkle {
+  0%, 100% { opacity: 0.25; }
+  50%      { opacity: 1; }
+}
+.kv-empty-scene { margin-bottom: 2px; }
+
+/* ---------- reduced motion: final static state, no movement ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .kv-glow-blob,
+  .kv-glass-card::after,
+  .kv-ring-halo,
+  .kv-ring-arc,
+  .kv-spark-line,
+  .kv-spark-area,
+  .kv-spark-dot,
+  .kv-float,
+  .kv-vapour,
+  .kv-status-dot,
+  .kv-scene-orbit,
+  .kv-scene-check,
+  .kv-scene-bar,
+  .kv-scene-sparkle {
+    animation: none !important;
+    transition: none !important;
+  }
+  .kv-vapour { opacity: 0.5; }
+  .kv-glass-card::after { transform: translateX(110%); }
+}

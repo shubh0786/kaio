@@ -108,13 +108,13 @@ export default function CorrectiveActionScreen({
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-28 md:pb-10">
-      <div className="mb-4">
+      <div className="mb-4 g-alert-enter g-alert-pulse">
         <AlertBanner variant="danger" title={title} icon={AlertOctagon}>
           {detail}
         </AlertBanner>
       </div>
 
-      <Card size="lg">
+      <Card size="lg" className="g-slide-fwd">
         <div className="space-y-4">
           {/* One-tap suggestions + same-as-previous */}
           <div>
@@ -125,7 +125,7 @@ export default function CorrectiveActionScreen({
               {previous && (
                 <button
                   type="button"
-                  className="temp-quick-btn"
+                  className="temp-quick-btn g-chip"
                   aria-pressed={isApplied(previous.draft)}
                   style={{
                     flex: '1 1 100%',
@@ -153,7 +153,7 @@ export default function CorrectiveActionScreen({
                   <button
                     key={s.label}
                     type="button"
-                    className="temp-quick-btn"
+                    className="temp-quick-btn g-chip"
                     aria-pressed={applied}
                     style={{
                       flex: '1 1 45%',
@@ -193,7 +193,7 @@ export default function CorrectiveActionScreen({
             <ToggleRow label="Is a follow-up check needed?" on={followUp} onChange={setFollowUp} />
           </div>
 
-          <Button block size="lg" icon={Save} onClick={save} disabled={!canSave}>
+          <Button block size="lg" icon={Save} onClick={save} disabled={!canSave} className={canSave ? 'g-ready' : undefined}>
             {canSave ? 'Save & complete' : 'Tap a suggestion or pick what happened + action'}
           </Button>
         </div>
@@ -223,7 +223,7 @@ function ChipGroup({
             <button
               key={option}
               type="button"
-              className="temp-quick-btn"
+              className="temp-quick-btn g-chip"
               aria-pressed={selected}
               style={{
                 flex: '1 1 auto',
@@ -249,8 +249,8 @@ function ToggleRow({ label, on, onChange }: { label: string; on: boolean; onChan
     <div className="ca-toggle">
       <span className="ca-toggle-label">{label}</span>
       <div className="ca-toggle-pills">
-        <button type="button" className={`ca-pill ${on ? 'ca-pill-yes' : ''}`} aria-pressed={on} onClick={() => onChange(true)}>Yes</button>
-        <button type="button" className={`ca-pill ${!on ? 'ca-pill-no' : ''}`} aria-pressed={!on} onClick={() => onChange(false)}>No</button>
+        <button type="button" className={`ca-pill g-pill ${on ? 'ca-pill-yes' : ''}`} aria-pressed={on} onClick={() => onChange(true)}>Yes</button>
+        <button type="button" className={`ca-pill g-pill ${!on ? 'ca-pill-no' : ''}`} aria-pressed={!on} onClick={() => onChange(false)}>No</button>
       </div>
     </div>
   );
