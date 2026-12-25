@@ -1,14 +1,29 @@
 <svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
-  <title id="title">Kaio app icon</title>
-  <desc id="desc">A nearly closed ring around a check mark, for daily checks done.</desc>
-  <rect x="32" y="32" width="448" height="448" rx="116" fill="url(#bg)"/>
-  <circle cx="256" cy="256" r="148" stroke="white" stroke-opacity="0.2" stroke-width="44"/>
-  <circle cx="256" cy="256" r="148" stroke="white" stroke-width="44" stroke-linecap="round" stroke-dasharray="790 930" transform="rotate(-90 256 256)"/>
-  <path d="M188 262L236 310L326 212" stroke="white" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+  <title id="title">Kaio</title>
+  <desc id="desc">A rising sun over a curling ocean wave, from the Kaio logo.</desc>
   <defs>
-    <linearGradient id="bg" x1="64" y1="48" x2="448" y2="464" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#2FA357"/>
-      <stop offset="1" stop-color="#145C2C"/>
+    <linearGradient id="kaio-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1E6A8E"/>
+      <stop offset="1" stop-color="#123F5A"/>
     </linearGradient>
+    <linearGradient id="kaio-wave" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6FD0E4"/>
+      <stop offset="1" stop-color="#2CA1BB"/>
+    </linearGradient>
+    <clipPath id="kaio-tile"><rect width="512" height="512" rx="116"/></clipPath>
   </defs>
+  <g clip-path="url(#kaio-tile)">
+    <rect width="512" height="512" fill="url(#kaio-sky)"/>
+    <g stroke="#FCCA53" stroke-width="22" stroke-linecap="round">
+      <path d="M300 92V128"/>
+      <path d="M392 130L370 156"/>
+      <path d="M208 130L230 156"/>
+      <path d="M170 222H204"/>
+    </g>
+    <path d="M206 262C206 210 248 170 300 170C352 170 394 210 394 262Z" fill="#FCCA53"/>
+    <path d="M-10 318C80 284 170 292 252 322C330 350 386 330 404 288C420 250 396 222 362 226C404 196 470 222 478 290C488 380 410 436 316 436H-10Z" fill="url(#kaio-wave)"/>
+    <path d="M-10 370C90 340 180 352 262 378C350 404 430 380 470 330C462 430 400 480 300 480H-10Z" fill="#F2F7FA" opacity="0.95"/>
+    <path d="M-10 412C100 390 200 404 290 428C380 452 450 430 522 384V522H-10Z" fill="#195878"/>
+    <path d="M40 330C110 312 170 316 236 336" stroke="#F2F7FA" stroke-width="10" stroke-linecap="round" opacity="0.7"/>
+  </g>
 </svg>
