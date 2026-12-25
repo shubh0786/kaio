@@ -5,6 +5,8 @@ import { Button } from './ui/Button';
 import { AlertBanner } from './ui/AlertBanner';
 import { SelectField } from './ui/InputField';
 import { saveCorrectiveAction } from '../lib/correctiveActions';
+import type { SignOff } from '../lib/pinAuth';
+import { appendAudit } from '../lib/auditTrail';
 
 const WHAT_OPTIONS = [
   'Unit not reaching temperature',
@@ -32,6 +34,7 @@ export default function CorrectiveActionScreen({
   module,
   refId,
   handledBy,
+  signOff,
   onDone,
 }: {
   title: string;
@@ -39,6 +42,7 @@ export default function CorrectiveActionScreen({
   module: string;
   refId: string;
   handledBy: string;
+  signOff?: SignOff;
   onDone: () => void;
 }) {
   const [what, setWhat] = useState('');
@@ -62,7 +66,13 @@ export default function CorrectiveActionScreen({
       foodDiscarded,
       handledBy: who,
       followUpNeeded: followUp,
+      signed: signOff?.signed,
+      signedAt: signOff?.signedAt,
     });
+    if (signOff) {
+      appendAudit(signOff, 'corrective', refId, 'create',
+        `Corrective action: ${what} → ${action}. Food discarded: ${foodDiscarded ? 'yes' : 'no'}.`);
+    }
     onDone();
   };
 

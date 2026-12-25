@@ -4,6 +4,7 @@ import { getRecordStatus } from '../lib/recordsStatus';
 import StatusBadge from './StatusBadge';
 import EmptyState from './EmptyState';
 import { format, parseISO, isValid } from 'date-fns';
+import SearchBox from './SearchBox';
 
 function relativeDate(d?: string): string | null {
   if (!d) return null;
@@ -12,11 +13,13 @@ function relativeDate(d?: string): string | null {
   return format(dt, 'd MMM');
 }
 
-export default function RecordsHome({ onOpen }: { onOpen: (tab: Tab) => void }) {
+export default function RecordsHome({ onOpen, onChillerGrid }: { onOpen: (tab: Tab) => void; onChillerGrid: () => void }) {
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-6 pb-28 md:pb-10">
       <h1 className="text-xl font-semibold tracking-tight mb-1" style={{ color: 'var(--text)' }}>Records</h1>
       <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }}>Every food safety record, grouped.</p>
+
+      <SearchBox onHit={(h) => (h.id === 'chiller-grid' ? onChillerGrid() : onOpen(h.id))} />
 
       {RECORDS_GROUPS.map((group) => (
         <section key={group.title} className="mb-7">

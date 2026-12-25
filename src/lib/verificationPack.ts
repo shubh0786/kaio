@@ -2,6 +2,8 @@ import { format, parseISO, isValid, isWithinInterval } from 'date-fns';
 import { load } from './storage';
 import { STORAGE_KEYS } from './storageKeys';
 import { loadPdfTools, lastAutoTableY, type PdfDoc } from './exportPdf';
+import { filterAuditTrail, listAuditTrail, type AuditEntry } from './auditTrail';
+import { closedDatesBetween, isClosedDay, loadClosedRanges } from './closedDays';
 
 export interface PackSection {
   id: string;
@@ -16,6 +18,8 @@ export interface VerificationPack {
   to: string;
   sections: PackSection[];
   missingDays: string[];
+  closedDays: string[];
+  auditEntries: AuditEntry[];
   correctiveActions: number;
   reviewsOverdue: number;
   totalRecords: number;
@@ -77,6 +81,10 @@ export function gatherPack(from: string, to: string): VerificationPack {
     complaintsIn.filter((r) => r.actionTaken).length +
     incidentsIn.filter((r) => r.fixAction).length;
 
+  const auditIn = filterAuditTrail(listAuditTrail(), {}).filter((e) => inRange(e.at.slice(0, 10), from, to));
+  const closedRanges = loadClosedRanges();
+  const closedDays = closedDatesBetween(from, to, closedRanges).map((d) => format(parseISO(d), 'd MMM yyyy'));
+
   const sections: PackSection[] = [
     { id: 'temps', label: 'Temperature logs', count: tempIn.length, detail: `${units.length} equipment units` },
     { id: 'cleaning', label: 'Cleaning records', count: cleaningIn.length },
@@ -89,6 +97,7 @@ export function gatherPack(from: string, to: string): VerificationPack {
     { id: 'corrective', label: 'Corrective actions', count: correctiveActions },
     { id: 'calibration', label: 'Calibration', count: calIn.length },
     { id: 'reviews', label: '4-week reviews', count: reviewsIn.length },
+    { id: 'audit', label: 'Audit trail entries', count: auditIn.length, detail: 'edits & corrective actions' },
   ];
 
   // Missing days: days in range with no temp record AND no diary entry
@@ -99,14 +108,14 @@ export function gatherPack(from: string, to: string): VerificationPack {
     const ds = format(cur, 'yyyy-MM-dd');
     const hasTemp = tempIn.some((r) => r.date === ds);
     const hasDiary = diaryDays.includes(ds);
-    if (!hasTemp && !hasDiary) allDays.push(format(cur, 'd MMM yyyy'));
+    if (!hasTemp && !hasDiary && !isClosedDay(ds, closedRanges)) allDays.push(format(cur, 'd MMM yyyy'));
     cur = new Date(cur.getTime() + 86400000);
   }
   const missingDays = allDays.slice(0, 60);
 
   const totalRecords = sections.reduce((s, x) => s + x.count, 0);
 
-  return { business, from, to, sections, missingDays, correctiveActions, reviewsOverdue, totalRecords };
+  return { business, from, to, sections, missingDays, closedDays, auditEntries: auditIn, correctiveActions, reviewsOverdue, totalRecords };
 }
 
 export async function exportVerificationPdf(pack: VerificationPack): Promise<void> {
@@ -130,6 +139,8 @@ export async function exportVerificationPdf(pack: VerificationPack): Promise<voi
       ['Corrective actions', String(pack.correctiveActions)],
       ['Reviews overdue', String(pack.reviewsOverdue)],
       ['Missing days', String(pack.missingDays.length)],
+      ['Closed days (excluded)', String(pack.closedDays.length)],
+      ['Audit trail entries', String(pack.auditEntries.length)],
     ],
     headStyles: { fillColor: [22, 163, 74] },
     styles: { fontSize: 10 },
@@ -165,6 +176,25 @@ export async function exportVerificationPdf(pack: VerificationPack): Promise<voi
       doc.text(`...and ${pack.missingDays.length - 30} more`, 14, y + Math.ceil(Math.min(pack.missingDays.length, 30) / cols) * 6 + 2);
     }
     doc.setTextColor(0);
+  }
+
+  if (pack.auditEntries.length > 0) {
+    y = lastAutoTableY(doc, y) + 12;
+    doc.setFontSize(13);
+    doc.text('Audit trail', 14, y);
+    y += 4;
+    autoTable(doc, {
+      startY: y,
+      head: [['When', 'Who', 'Signed', 'Detail']],
+      body: pack.auditEntries.slice(0, 200).map((e) => [
+        format(parseISO(e.at), 'd MMM yyyy HH:mm'),
+        e.who,
+        e.signed ? 'PIN' : 'No',
+        e.detail,
+      ]),
+      headStyles: { fillColor: [30, 41, 59] },
+      styles: { fontSize: 9 },
+    });
   }
 
   doc.save(`kaio-verification-pack-${format(new Date(), 'yyyy-MM-dd')}.pdf`);

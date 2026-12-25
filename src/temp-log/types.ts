@@ -10,6 +10,11 @@ export interface TemperatureRecord {
   date: string;
   temperature: string;
   correctiveAction?: string;
+  /** Who recorded it (optional; older records have none). */
+  recorder?: string;
+  /** True when the recorder confirmed with their PIN. */
+  signed?: boolean;
+  signedAt?: string; // ISO
 }
 
 export interface DailyNote {

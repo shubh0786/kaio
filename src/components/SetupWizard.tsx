@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Store, Thermometer, CalendarDays, Users, ChefHat, Rocket, Snowflake, Plus, X } from 'lucide-react';
-import { save, saveStr, loadStr } from '../lib/storage';
+import { save, saveStr, load, loadStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import type { Unit } from '../temp-log/types';
 import { Stepper } from './ui/Stepper';
@@ -36,18 +36,31 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
   const toggleDay = (d: string) => setDays((p) => (p.includes(d) ? p.filter((x) => x !== d) : [...p, d]));
 
   const finish = () => {
-    saveStr(STORAGE_KEYS.venueTitle, business || type);
-    // Generate equipment units
-    const units: Unit[] = [];
-    for (let i = 1; i <= fridges; i++) units.push({ id: `f-${i}`, name: `Fridge ${i}`, minTemp: 0, maxTemp: 5 });
-    for (let i = 1; i <= freezers; i++) units.push({ id: `z-${i}`, name: `Freezer ${i}`, minTemp: -25, maxTemp: -18 });
-    if (displays) units.push({ id: 'disp-1', name: 'Display fridge', minTemp: 0, maxTemp: 5 });
-    save(STORAGE_KEYS.tempUnits, units);
-    // Save staff
-    const cleanStaff = staff.map((s) => s.trim()).filter(Boolean);
-    save(STORAGE_KEYS.staffList, cleanStaff.map((name, i) => ({
-      id: `s-${i}`, name, position: '', startDate: '', email: '', phone: '',
-    })));
+    // Never overwrite data the user already has: only seed defaults where
+    // nothing exists yet, and keep an existing business name if left blank.
+    if (business.trim() || !loadStr(STORAGE_KEYS.venueTitle)) {
+      saveStr(STORAGE_KEYS.venueTitle, business.trim() || type);
+    }
+    if (!load<Unit[]>(STORAGE_KEYS.tempUnits, []).length) {
+      // Generate equipment units
+      const units: Unit[] = [];
+      for (let i = 1; i <= fridges; i++) units.push({ id: `f-${i}`, name: `Fridge ${i}`, minTemp: 0, maxTemp: 5 });
+      for (let i = 1; i <= freezers; i++) units.push({ id: `z-${i}`, name: `Freezer ${i}`, minTemp: -25, maxTemp: -18 });
+      if (displays) units.push({ id: 'disp-1', name: 'Display fridge', minTemp: 0, maxTemp: 5 });
+      save(STORAGE_KEYS.tempUnits, units);
+    }
+    if (!load<unknown[]>(STORAGE_KEYS.staffList, []).length) {
+      // Save staff
+      const cleanStaff = staff.map((s) => s.trim()).filter(Boolean);
+      save(STORAGE_KEYS.staffList, cleanStaff.map((name, i) => ({
+        id: `s-${i}`, name, position: '', startDate: '', email: '', phone: '',
+      })));
+    }
+    saveStr(STORAGE_KEYS.setupComplete, '1');
+    onComplete();
+  };
+
+  const skip = () => {
     saveStr(STORAGE_KEYS.setupComplete, '1');
     onComplete();
   };
@@ -143,6 +156,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
 
         <div className="flex gap-2 mt-5 pb-6">
           {step > 0 && <Button variant="secondary" onClick={() => setStep((s) => s - 1)}>Back</Button>}
+          {step === 0 && <Button variant="secondary" onClick={skip}>Skip setup</Button>}
           {step < STEPS.length - 1 ? (
             <Button block onClick={() => setStep((s) => s + 1)} disabled={!canNext()}>Continue</Button>
           ) : (

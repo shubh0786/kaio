@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Moon, Sun, ArrowLeft, WifiOff } from 'lucide-react';
 import { loadStr, saveStr, isDemoMode } from './lib/storage';
-import { STORAGE_KEYS } from './lib/storageKeys';
+import { STORAGE_KEYS, hasExistingKaioData } from './lib/storageKeys';
 import { AREA_NAV, MODULES, moduleMeta, type Tab } from './lib/nav';
 import { getRoute, navigateToApp, areaOfView } from './lib/route';
 import ThemeTransition from './components/ThemeTransition';
@@ -11,6 +11,7 @@ import SetupWizard from './components/SetupWizard';
 import TodayHome from './components/TodayHome';
 import TodayTasks from './components/TodayTasks';
 import QuickTempCheck from './components/QuickTempCheck';
+import ChillerGrid from './components/ChillerGrid';
 import RecordsHome from './components/RecordsHome';
 import VerifyHome from './components/VerifyHome';
 import SettingsHome from './components/SettingsHome';
@@ -54,7 +55,16 @@ function App() {
   const [showAbout, setShowAbout] = useState(false);
   const [overlay, setOverlay] = useState<null | 'proven' | 'kitchen'>(null);
   const [online, setOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
-  const [setupDone, setSetupDone] = useState(() => loadStr(STORAGE_KEYS.setupComplete) === '1' || isDemoMode());
+  const [setupDone, setSetupDone] = useState(() => {
+    if (loadStr(STORAGE_KEYS.setupComplete) === '1' || isDemoMode()) return true;
+    // Existing users predate the setup wizard: treat their data as set up
+    // rather than forcing them through it and overwriting their records.
+    if (hasExistingKaioData()) {
+      saveStr(STORAGE_KEYS.setupComplete, '1');
+      return true;
+    }
+    return false;
+  });
 
   useEffect(() => {
     const onOn = () => setOnline(true);
@@ -104,19 +114,20 @@ function App() {
   const isModule = MODULE_IDS.includes(view as Tab) && !['today', 'records', 'verify', 'settings', 'checks', 'quick-temp'].includes(view);
   const isChecks = view === 'checks';
   const isQuickTemp = view === 'quick-temp';
-  const isDetail = isModule || isChecks || isQuickTemp;
+  const isChillerGrid = view === 'chiller-grid';
+  const isDetail = isModule || isChecks || isQuickTemp || isChillerGrid;
   const meta = isModule ? moduleMeta(view as Tab) : undefined;
-  const detailTitle = isChecks ? "Today's checks" : isQuickTemp ? 'Quick check' : meta?.label;
-  const backTarget = isChecks || isQuickTemp ? 'today' : isModule && DAILY_MODULES.includes(view as Tab) ? 'today' : 'records';
+  const detailTitle = isChecks ? "Today's checks" : isQuickTemp ? 'Quick check' : isChillerGrid ? 'Chiller grid' : meta?.label;
+  const backTarget = isChecks || isQuickTemp || isChillerGrid ? 'today' : isModule && DAILY_MODULES.includes(view as Tab) ? 'today' : 'records';
 
   const renderArea = () => {
     switch (area) {
       case 'today':
-        return <TodayHome recorder={recorder} onOpen={openModule} onChecks={() => go('checks')} onBackup={() => setShowExport(true)} />;
+        return <TodayHome recorder={recorder} onOpen={openModule} onChecks={() => go('checks')} onChillerGrid={() => go('chiller-grid')} onBackup={() => setShowExport(true)} />;
       case 'records':
-        return <RecordsHome onOpen={openModule} />;
+        return <RecordsHome onOpen={openModule} onChillerGrid={() => go('chiller-grid')} />;
       case 'verify':
-        return <VerifyHome />;
+        return <VerifyHome onOpen={openModule} />;
       case 'settings':
         return (
           <SettingsHome
@@ -232,6 +243,8 @@ function App() {
             <TodayTasks onOpen={openModule} onQuickTemp={() => go('quick-temp')} />
           ) : isQuickTemp ? (
             <QuickTempCheck recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} />
+          ) : isChillerGrid ? (
+            <ChillerGrid recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} />
           ) : isModule ? (
             <Suspense fallback={<TabLoader />}>
               <div className="max-w-4xl mx-auto">{renderModule()}</div>
