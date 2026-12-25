@@ -156,13 +156,13 @@ export default function TodayHome({
   ];
 
   return (
-    <div className="kv-page max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-28 md:pb-10">
+    <div className="kv-page w-full min-w-0 max-w-2xl mx-auto px-3 min-[400px]:px-4 sm:px-6 pt-5 sm:pt-6 pb-8 md:pb-10">
       <GlowBackdrop tone={c.total === 0 ? 'neutral' : c.statusTone} />
 
       {/* ================= Manager dashboard panel ================= */}
       <section
         aria-label="Manager dashboard"
-        className="relative overflow-hidden rounded-[28px] mb-4 text-white shadow-xl"
+        className="relative overflow-hidden rounded-[28px] mb-4 text-white shadow-xl min-w-0 max-w-full"
         style={{
           background: 'linear-gradient(165deg, #0a2e4a 0%, #062a3c 55%, #04222e 100%)',
           ['--bg-alt' as string]: 'rgba(255,255,255,0.14)',
@@ -176,16 +176,16 @@ export default function TodayHome({
             style={{ background: 'linear-gradient(180deg, rgba(6,42,60,0.55), rgba(6,42,60,0.92) 88%)' }} />
         </div>
 
-        <div className="relative p-4 sm:p-5">
+        <div className="relative p-3.5 min-[400px]:p-4 sm:p-5 min-w-0">
           {/* Header: logo left, bell + avatar right */}
-          <div className="flex items-start justify-between gap-3">
-            <KaioLogo dark className="h-12 w-auto" />
-            <div className="flex items-center gap-3 pt-1">
+          <div className="flex items-start justify-between gap-2 min-w-0">
+            <KaioLogo dark className="h-11 min-[400px]:h-12 w-auto max-w-[48vw] min-w-0 object-contain" />
+            <div className="flex items-center gap-2 min-[400px]:gap-3 pt-0.5 shrink-0">
               <button
                 type="button"
                 onClick={onChecks}
                 aria-label={bellCount > 0 ? `${bellCount} alerts — view checks` : 'No alerts — view checks'}
-                className="relative w-10 h-10 rounded-full flex items-center justify-center"
+                className="relative w-11 h-11 shrink-0 rounded-full flex items-center justify-center"
                 style={{ background: 'rgba(255,255,255,0.10)', border: '1px solid rgba(255,255,255,0.16)' }}
               >
                 <Bell size={19} />
@@ -207,14 +207,14 @@ export default function TodayHome({
           </div>
 
           {/* Greeting + date pill */}
-          <div className="flex items-end justify-between gap-3 mt-3">
-            <div className="min-w-0">
+          <div className="flex items-end justify-between gap-2 min-[400px]:gap-3 mt-3 min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-sm text-white/75">{greeting}</p>
-              <h1 className="text-2xl font-bold tracking-tight truncate">
+              <h1 className="text-[22px] min-[430px]:text-2xl font-bold tracking-tight leading-tight line-clamp-2 [overflow-wrap:anywhere]">
                 {recorder || venue || 'Welcome to Kaio'}
               </h1>
             </div>
-            <span className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl shrink-0"
+            <span className="flex items-center gap-1.5 text-xs font-semibold px-2.5 min-[400px]:px-3 py-2 rounded-xl shrink-0 whitespace-nowrap"
               style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.18)' }}>
               <CalendarDays size={14} className="text-teal-300" />
               {format(now, 'EEE, MMM d')}
@@ -223,11 +223,11 @@ export default function TodayHome({
 
           {/* Venue + open/closed pill */}
           <div className="flex flex-wrap items-center gap-2 mt-2">
-            <span className="flex items-center gap-1 text-sm text-teal-100/90 min-w-0">
+            <span className="flex items-center gap-1 text-sm text-teal-100/90 min-w-0 flex-1 basis-[180px]">
               <MapPin size={15} className="text-teal-300 shrink-0" />
-              <span className="truncate">{venue || 'Your venue — add its name in Settings'}</span>
+              <span className="truncate min-w-0">{venue || 'Your venue — add its name in Settings'}</span>
             </span>
-            <span className="flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full"
+            <span className="flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 whitespace-nowrap"
               style={{
                 background: closedToday ? 'rgba(239,68,68,0.18)' : 'rgba(20,184,166,0.20)',
                 color: closedToday ? '#fca5a5' : '#5eead4',
@@ -238,32 +238,32 @@ export default function TodayHome({
           </div>
 
           {/* ---- Compliance card ---- */}
-          <div className="rounded-3xl mt-4 p-4 sm:p-5"
+          <div className="rounded-3xl mt-4 p-3.5 min-[400px]:p-4 sm:p-5 min-w-0"
             style={{ background: 'linear-gradient(140deg, rgba(13,84,110,0.55), rgba(8,47,73,0.65))', border: '1px solid rgba(94,234,212,0.22)' }}>
-            <div className="flex gap-4 sm:gap-5">
-              <div className="flex flex-col items-center shrink-0">
+            <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start sm:gap-5 min-w-0">
+              <div className="flex flex-col items-center shrink-0 max-w-full">
                 <ComplianceRing pct={closedToday ? 100 : c.pct} tone={c.total === 0 ? 'neutral' : c.statusTone} size={128} strokeWidth={10}>
                   <span className="text-[30px] font-extrabold leading-none text-white">{closedToday ? '—' : `${c.pct}%`}</span>
                   <span className="text-[11px] text-white/75 text-center leading-tight mt-1">Today’s<br />Compliance</span>
                 </ComplianceRing>
-                <span className="flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full -mt-2 relative"
+                <span className="flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full -mt-2 relative whitespace-nowrap max-w-full"
                   style={{ background: 'rgba(20,184,166,0.25)', color: '#99f6e4' }}>
                   <Check size={12} />
                   {closedToday ? 'Paused today' : `${c.completed} of ${c.total} checks done`}
                 </span>
               </div>
 
-              <div className="flex-1 min-w-0">
-                <p className="text-[10px] font-bold tracking-[0.14em] uppercase text-teal-200/80">Today’s compliance gauge</p>
-                <p className="flex items-center gap-1.5 text-xl font-bold mt-0.5">
+              <div className="flex-1 min-w-0 w-full">
+                <p className="text-[10px] font-bold tracking-[0.14em] uppercase text-teal-200/80 break-words">Today’s compliance gauge</p>
+                <p className="flex flex-wrap items-center gap-1.5 text-xl font-bold mt-0.5 leading-tight break-words">
                   {trackLabel}
                   {trackLabel === 'On Track' && <TrendingUp size={18} className="text-teal-300" />}
                 </p>
-                <p className="text-[13px] text-white/70 leading-snug">{remainingText}</p>
+                <p className="text-[13px] text-white/70 leading-snug break-words">{remainingText}</p>
 
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1 mt-3 text-xs">
                   {legend.map((l) => (
-                    <span key={l.label} className="flex items-center gap-1.5 text-white/85">
+                    <span key={l.label} className="flex items-center gap-1.5 text-white/85 min-w-0 leading-tight">
                       <span className="w-2 h-2 rounded-full shrink-0" style={{ background: l.colour }} />
                       {l.label}
                     </span>
@@ -282,19 +282,19 @@ export default function TodayHome({
                     { icon: Clock, value: remaining, label: 'Remaining' },
                     { icon: ShieldAlert, value: critical, label: 'Critical Issues' },
                   ].map((s, i) => (
-                    <div key={s.label} className={i > 0 ? 'pl-3' : ''}
+                    <div key={s.label} className={`min-w-0 ${i > 0 ? 'pl-2.5 min-[400px]:pl-3' : ''}`}
                       style={i > 0 ? { borderLeft: '1px solid rgba(255,255,255,0.12)' } : undefined}>
-                      <p className="flex items-center gap-1.5 text-base font-bold">
+                      <p className="flex items-center gap-1.5 text-base font-bold min-w-0">
                         <s.icon size={15} className="text-teal-300" />{s.value}
                       </p>
-                      <p className="text-[11px] text-white/60">{s.label}</p>
+                      <p className="text-[11px] text-white/60 leading-tight break-words">{s.label}</p>
                     </div>
                   ))}
                 </div>
               </div>
             </div>
             {trend && (
-              <div className="flex items-center gap-3 mt-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 min-w-0">
                 <Sparkline points={trend} tone={c.statusTone} width={118} height={30}
                   label={`Temperature checks completed over the last 7 days: ${trend.join('%, ')}%`} />
                 <span className="text-[10px] font-semibold tracking-[0.12em] uppercase text-white/50">
@@ -305,13 +305,13 @@ export default function TodayHome({
           </div>
 
           {/* ---- Verifier readiness card ---- */}
-          <div className="rounded-3xl mt-3 p-4 sm:p-5"
+          <div className="rounded-3xl mt-3 p-3.5 min-[400px]:p-4 sm:p-5 min-w-0"
             style={{ background: 'rgba(8,47,73,0.55)', border: '1px solid rgba(148,197,255,0.18)' }}>
-            <p className="flex items-center gap-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-teal-200/80">
+            <p className="flex items-center gap-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-teal-200/80 leading-snug break-words">
               <ShieldCheck size={14} className="text-teal-300" /> Verifier readiness score
             </p>
             <p className="mt-1">
-              <span className="text-5xl font-extrabold tracking-tight">{verifier.score}</span>
+              <span className="text-[42px] min-[430px]:text-5xl font-extrabold tracking-tight">{verifier.score}</span>
               <span className="text-lg text-white/55 font-medium"> /100</span>
             </p>
             <div className="h-2 rounded-full overflow-hidden mt-2" style={{ background: 'rgba(255,255,255,0.14)' }}
@@ -319,10 +319,10 @@ export default function TodayHome({
               <div className="h-full rounded-full"
                 style={{ width: `${verifier.score}%`, background: 'linear-gradient(90deg,#38bdf8,#2dd4bf,#34d399)' }} />
             </div>
-            <p className="text-sm font-semibold mt-3">
+            <p className="text-sm font-semibold mt-3 break-words">
               {verifier.score >= 90 ? 'Ready for audit' : verifier.label}
             </p>
-            <p className="flex items-center gap-1.5 text-xs text-white/65 mt-0.5">
+            <p className="flex items-start gap-1.5 text-xs text-white/65 mt-0.5 leading-snug break-words">
               <Check size={13} className="text-teal-300" />
               {lastReview
                 ? `Last 4-week review ${format(new Date(`${lastReview.slice(0, 10)}T12:00:00`), 'MMM d, yyyy')}`
@@ -330,8 +330,8 @@ export default function TodayHome({
             </p>
 
             {staff.length > 0 ? (
-              <div className="flex items-center gap-3 mt-3">
-                <span className="flex -space-x-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-3 min-w-0">
+                <span className="flex -space-x-2 shrink-0">
                   {staff.slice(0, 3).map((s, i) => (
                     <span key={s.id || s.name} title={s.name}
                       className="w-9 h-9 rounded-full flex items-center justify-center text-[11px] font-bold ring-2"
@@ -346,7 +346,7 @@ export default function TodayHome({
                     </span>
                   )}
                 </span>
-                <span className="text-[13px] text-white/80">
+                <span className="text-[13px] text-white/80 min-w-0 flex-1 basis-[160px] leading-snug break-words">
                   {certifiedIds.size > 0
                     ? `${certifiedIds.size} staff certified`
                     : `${staff.length} staff on team · training not recorded yet`}
@@ -354,25 +354,25 @@ export default function TodayHome({
               </div>
             ) : (
               <button type="button" onClick={() => onOpen('staff')}
-                className="text-[13px] font-semibold text-teal-200 underline underline-offset-2 mt-3">
+                className="inline-flex min-h-11 items-center text-[13px] font-semibold text-teal-200 underline underline-offset-2 mt-1.5 text-left leading-snug">
                 Add staff &amp; training records
               </button>
             )}
           </div>
 
           {/* ---- Due checks ---- */}
-          <div className="flex items-center justify-between mt-5 mb-2">
-            <h2 className="text-base font-bold">Due Checks</h2>
+          <div className="flex items-center justify-between gap-2 mt-5 mb-1 min-w-0">
+            <h2 className="text-base font-bold min-w-0 truncate">Due Checks</h2>
             <button type="button" onClick={onChecks}
-              className="flex items-center gap-0.5 text-[13px] font-semibold text-teal-300">
+              className="flex items-center gap-0.5 min-h-11 px-2 -mr-2 shrink-0 whitespace-nowrap text-[13px] font-semibold text-teal-300">
               View all <ChevronRight size={15} />
             </button>
           </div>
           <div className="rounded-3xl overflow-hidden" style={{ background: 'rgba(8,47,73,0.45)', border: '1px solid rgba(148,197,255,0.14)' }}>
             {closedToday ? (
-              <p className="text-sm text-white/70 px-4 py-4">Closed today — checks are paused, nothing is due.</p>
+              <p className="text-sm text-white/70 px-3 min-[400px]:px-4 py-4 break-words">Closed today — checks are paused, nothing is due.</p>
             ) : dueTasks.length === 0 ? (
-              <p className="flex items-center gap-2 text-sm text-white/80 px-4 py-4">
+              <p className="flex items-center gap-2 text-sm text-white/80 px-3 min-[400px]:px-4 py-4 break-words">
                 <Check size={16} className="text-teal-300" />
                 {c.total === 0 ? 'No checks set up yet — add your equipment below.' : 'Everything’s done for today.'}
               </p>
@@ -383,25 +383,25 @@ export default function TodayHome({
                 const overdue = t.status === 'overdue';
                 return (
                   <button key={t.id} type="button" onClick={() => onOpen(t.tab)}
-                    className="w-full flex items-center gap-3 px-4 py-3 text-left"
+                    className="w-full min-w-0 min-h-[64px] flex items-center gap-2.5 min-[400px]:gap-3 px-3 min-[400px]:px-4 py-3 text-left"
                     style={i > 0 ? { borderTop: '1px solid rgba(255,255,255,0.08)' } : undefined}>
                     <span className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
                       style={{ background: tile.bg, color: tile.fg }}>
                       <Icon size={21} />
                     </span>
                     <span className="flex-1 min-w-0">
-                      <span className="block text-sm font-bold truncate">
+                      <span className="block text-sm font-bold leading-tight line-clamp-2 [overflow-wrap:anywhere]">
                         {t.id.startsWith('temp-') ? 'Temperature Log' : t.label}
                       </span>
                       <span className="block text-xs text-white/60 truncate">{t.location || t.due}</span>
                     </span>
-                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0"
+                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 max-w-[104px] text-center leading-tight break-words"
                       style={overdue
                         ? { background: 'rgba(239,68,68,0.22)', color: '#fca5a5' }
                         : { background: 'rgba(245,158,11,0.22)', color: '#fcd34d' }}>
                       {overdue ? `Overdue${t.due !== 'Overdue' ? ` ${t.due}` : ''}` : `Due ${t.due}`}
                     </span>
-                    <ChevronRight size={16} className="text-white/40 shrink-0" />
+                    <ChevronRight size={16} className="text-white/40 shrink-0 hidden min-[400px]:block" />
                   </button>
                 );
               })
@@ -409,8 +409,8 @@ export default function TodayHome({
           </div>
 
           {/* ---- Expiry alerts ---- */}
-          <div className="flex items-center justify-between mt-5 mb-2">
-            <h2 className="flex items-center gap-2 text-base font-bold">
+          <div className="flex items-center justify-between gap-2 mt-5 mb-1 min-w-0">
+            <h2 className="flex items-center gap-2 text-base font-bold min-w-0">
               Expiry Alerts
               {expiry.length > 0 && (
                 <span className="flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full"
@@ -421,37 +421,37 @@ export default function TodayHome({
               )}
             </h2>
             <button type="button" onClick={() => onOpen('verify')}
-              className="flex items-center gap-0.5 text-[13px] font-semibold text-teal-300">
+              className="flex items-center gap-0.5 min-h-11 px-2 -mr-2 shrink-0 whitespace-nowrap text-[13px] font-semibold text-teal-300">
               View all <ChevronRight size={15} />
             </button>
           </div>
           <div className="rounded-3xl overflow-hidden mb-1" style={{ background: 'rgba(8,47,73,0.45)', border: '1px solid rgba(148,197,255,0.14)' }}>
             {expiry.length === 0 ? (
-              <p className="flex items-center gap-2 text-sm text-white/70 px-4 py-4">
+              <p className="flex items-center gap-2 text-sm text-white/70 px-3 min-[400px]:px-4 py-4 break-words">
                 <Check size={16} className="text-teal-300" /> No certificates expiring in the next 30 days.
               </p>
             ) : (
               expiry.slice(0, 3).map((e, i) => (
                 <button key={e.cert.id} type="button" onClick={() => onOpen('verify')}
-                  className="w-full flex items-center gap-3 px-4 py-3 text-left"
+                  className="w-full min-w-0 min-h-[64px] flex items-center gap-2.5 min-[400px]:gap-3 px-3 min-[400px]:px-4 py-3 text-left"
                   style={i > 0 ? { borderTop: '1px solid rgba(255,255,255,0.08)' } : undefined}>
                   <span className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
                     style={{ background: 'rgba(239,68,68,0.18)', color: '#fca5a5' }}>
                     <CalendarClock size={21} />
                   </span>
                   <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-bold truncate">
+                    <span className="block text-sm font-bold leading-tight line-clamp-2 [overflow-wrap:anywhere]">
                       {e.cert.name}{e.cert.holder ? ` · ${e.cert.holder}` : ''}
                     </span>
                     <span className="block text-xs text-white/60 truncate">{e.message}</span>
                   </span>
-                  <span className="text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0"
+                  <span className="text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 max-w-[104px] text-center leading-tight break-words"
                     style={e.state === 'expired'
                       ? { background: 'rgba(239,68,68,0.22)', color: '#fca5a5' }
                       : { background: 'rgba(245,158,11,0.22)', color: '#fcd34d' }}>
                     {e.state === 'expired' ? 'Expired' : e.daysLeft === 0 ? 'Today' : `${e.daysLeft}d left`}
                   </span>
-                  <ChevronRight size={16} className="text-white/40 shrink-0" />
+                  <ChevronRight size={16} className="text-white/40 shrink-0 hidden min-[400px]:block" />
                 </button>
               ))
             )}
@@ -459,11 +459,11 @@ export default function TodayHome({
         </div>
       </section>
 
-      <div className="mb-4"><ExceptionBoard /></div>
-      <div className="mb-4"><EscalationCard onOpen={onOpen} /></div>
+      <div className="mb-4 min-w-0 max-w-full"><ExceptionBoard /></div>
+      <div className="mb-4 min-w-0 max-w-full"><EscalationCard onOpen={onOpen} /></div>
 
       {/* ================= Existing actions below ================= */}
-      {onStaffMode && (<button onClick={onStaffMode} className="card w-full p-4 mb-4 flex items-center gap-3 text-left"><span className="task-card-icon" style={{background:'var(--mock-grad-soft)',color:'var(--navy)'}}><ListChecks size={20}/></span><span className="flex-1"><span className="block text-sm font-bold" style={{color:'var(--text)'}}>Staff mode</span><span className="block text-xs" style={{color:'var(--text-muted)'}}>Simple task cards for staff — hand over the tablet</span></span><ArrowRight size={18} style={{color:'var(--navy)'}}/></button>)}
+      {onStaffMode && (<button onClick={onStaffMode} className="card w-full min-w-0 min-h-[64px] p-3.5 min-[400px]:p-4 mb-4 flex items-center gap-3 text-left"><span className="task-card-icon" style={{background:'var(--mock-grad-soft)',color:'var(--navy)'}}><ListChecks size={20}/></span><span className="flex-1 min-w-0"><span className="block text-sm font-bold break-words" style={{color:'var(--text)'}}>Staff mode</span><span className="block text-xs leading-snug break-words" style={{color:'var(--text-muted)'}}>Simple task cards for staff — hand over the tablet</span></span><ArrowRight size={18} className="shrink-0" style={{color:'var(--navy)'}}/></button>)}
       <SearchBox onHit={(h) => (h.id === 'chiller-grid' ? onChillerGrid() : onOpen(h.id))} />
 
       {(bk.never || bk.stale) && (
@@ -473,7 +473,7 @@ export default function TodayHome({
             title={bk.never ? 'Back up your records' : 'Backup recommended'}
             icon={CloudUpload}
           >
-            <button onClick={onBackup} className="underline font-semibold" style={{ color: 'inherit' }}>Back up now</button> — your data lives on this device only.
+            <button onClick={onBackup} className="underline font-semibold inline-flex min-h-11 items-center" style={{ color: 'inherit' }}>Back up now</button> — your data lives on this device only.
           </AlertBanner>
         </div>
       )}
@@ -484,7 +484,7 @@ export default function TodayHome({
         <div className="mb-4">
           <AlertBanner variant="info" title="Closed today — tasks paused" icon={CalendarOff}>
             No checks are due today and it won't count as missed.{' '}
-            <button onClick={() => { reopenDate(today); setClosedTick((t) => t + 1); }} className="underline font-semibold" style={{ color: 'inherit' }}>
+            <button onClick={() => { reopenDate(today); setClosedTick((t) => t + 1); }} className="underline font-semibold inline-flex min-h-11 items-center" style={{ color: 'inherit' }}>
               Undo — we're open
             </button>
           </AlertBanner>
@@ -493,7 +493,7 @@ export default function TodayHome({
         <div className="mb-4">
           <button
             onClick={() => { addClosedRange(today, today); setClosedTick((t) => t + 1); }}
-            className="text-xs font-semibold flex items-center gap-1"
+            className="text-xs font-semibold flex items-center gap-1.5 min-h-11 px-2 -ml-2 text-left leading-snug"
             style={{ color: 'var(--text-muted)' }}
           >
             <CalendarOff size={14} /> Mark venue closed today
@@ -503,18 +503,18 @@ export default function TodayHome({
 
       {closedToday ? null : c.total > 0 ? (
         <div className="space-y-2">
-          <Button block size="lg" icon={Play} onClick={onGuided}>
+          <Button block size="lg" icon={Play} onClick={onGuided} className="whitespace-normal text-center leading-snug">
             {guidedDue > 0
               ? `Start guided checks — ${guidedDue} due`
               : 'Guided checks — all done today'}
           </Button>
-          <p className="text-xs text-center" style={{ color: 'var(--text-muted)' }}>
+          <p className="text-xs text-center leading-snug break-words px-1" style={{ color: 'var(--text-muted)' }}>
             {guided
               ? `${GUIDED_PERIOD_LABELS[guided.period]}: everything due, one by one — tap and the next one comes up.${guided.nextDueLabel ? ` Next: ${guided.nextDueLabel.toLowerCase()}.` : ''}`
               : 'Fridge by fridge: tap the temperature, it saves and the next one comes up.'}
           </p>
-          <Button block size="lg" variant="secondary" icon={ListChecks} onClick={onChecks}>Start today's checks</Button>
-          <Button block size="lg" variant="secondary" icon={Thermometer} onClick={onChillerGrid}>Chiller grid — all fridges</Button>
+          <Button block size="lg" variant="secondary" icon={ListChecks} onClick={onChecks} className="whitespace-normal text-center leading-snug">Start today's checks</Button>
+          <Button block size="lg" variant="secondary" icon={Thermometer} onClick={onChillerGrid} className="whitespace-normal text-center leading-snug">Chiller grid — all fridges</Button>
         </div>
       ) : (
         <div className="mt-2">

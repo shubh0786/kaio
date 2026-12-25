@@ -49,7 +49,7 @@ const MODULE_IDS = MODULES.map((m) => m.id);
 
 function TabLoader() {
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-6" role="status" aria-label="Loading">
+    <div className="w-full min-w-0 max-w-2xl mx-auto px-4 sm:px-6 pt-6" role="status" aria-label="Loading">
       <div className="motion-skeleton motion-skeleton--text" style={{ width: '42%', height: 22 }} />
       <div className="motion-skeleton mt-4" style={{ height: 132, borderRadius: 22 }} />
       <div className="motion-skeleton mt-3" style={{ height: 72, borderRadius: 18 }} />
@@ -246,12 +246,12 @@ function App() {
   };
 
   const demoBanner = isDemoVenueActive() && (
-    <div className="px-4 pt-3">
+    <div className="w-full min-w-0 px-3 min-[400px]:px-4 pt-3">
       <AlertBanner variant="warning" title="DEMO venue — test data only">
         Your real data is snapshotted and untouched.{' '}
         <button
           type="button"
-          className="font-semibold underline"
+          className="font-semibold underline inline-flex min-h-11 items-center"
           onClick={() => {
             try {
               exitDemoMode();
@@ -269,13 +269,13 @@ function App() {
   );
 
   const storageBanner = storageError && (
-    <div className="px-4 pt-3">
+    <div className="w-full min-w-0 px-3 min-[400px]:px-4 pt-3">
       <AlertBanner variant="warning" title={storageError.quota ? 'Device storage is full' : "Couldn't save on this device"}>
         {storageError.message}{' '}
-        <button type="button" onClick={() => setShowExport(true)} className="font-semibold underline">
+        <button type="button" onClick={() => setShowExport(true)} className="font-semibold underline inline-flex min-h-11 items-center">
           Download a backup
         </button>{' '}
-        <button type="button" onClick={() => setStorageError(null)} className="underline">
+        <button type="button" onClick={() => setStorageError(null)} className="underline inline-flex min-h-11 items-center px-1">
           Dismiss
         </button>
       </AlertBanner>
@@ -295,7 +295,7 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen flex" style={{ background: 'var(--bg)' }}>
+    <div className="min-h-screen flex w-full max-w-full overflow-x-clip" style={{ background: 'var(--bg)' }}>
       {/* Desktop sidebar */}
       <aside className="hidden md:flex flex-col w-60 fixed top-0 left-0 bottom-0 z-40" style={{ background: 'var(--bg-sidebar)', borderRight: '1px solid var(--border)' }}>
         <div className="px-5 py-5 flex items-center">
@@ -307,7 +307,7 @@ function App() {
             const active = area === a.id;
             return (
               <button key={a.id} onClick={() => go(a.id)} aria-current={active ? 'page' : undefined}
-                className={`motion-tap motion-nav-item ${active ? 'is-active' : ''} w-full flex items-center gap-3 px-3 py-2.5 rounded-lg mb-0.5 text-left transition-all`}
+                className={`motion-tap motion-nav-item ${active ? 'is-active' : ''} w-full min-h-11 flex items-center gap-3 px-3 py-2.5 rounded-lg mb-0.5 text-left transition-all`}
                 style={active
                   ? { background: 'var(--bg-card)', color: 'var(--text-nav-active)', fontWeight: 600, boxShadow: 'var(--shadow-card)' }
                   : { color: 'var(--text-nav)' }}>
@@ -319,12 +319,12 @@ function App() {
         </nav>
         <div className="px-4 py-3 space-y-2">
           {isStaff && (
-            <button onClick={requestExitStaffMode} className="motion-tap w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left" style={{ color: 'var(--text-muted)' }}>
+            <button onClick={requestExitStaffMode} className="motion-tap w-full min-h-11 flex items-center gap-2.5 px-2 py-2 rounded-lg text-left" style={{ color: 'var(--text-muted)' }}>
               <Lock size={16} />
               <span className="text-[12px] font-medium">Exit Staff mode</span>
             </button>
           )}
-          <button onClick={toggleTheme} className="motion-tap w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left" style={{ color: 'var(--text-muted)' }}>
+          <button onClick={toggleTheme} className="motion-tap w-full min-h-11 flex items-center gap-2.5 px-2 py-2 rounded-lg text-left" style={{ color: 'var(--text-muted)' }}>
             <span className="theme-icon inline-block">{dark ? <Sun size={16} /> : <Moon size={16} />}</span>
             <span className="text-[12px] font-medium">{dark ? 'Light mode' : 'Dark mode'}</span>
           </button>
@@ -332,13 +332,13 @@ function App() {
       </aside>
 
       {/* Main */}
-      <div className="flex-1 md:ml-60 min-h-screen flex flex-col">
+      <div className="flex-1 min-w-0 w-full md:ml-60 min-h-screen flex flex-col">
         {demoBanner}
         {isStaff && (
-          <div className="px-4 pt-3">
+          <div className="w-full min-w-0 px-3 min-[400px]:px-4 pt-3">
             <AlertBanner variant="info" title="Staff mode">
               Task cards only. Manager view is locked away.{' '}
-              <button type="button" className="font-semibold underline" onClick={requestExitStaffMode}>
+              <button type="button" className="font-semibold underline inline-flex min-h-11 items-center" onClick={requestExitStaffMode}>
                 Exit Staff mode
               </button>
             </AlertBanner>
@@ -346,34 +346,34 @@ function App() {
         )}
         {storageBanner}
         {!online && (
-          <div className="px-4 pt-3">
+          <div className="w-full min-w-0 px-3 min-[400px]:px-4 pt-3">
             <AlertBanner variant="info" title="You're offline" icon={WifiOff}>
               Records are saved on this device only. Download a backup in Settings to keep a copy elsewhere.
             </AlertBanner>
           </div>
         )}
         {/* Mobile top header */}
-        <div className="sticky top-0 z-30 md:hidden" style={{ background: 'var(--bg-bar)', borderBottom: '1px solid var(--border)', paddingTop: 'max(4px, env(safe-area-inset-top))' }}>
-          <div className="px-3 py-2.5 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
+        <div className="sticky top-0 z-30 md:hidden" style={{ background: 'var(--bg-bar)', borderBottom: '1px solid var(--border)', paddingTop: 'max(4px, env(safe-area-inset-top))', paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}>
+          <div className="px-2 min-[400px]:px-3 py-2 flex items-center justify-between gap-1.5 min-[400px]:gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 min-[400px]:gap-2 min-w-0 flex-1">
               {isDetail ? (
-                <button onClick={() => go(backTarget)} className="motion-tap motion-tap--sm p-1.5 -ml-1 rounded-lg" style={{ color: 'var(--text-muted)' }} aria-label="Back">
+                <button onClick={() => go(backTarget)} className="motion-tap motion-tap--sm grid place-items-center min-w-11 min-h-11 shrink-0 -ml-1 rounded-lg" style={{ color: 'var(--text-muted)' }} aria-label="Back">
                   <ArrowLeft size={20} />
                 </button>
               ) : null}
               {isDetail ? (
-                <span className="text-sm font-semibold truncate" style={{ color: 'var(--text)' }}>{detailTitle}</span>
+                <span className="text-sm font-semibold truncate min-w-0" style={{ color: 'var(--text)' }}>{detailTitle}</span>
               ) : (
-                <KaioLogo dark={dark} className="h-10 w-auto" />
+                <KaioLogo dark={dark} className="h-10 w-auto max-w-[52vw] min-w-0 object-contain" />
               )}
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 shrink-0">
               {isStaff && (
-                <button onClick={requestExitStaffMode} className="motion-tap motion-tap--sm flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold" style={{ color: 'var(--text-muted)' }} aria-label="Exit Staff mode">
+                <button onClick={requestExitStaffMode} className="motion-tap motion-tap--sm flex items-center justify-center gap-1 min-h-11 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap" style={{ color: 'var(--text-muted)' }} aria-label="Exit Staff mode">
                   <Lock size={15} /> Exit
                 </button>
               )}
-              <button onClick={toggleTheme} className="motion-tap motion-tap--sm p-1.5 rounded-lg" style={{ color: 'var(--text-muted)' }} aria-label="Toggle theme">
+              <button onClick={toggleTheme} className="motion-tap motion-tap--sm grid place-items-center min-w-11 min-h-11 shrink-0 rounded-lg" style={{ color: 'var(--text-muted)' }} aria-label="Toggle theme">
                 <span className="theme-icon inline-block">{dark ? <Sun size={18} /> : <Moon size={18} />}</span>
               </button>
             </div>
@@ -383,15 +383,15 @@ function App() {
         {/* Desktop detail header */}
         {isDetail && detailTitle && (
           <div className="hidden md:flex items-center px-6 lg:px-8 py-4" style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border)' }}>
-            <button onClick={() => go(backTarget)} className="motion-tap flex items-center gap-1.5 text-sm font-medium mr-4" style={{ color: 'var(--text-muted)' }}>
+            <button onClick={() => go(backTarget)} className="motion-tap flex items-center gap-1.5 min-h-11 text-sm font-medium mr-4 shrink-0 whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>
               <ArrowLeft size={16} /> Back
             </button>
-            <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>{detailTitle}</h2>
+            <h2 className="text-base font-semibold min-w-0 truncate" style={{ color: 'var(--text)' }}>{detailTitle}</h2>
           </div>
         )}
 
-        <div className={`flex-1 ${isDetail ? 'content-area-mobile' : ''}`} style={{ background: 'var(--bg-content)' }}>
-          <div key={view} className="motion-page-enter">
+        <div className={`flex-1 min-w-0 w-full ${!isStaff ? 'content-area-mobile' : ''}`} style={{ background: 'var(--bg-content)' }}>
+          <div key={view} className="motion-page-enter min-w-0 max-w-full">
           {isStaffHome ? (
             <StaffHome onGroup={openStaffGroup} onEvent={openStaffEvent} onStartShift={() => { setStaffGroup('all-staff'); go('guided'); }} />
           ) : isChecks ? (
@@ -404,7 +404,7 @@ function App() {
             <GuidedFlow recorder={recorder} onDone={() => (isStaff ? staffHome() : go('today'))} onManageUnits={() => go('temps')} onOpenModule={openModule} groupFilter={isStaff ? staffGroup : null} />
           ) : isModule ? (
             <Suspense fallback={<TabLoader />}>
-              <div className="max-w-4xl mx-auto">{renderModule()}</div>
+              <div className="w-full min-w-0 max-w-4xl mx-auto">{renderModule()}</div>
             </Suspense>
           ) : (
             renderArea()
@@ -414,9 +414,9 @@ function App() {
       </div>
 
       {/* Mobile bottom bar — 4 areas (hidden for Staff: cards only) */}
-      {!isStaff && (<div className="bottom-bar md:hidden no-print">
+      {!isStaff && (<div className="bottom-bar md:hidden no-print max-w-full" style={{ paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}>
         <div
-          className="motion-tabbar flex items-center justify-around"
+          className="motion-tabbar flex items-stretch justify-around min-w-0 max-w-full"
           style={{ '--active-index': Math.max(0, AREA_NAV.findIndex((a) => a.id === area)), '--tab-count': AREA_NAV.length } as CSSProperties}
         >
           <span className="motion-tab-pill" aria-hidden="true" />
@@ -424,9 +424,9 @@ function App() {
             const Icon = a.icon;
             const active = area === a.id;
             return (
-              <button key={a.id} onClick={() => go(a.id)} aria-current={active ? 'page' : undefined} className="bottom-bar-item motion-tab-item motion-tap motion-tap--sm" style={active ? { color: 'var(--text-nav-active)' } : {}}>
-                <div className="bar-icon"><Icon size={20} /></div>
-                <span>{a.short}</span>
+              <button key={a.id} onClick={() => go(a.id)} aria-current={active ? 'page' : undefined} className="bottom-bar-item motion-tab-item motion-tap motion-tap--sm min-w-0 min-h-[56px] justify-center" style={active ? { color: 'var(--text-nav-active)' } : {}}>
+                <div className="bar-icon shrink-0"><Icon size={20} /></div>
+                <span className="block max-w-full truncate leading-tight">{a.short}</span>
               </button>
             );
           })}
@@ -440,7 +440,7 @@ function App() {
         {showExport && <GlobalExport recorder={recorder} onClose={() => setShowExport(false)} />}
         {showAbout && <AboutPage onClose={() => setShowAbout(false)} />}
         {overlay === 'proven' && (
-          <div className="fixed inset-0 z-[200] overflow-y-auto" style={{ background: 'var(--bg)' }}>
+          <div className="fixed inset-0 z-[200] overflow-y-auto overflow-x-clip" style={{ background: 'var(--bg)' }}>
             <ProvenMethodsAudit onBack={() => setOverlay(null)} recorderName={recorder} />
           </div>
         )}

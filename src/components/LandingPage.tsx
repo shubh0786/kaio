@@ -81,7 +81,7 @@ function FaqItem({ q, a }: { q: string; a: string }) {
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between gap-4 py-4 text-left"
+        className="w-full min-h-[52px] flex items-center justify-between gap-4 py-4 text-left"
       >
         <span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{q}</span>
         <ChevronDown
@@ -109,15 +109,15 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
   };
 
   return (
-    <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
+    <div className="min-h-dvh w-full min-w-0 overflow-x-clip" style={{ background: 'var(--bg)' }}>
       {/* Nav */}
       <header
         className="sticky top-0 z-50 backdrop-blur-md"
-        style={{ background: dark ? 'rgba(15, 27, 45, 0.85)' : 'rgba(246, 248, 251, 0.85)', borderBottom: '1px solid var(--border)' }}
+        style={{ background: dark ? 'rgba(15, 27, 45, 0.85)' : 'rgba(246, 248, 251, 0.85)', borderBottom: '1px solid var(--border)', paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
-        <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between">
-          <div className="flex items-center">
-            <KaioLogo dark={dark} className="h-11 w-auto" />
+        <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center min-w-0">
+            <KaioLogo dark={dark} className="h-11 w-auto max-w-[55vw] object-contain" />
           </div>
           <nav className="hidden sm:flex items-center gap-6">
             <button type="button" onClick={() => scrollTo('features')} className="text-sm" style={{ color: 'var(--text-muted)' }}>Features</button>
@@ -127,7 +127,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
           <button
             type="button"
             onClick={onEnterApp}
-            className="text-sm font-semibold px-4 py-2 rounded-xl transition-opacity hover:opacity-90"
+            className="shrink-0 whitespace-nowrap min-h-[44px] text-sm font-semibold px-4 py-2 rounded-xl transition-opacity hover:opacity-90"
             style={{ background: 'var(--navy)', color: 'var(--btn-primary-text)' }}
           >
             Open app
@@ -143,18 +143,18 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
           className="absolute inset-0 pointer-events-none"
           style={{ background: 'linear-gradient(180deg, color-mix(in srgb, var(--bg) 55%, transparent), var(--bg) 92%), radial-gradient(ellipse 80% 60% at 50% -10%, rgba(34, 197, 94, 0.12), transparent)' }}
         />
-        <div className="max-w-5xl mx-auto px-4 pt-16 pb-20 md:pt-24 md:pb-28 text-center relative">
-          <div className="flex justify-center mb-6"><KaioLogo dark={dark} className="h-24 w-auto" /></div>
+        <div className="max-w-5xl mx-auto px-4 pt-10 pb-14 sm:pt-16 sm:pb-20 md:pt-24 md:pb-28 text-center relative">
+          <div className="flex justify-center mb-6"><KaioLogo dark={dark} className="h-20 sm:h-24 w-auto max-w-full object-contain" /></div>
           <p className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: 'var(--gold)' }}>
             Free MPI compliance for NZ hospitality
           </p>
           <h1
-            className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight mb-4"
+            className="text-[2rem] leading-tight sm:text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight mb-4"
             style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}
           >
             Food safety, sorted.
           </h1>
-          <p className="text-lg md:text-xl max-w-2xl mx-auto mb-8 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+          <p className="text-base sm:text-lg md:text-xl max-w-2xl mx-auto mb-8 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
             The free Food Control Plan app for NZ cafes and restaurants. Log temperatures, daily checks,
             training, and more — on any phone, offline, with audit-ready PDF exports.
           </p>
@@ -162,7 +162,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
             <button
               type="button"
               onClick={onEnterApp}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 text-base font-semibold px-8 py-3.5 rounded-xl transition-opacity hover:opacity-90"
+              className="w-full sm:w-auto min-h-[52px] inline-flex items-center justify-center gap-2 text-center text-base font-semibold px-5 sm:px-8 py-3.5 rounded-xl transition-opacity hover:opacity-90"
               style={{ background: 'var(--navy)', color: 'var(--btn-primary-text)', boxShadow: 'var(--shadow-fab)' }}
             >
               Install free — no account needed
@@ -171,7 +171,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
             <button
               type="button"
               onClick={() => scrollTo('modes')}
-              className="w-full sm:w-auto text-base font-medium px-8 py-3.5 rounded-xl"
+              className="w-full sm:w-auto min-h-[52px] text-center text-base font-medium px-5 sm:px-8 py-3.5 rounded-xl"
               style={{ color: 'var(--navy)', border: '1px solid var(--border)' }}
             >
               See how audit mode works
@@ -183,7 +183,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
           <figure className="relative overflow-hidden rounded-3xl mt-10 mx-auto max-w-3xl shadow-lg" style={{ aspectRatio: '16 / 9' }}>
             <img src={cafeHero.src} alt={cafeHero.alt} loading="lazy" decoding="async"
               className="absolute inset-0 w-full h-full object-cover" />
-            <figcaption className="absolute inset-x-0 bottom-0 text-left px-5 py-4 text-sm font-semibold text-white"
+            <figcaption className="absolute inset-x-0 bottom-0 text-left px-4 py-3 sm:px-5 sm:py-4 text-xs sm:text-sm font-semibold text-white"
               style={{ background: 'linear-gradient(180deg, transparent, rgba(6, 42, 52, 0.82))' }}>
               Built for real cafés — checks done between coffees, not after close.
             </figcaption>
@@ -192,7 +192,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
       </section>
 
       {/* Problem */}
-      <section className="py-16 md:py-20" style={{ background: 'var(--bg-card)' }}>
+      <section className="py-12 sm:py-16 md:py-20" style={{ background: 'var(--bg-card)' }}>
         <div className="max-w-3xl mx-auto px-4 text-center">
           <h2 className="text-2xl md:text-3xl font-bold mb-4" style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}>
             Paper binders don&apos;t pass verifications.<br className="hidden sm:block" /> $90/month apps don&apos;t fit small cafes.
@@ -212,7 +212,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
       </section>
 
       {/* Features */}
-      <section id="features" className="py-16 md:py-20">
+      <section id="features" className="py-12 sm:py-16 md:py-20 scroll-mt-20">
         <div className="max-w-5xl mx-auto px-4">
           <div className="text-center mb-12">
             <h2 className="text-2xl md:text-3xl font-bold mb-3" style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}>
@@ -221,12 +221,12 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
           </div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {FEATURES.map(({ icon: Icon, title, desc }) => (
-              <div key={title} className="card rounded-2xl p-5 shadow-sm">
+              <div key={title} className="card rounded-2xl p-4 sm:p-5 shadow-sm min-w-0">
                 <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-3" style={{ background: 'var(--bg-check)' }}>
                   <Icon size={20} style={{ color: 'var(--navy)' }} />
                 </div>
                 <h3 className="text-sm font-bold mb-1.5" style={{ color: 'var(--text)' }}>{title}</h3>
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>{desc}</p>
+                <p className="text-[13px] sm:text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>{desc}</p>
               </div>
             ))}
           </div>
@@ -245,7 +245,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
       </section>
 
       {/* Two modes */}
-      <section id="modes" className="py-16 md:py-20" style={{ background: 'var(--bg-card)' }}>
+      <section id="modes" className="py-12 sm:py-16 md:py-20 scroll-mt-20" style={{ background: 'var(--bg-card)' }}>
         <div className="max-w-5xl mx-auto px-4">
           <h2 className="text-2xl md:text-3xl font-bold text-center mb-10" style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}>
             Two modes. One app.
@@ -300,7 +300,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
       </section>
 
       {/* Pricing */}
-      <section id="pricing" className="py-16 md:py-20">
+      <section id="pricing" className="py-12 sm:py-16 md:py-20 scroll-mt-20">
         <div className="max-w-4xl mx-auto px-4">
           <h2 className="text-2xl md:text-3xl font-bold text-center mb-3" style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}>
             Free forever. Upgrade when you need more.
@@ -309,7 +309,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
             Start with the full app at no cost. Add cloud backup and team features when your cafe grows.
           </p>
           <div className="grid md:grid-cols-2 gap-6">
-            <div className="card rounded-2xl p-6 shadow-sm flex flex-col">
+            <div className="card rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col min-w-0">
               <p className="text-xs font-bold uppercase tracking-widest mb-1" style={{ color: 'var(--text-faint)' }}>Kaio Free</p>
               <p className="text-3xl font-bold mb-4" style={{ color: 'var(--navy)' }}>$0</p>
               <ul className="space-y-2.5 mb-6 flex-1">
@@ -330,7 +330,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
               </button>
             </div>
             <div
-              className="card rounded-2xl p-6 shadow-sm flex flex-col relative overflow-hidden"
+              className="card rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col relative overflow-hidden min-w-0"
               style={{ border: '2px solid var(--gold)' }}
             >
               <span
@@ -384,7 +384,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
       </section>
 
       {/* FAQ */}
-      <section id="faq" className="py-16 md:py-20">
+      <section id="faq" className="py-12 sm:py-16 md:py-20 scroll-mt-20">
         <div className="max-w-2xl mx-auto px-4">
           <h2 className="text-2xl md:text-3xl font-bold text-center mb-8" style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}>
             Frequently asked questions
@@ -398,7 +398,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
       </section>
 
       {/* Final CTA */}
-      <section className="py-16 text-center" style={{ background: 'var(--bg-alt)' }}>
+      <section className="py-12 sm:py-16 text-center" style={{ background: 'var(--bg-alt)' }}>
         <div className="max-w-xl mx-auto px-4">
           <h2 className="text-2xl font-bold mb-3" style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}>
             Ready to go paperless?
@@ -409,7 +409,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
           <button
             type="button"
             onClick={onEnterApp}
-            className="inline-flex items-center gap-2 text-base font-semibold px-8 py-3.5 rounded-xl transition-opacity hover:opacity-90"
+            className="max-w-full min-h-[52px] inline-flex items-center justify-center gap-2 text-center text-base font-semibold px-6 sm:px-8 py-3.5 rounded-xl transition-opacity hover:opacity-90"
             style={{ background: 'var(--navy)', color: 'var(--btn-primary-text)', boxShadow: 'var(--shadow-fab)' }}
           >
             Open Kaio free
@@ -419,11 +419,11 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
       </section>
 
       {/* Footer */}
-      <footer className="py-10 px-4" style={{ background: 'var(--bg-card)', borderTop: '1px solid var(--border)' }}>
+      <footer className="pt-10 px-4" style={{ background: 'var(--bg-card)', borderTop: '1px solid var(--border)', paddingBottom: 'max(2.5rem, env(safe-area-inset-bottom, 0px))' }}>
         <div className="max-w-5xl mx-auto">
           <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-6 mb-6">
             <div>
-              <KaioLogo dark={dark} className="h-12 w-auto mb-2" />
+              <KaioLogo dark={dark} className="h-12 w-auto max-w-full object-contain mb-2" />
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Food safety, sorted.</p>
               <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>Built in Aotearoa New Zealand</p>
             </div>

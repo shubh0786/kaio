@@ -93,23 +93,23 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
   };
 
   return (
-    <Card size="lg">
-      <div className="relative overflow-hidden rounded-2xl mb-3" style={{ aspectRatio: '21 / 9' }}>
+    <Card size="lg" className="min-w-0 max-w-full">
+      <div className="relative overflow-hidden rounded-2xl mb-3 max-w-full" style={{ aspectRatio: '21 / 9' }}>
         <img src={displayPhoto.src} alt={displayPhoto.alt} loading="lazy" decoding="async"
           className="absolute inset-0 w-full h-full object-cover" />
         <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, transparent 50%, rgba(6, 42, 52, 0.55))' }} />
-        <span className="absolute bottom-2 left-3 text-[11px] font-bold tracking-[0.14em] uppercase text-white">Demo venue</span>
+        <span className="absolute bottom-2 left-3 right-3 text-[11px] font-bold tracking-[0.14em] uppercase text-white break-words leading-tight">Demo venue</span>
       </div>
-      <div className="flex items-center gap-3 mb-3">
-        <span className="record-card-icon" style={{ background: 'rgba(139,92,246,0.12)', color: 'var(--kaio-purple)' }}>
+      <div className="flex items-center gap-3 mb-3 min-w-0">
+        <span className="record-card-icon shrink-0" style={{ background: 'rgba(139,92,246,0.12)', color: 'var(--kaio-purple)' }}>
           <Beaker size={18} />
         </span>
-        <div className="flex-1">
-          <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold break-words leading-snug" style={{ color: 'var(--text)' }}>
             Demo venue (for trials)
-            {demoActive && <span className="status-badge badge-warn ml-2">DEMO</span>}
+            {demoActive && <span className="status-badge badge-warn ml-2 max-w-full whitespace-normal! align-middle">DEMO</span>}
           </p>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+          <p className="text-xs break-words leading-snug" style={{ color: 'var(--text-muted)' }}>
             {demoActive
               ? 'You are in the demo venue. Your real data is snapshotted and will be restored exactly when you exit.'
               : 'Try Kaio with a sample demo venue — your real data is snapshotted first and restored exactly on exit.'}
@@ -117,73 +117,73 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
         </div>
       </div>
 
-      {error && <p className="text-sm mb-3" style={{ color: 'var(--danger, #dc2626)' }}>{error}</p>}
-      {notice && <p className="text-sm mb-3" style={{ color: 'var(--text)' }}>{notice}</p>}
+      {error && <p className="text-sm mb-3 break-words [overflow-wrap:anywhere]" style={{ color: 'var(--danger, #dc2626)' }}>{error}</p>}
+      {notice && <p className="text-sm mb-3 break-words" style={{ color: 'var(--text)' }}>{notice}</p>}
 
-      <div className="space-y-2">
+      <div className="space-y-2 min-w-0">
         {demoActive ? (
           <>
-            {onGuided && <Button block icon={Play} onClick={onGuided}>Open demo guided checks</Button>}
-            <Button block variant="secondary" icon={LogOut} onClick={exitDemo}>
+            {onGuided && <Button block icon={Play} onClick={onGuided} className="max-w-full whitespace-normal break-words leading-snug [&>svg]:shrink-0">Open demo guided checks</Button>}
+            <Button block variant="secondary" icon={LogOut} onClick={exitDemo} className="max-w-full whitespace-normal break-words leading-snug [&>svg]:shrink-0">
               Exit demo — restore my real data
             </Button>
           </>
         ) : (
-          <Button block icon={Play} onClick={startDemo}>
+          <Button block icon={Play} onClick={startDemo} className="max-w-full whitespace-normal break-words leading-snug [&>svg]:shrink-0">
             Try demo venue (checks due now)
           </Button>
         )}
 
         {!confirmClear ? (
-          <Button block variant="secondary" icon={CalendarX2} onClick={() => setConfirmClear(true)}>
+          <Button block variant="secondary" icon={CalendarX2} onClick={() => setConfirmClear(true)} className="max-w-full whitespace-normal break-words leading-snug [&>svg]:shrink-0">
             Clear today’s records only
           </Button>
         ) : (
-          <div className="rounded-lg p-3" style={{ border: '1px solid var(--border)' }}>
-            <p className="text-sm mb-2" style={{ color: 'var(--text)' }}>
+          <div className="rounded-lg p-3 min-w-0" style={{ border: '1px solid var(--border)' }}>
+            <p className="text-sm mb-2 break-words" style={{ color: 'var(--text)' }}>
               Remove records dated today only? Units, staff, setup and earlier records stay.
             </p>
-            <div className="flex gap-2">
-              <Button variant="secondary" onClick={() => setConfirmClear(false)}>Cancel</Button>
-              <Button onClick={clearToday}>Yes, clear today</Button>
+            <div className="flex flex-col min-[430px]:flex-row flex-wrap gap-2 min-w-0">
+              <Button variant="secondary" onClick={() => setConfirmClear(false)} className="flex-1 min-w-0 max-w-full whitespace-normal break-words">Cancel</Button>
+              <Button onClick={clearToday} className="flex-1 min-w-0 max-w-full whitespace-normal break-words">Yes, clear today</Button>
             </div>
           </div>
         )}
 
         {resetStep === 0 && (
-          <Button block variant="secondary" icon={Trash2} onClick={() => setResetStep(1)}>
+          <Button block variant="secondary" icon={Trash2} onClick={() => setResetStep(1)} className="max-w-full whitespace-normal break-words leading-snug [&>svg]:shrink-0">
             Full reset…
           </Button>
         )}
         {resetStep === 1 && (
-          <div className="rounded-lg p-3" style={{ border: '1px solid var(--border)' }}>
-            <p className="text-sm mb-2" style={{ color: 'var(--text)' }}>
+          <div className="rounded-lg p-3 min-w-0" style={{ border: '1px solid var(--border)' }}>
+            <p className="text-sm mb-2 break-words" style={{ color: 'var(--text)' }}>
               Full reset deletes <strong>all</strong> Kaio data on this device. Download a backup first — you can restore it later in Settings.
             </p>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" icon={Download} onClick={downloadBackup}>
+            <div className="flex flex-wrap gap-2 min-w-0">
+              <Button variant="secondary" icon={Download} onClick={downloadBackup} className="flex-1 min-w-0 max-w-full whitespace-normal break-words leading-snug [&>svg]:shrink-0">
                 {backedUp ? 'Backup downloaded ✓' : 'Download backup first'}
               </Button>
-              <Button disabled={!backedUp} onClick={() => setResetStep(2)}>Continue</Button>
-              <Button variant="secondary" onClick={() => setResetStep(0)}>Cancel</Button>
+              <Button disabled={!backedUp} onClick={() => setResetStep(2)} className="flex-1 min-w-0 max-w-full whitespace-normal break-words">Continue</Button>
+              <Button variant="secondary" onClick={() => setResetStep(0)} className="flex-1 min-w-0 max-w-full whitespace-normal break-words">Cancel</Button>
             </div>
           </div>
         )}
         {resetStep === 2 && (
-          <div className="rounded-lg p-3" style={{ border: '1px solid var(--border)' }}>
-            <p className="text-sm mb-2" style={{ color: 'var(--text)' }}>
+          <div className="rounded-lg p-3 min-w-0" style={{ border: '1px solid var(--border)' }}>
+            <p className="text-sm mb-2 break-words" style={{ color: 'var(--text)' }}>
               Type <strong>RESET</strong> to permanently clear all Kaio data on this device.
             </p>
             <input
               value={resetText}
               onChange={(e) => setResetText(e.target.value)}
               placeholder="RESET"
-              className="kinput mb-2"
+              className="kinput mb-2 min-w-0 max-w-full"
               autoComplete="off"
             />
-            <div className="flex gap-2">
-              <Button variant="secondary" onClick={() => { setResetStep(0); setResetText(''); }}>Cancel</Button>
-              <Button disabled={resetText !== 'RESET'} onClick={doFullReset}>Delete everything</Button>
+            <div className="flex flex-col min-[430px]:flex-row flex-wrap gap-2 min-w-0">
+              <Button variant="secondary" onClick={() => { setResetStep(0); setResetText(''); }} className="flex-1 min-w-0 max-w-full whitespace-normal break-words">Cancel</Button>
+              <Button disabled={resetText !== 'RESET'} onClick={doFullReset} className="flex-1 min-w-0 max-w-full whitespace-normal break-words">Delete everything</Button>
             </div>
           </div>
         )}

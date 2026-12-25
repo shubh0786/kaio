@@ -60,7 +60,7 @@ export default function StaffTraining({
   recorder,
   auditMode = false,
   onLeaveAudit,
-  venueTitle = 'Majestic — Whangaparaoa Audit Report',
+  venueTitle,
 }: {
   recorder: string;
   auditMode?: boolean;
@@ -217,9 +217,9 @@ export default function StaffTraining({
 
   if (auditMode) {
     return (
-      <div className="audit-shell min-h-screen pb-24" style={{ color: 'var(--text-secondary)' }}>
+      <div className="audit-shell min-h-dvh pb-[calc(6rem+env(safe-area-inset-bottom,0px))]" style={{ color: 'var(--text-secondary)' }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6">
-          <p className="text-xs font-semibold tracking-[0.18em] uppercase mb-4" style={{ color: 'var(--text-faint)' }}>{venueTitle}</p>
+          {venueTitle && <p className="text-xs font-semibold tracking-[0.18em] uppercase mb-4" style={{ color: 'var(--text-faint)' }}>{venueTitle}</p>}
           <div
             className="rounded-2xl border overflow-hidden p-4 md:p-6 shadow-lg"
             style={{ borderColor: 'var(--border)', background: 'var(--bg-card)', boxShadow: 'var(--shadow-card)' }}
@@ -228,14 +228,14 @@ export default function StaffTraining({
               <button
                 type="button"
                 onClick={onLeaveAudit}
-                className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wide shrink-0 min-h-[44px] shadow-md"
+                className="max-w-full px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wide shrink-0 min-h-[44px] shadow-md"
                 style={{ background: 'var(--navy)', color: 'var(--btn-primary-text)' }}
               >
                 Return to main audit screen
               </button>
-              <h1 className="flex-1 text-center text-lg font-bold min-w-[200px]" style={{ color: 'var(--text)' }}>Staff Training</h1>
+              <h1 className="flex-1 text-center text-lg font-bold min-w-0" style={{ color: 'var(--text)' }}>Staff Training</h1>
             </div>
-            <div className="overflow-x-auto -mx-1 rounded-xl border" style={{ borderColor: 'var(--border)' }}>
+            <div className="table-scroll -mx-1 rounded-xl border" style={{ borderColor: 'var(--border)' }}>
               <table className="w-full text-sm border-collapse min-w-[640px]">
                 <thead>
                   <tr style={{ background: 'var(--bg-alt)' }}>
@@ -307,6 +307,7 @@ export default function StaffTraining({
             alignItems: 'center',
             gap: '6px',
             padding: '8px 16px',
+            minHeight: '44px',
             borderRadius: '12px',
             fontSize: '13px',
             fontWeight: 600,
@@ -325,12 +326,12 @@ export default function StaffTraining({
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
-            className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold transition-all ${
+            className={`flex-1 min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-1 py-2.5 sm:py-3 rounded-xl text-[11px] sm:text-sm font-semibold transition-all ${
               tab === t.key ? 'shadow-md' : ''
             }`}
             style={tab === t.key ? { background: 'var(--navy)', color: 'var(--btn-primary-text)' } : { color: 'var(--text-muted)' }}
           >
-            {t.icon} {t.label}
+            {t.icon} <span className="truncate max-w-full">{t.label}</span>
           </button>
         ))}
       </div>
@@ -351,7 +352,7 @@ export default function StaffTraining({
               <div className="flex items-center justify-between">
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold truncate" style={{ color: 'var(--text)' }}>{s.name}</p>
-                  <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{s.position}</p>
+                  <p className="text-sm break-words" style={{ color: 'var(--text-muted)' }}>{s.position}</p>
                   <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>Started {s.startDate}</p>
                 </div>
                 <ChevronRight size={20} className="shrink-0" style={{ color: 'var(--text-faint)' }} />
@@ -380,9 +381,9 @@ export default function StaffTraining({
                       <X size={18} style={{ color: '#ef4444', flexShrink: 0 }} />
                     )}
                   </div>
-                  <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>{t.staffName}</p>
+                  <p className="text-sm mt-1 break-words" style={{ color: 'var(--text-muted)' }}>{t.staffName}</p>
                   <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>{t.date}</p>
-                  <div className="flex gap-3 mt-2 text-xs" style={{ color: 'var(--navy)' }}>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-xs" style={{ color: 'var(--navy)' }}>
                     <span>Employee: {t.employeeSigned || '—'}</span>
                     <span>Supervisor: {t.supervisorSigned || '—'}</span>
                   </div>
@@ -412,7 +413,7 @@ export default function StaffTraining({
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold truncate" style={{ color: 'var(--text)' }}>{s.name}</p>
-                  <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>{s.symptoms}</p>
+                  <p className="text-sm mt-1 break-words" style={{ color: 'var(--text-secondary)' }}>{s.symptoms}</p>
                   <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>{s.date}</p>
                   {s.actionTaken && (
                     <p className="text-xs mt-1" style={{ color: 'var(--navy)' }}>Action: {s.actionTaken}</p>
@@ -432,15 +433,15 @@ export default function StaffTraining({
       )}
 
       {tab === 'matrix' && (
-        <div className="card rounded-2xl" style={{ overflow: 'auto' }}>
+        <div className="card rounded-2xl table-scroll" style={{ overflowY: 'hidden' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', minWidth: staff.length > 3 ? `${staff.length * 110 + 220}px` : undefined }}>
             <thead>
               <tr>
-                <th style={{ textAlign: 'left', padding: '12px 14px', borderBottom: '2px solid var(--border)', color: 'var(--text)', fontWeight: 600, position: 'sticky', left: 0, background: 'var(--bg-card)', zIndex: 1, minWidth: '200px' }}>
+                <th style={{ textAlign: 'left', padding: '12px 14px', borderBottom: '2px solid var(--border)', color: 'var(--text)', fontWeight: 600, position: 'sticky', left: 0, background: 'var(--bg-card)', zIndex: 1, minWidth: 'min(200px, 42vw)' }}>
                   Topic
                 </th>
                 {staff.map((s) => (
-                  <th key={s.id} style={{ textAlign: 'center', padding: '12px 10px', borderBottom: '2px solid var(--border)', color: 'var(--text)', fontWeight: 600, minWidth: '100px' }}>
+                  <th key={s.id} style={{ textAlign: 'center', padding: '12px 10px', borderBottom: '2px solid var(--border)', color: 'var(--text)', fontWeight: 600, minWidth: 'min(100px, 26vw)' }}>
                     {s.name}
                   </th>
                 ))}
@@ -479,7 +480,7 @@ export default function StaffTraining({
           <div className="sheet-overlay" onClick={() => setDetailId(null)} />
           <div className="sheet">
             <div className="sheet-handle" />
-            <div className="p-5 space-y-4">
+            <div className="p-4 sm:p-5 space-y-4">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>{selectedStaff.name}</h3>
               <div className="space-y-3">
                 <DetailRow label="Position" value={selectedStaff.position} />
@@ -508,7 +509,7 @@ export default function StaffTraining({
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} />
           <div className="sheet">
             <div className="sheet-handle" />
-            <div className="p-5 space-y-4">
+            <div className="p-4 sm:p-5 space-y-4">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>
                 {tab === 'staff' && 'Add Staff Member'}
                 {tab === 'training' && 'Add Training Record'}
@@ -658,9 +659,9 @@ function InputField({ label, value, onChange, type = 'text' }: {
 
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between items-center py-2 border-b last:border-0" style={{ borderColor: 'var(--border)' }}>
-      <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{label}</span>
-      <span className="text-sm font-medium truncate min-w-0" style={{ color: 'var(--text)' }}>{value}</span>
+    <div className="flex justify-between items-center gap-3 py-2 border-b last:border-0" style={{ borderColor: 'var(--border)' }}>
+      <span className="text-sm shrink-0" style={{ color: 'var(--text-muted)' }}>{label}</span>
+      <span className="text-sm font-medium truncate min-w-0 text-right" style={{ color: 'var(--text)' }}>{value}</span>
     </div>
   );
 }

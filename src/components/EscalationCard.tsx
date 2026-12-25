@@ -134,13 +134,13 @@ export default function EscalationCard({ tasks, onOpen, hideWhenClear = false, c
   return (
     <section
       aria-label="Manager alerts"
-      className={`relative overflow-hidden rounded-[28px] text-white shadow-xl ${className}`}
+      className={`relative overflow-hidden rounded-[28px] text-white shadow-xl min-w-0 max-w-full ${className}`}
       style={{ background: 'linear-gradient(165deg, #0a2e4a 0%, #062a3c 55%, #04222e 100%)' }}
     >
-      <div className="relative p-4 sm:p-5">
+      <div className="relative p-3.5 min-[400px]:p-4 sm:p-5 min-w-0">
         {/* Header, mirroring TodayHome's Due Checks / Expiry Alerts rows */}
-        <div className="flex items-center justify-between gap-3 mb-2">
-          <h2 className="flex items-center gap-2 text-base font-bold">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-2 min-w-0">
+          <h2 className="flex items-center gap-2 text-base font-bold min-w-0 break-words">
             <ShieldAlert size={18} className="text-teal-300" />
             Manager Alerts
             {needsAction > 0 && (
@@ -153,7 +153,7 @@ export default function EscalationCard({ tasks, onOpen, hideWhenClear = false, c
               </span>
             )}
           </h2>
-          <span className="text-[11px] font-semibold text-white/55">
+          <span className="text-[11px] font-semibold text-white/55 shrink-0 whitespace-nowrap">
             {alerts.length === 0
               ? 'All clear'
               : needsAction === 0
@@ -168,7 +168,7 @@ export default function EscalationCard({ tasks, onOpen, hideWhenClear = false, c
           style={{ background: 'rgba(8,47,73,0.45)', border: '1px solid rgba(148,197,255,0.14)' }}
         >
           {alerts.length === 0 ? (
-            <p className="flex items-center gap-2 text-sm text-white/80 px-4 py-4">
+            <p className="flex items-center gap-2 text-sm leading-snug break-words text-white/80 px-3 min-[400px]:px-4 py-4">
               <Check size={16} className="text-teal-300 shrink-0" />
               No checks need escalation — nothing due soon or overdue.
             </p>
@@ -179,50 +179,50 @@ export default function EscalationCard({ tasks, onOpen, hideWhenClear = false, c
               const rowBody = (
                 <>
                   <span
-                    className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+                    className="w-10 h-10 min-[400px]:w-11 min-[400px]:h-11 rounded-2xl flex items-center justify-center shrink-0"
                     style={{ background: style.tileBg, color: style.tileFg, opacity: alert.acknowledged ? 0.55 : 1 }}
                   >
                     {alert.level === 'due_soon' ? <Clock size={21} /> : <AlarmClock size={21} />}
                   </span>
                   <span className="flex-1 min-w-0">
-                    <span className={`block text-sm font-bold truncate ${alert.acknowledged ? 'text-white/60' : ''}`}>
+                    <span className={`block text-sm font-bold leading-tight line-clamp-2 [overflow-wrap:anywhere] ${alert.acknowledged ? 'text-white/60' : ''}`}>
                       {alert.label}
                     </span>
-                    <span className="block text-xs text-white/60 truncate">
+                    <span className="block text-xs text-white/60 leading-snug line-clamp-2 break-words [overflow-wrap:anywhere]">
                       {alert.location ? `${alert.location} · ` : ''}{dueText(alert)}
                     </span>
                   </span>
                   <span
-                    className="text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0"
+                    className="text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 max-w-[104px] text-center leading-tight break-words"
                     style={{ background: style.pillBg, color: style.pillFg, opacity: alert.acknowledged ? 0.6 : 1 }}
                   >
                     {ESCALATION_LEVEL_LABELS[alert.level]}
                   </span>
-                  {tappable && <ChevronRight size={16} className="text-white/40 shrink-0" />}
+                  {tappable && <ChevronRight size={16} className="text-white/40 shrink-0 hidden min-[400px]:block" />}
                 </>
               );
               return (
                 <div
                   key={alert.id}
-                  className="px-4 py-3"
+                  className="px-3 min-[400px]:px-4 py-3 min-w-0"
                   style={i > 0 ? { borderTop: '1px solid rgba(255,255,255,0.08)' } : undefined}
                 >
                   {tappable ? (
                     <button
                       type="button"
                       onClick={() => onOpen?.(alert.tab as Tab)}
-                      className="w-full flex items-center gap-3 text-left"
+                      className="w-full min-w-0 min-h-[56px] flex items-center gap-2.5 min-[400px]:gap-3 text-left"
                       aria-label={`${alert.label}, ${ESCALATION_LEVEL_LABELS[alert.level]} — open`}
                     >
                       {rowBody}
                     </button>
                   ) : (
-                    <div className="flex items-center gap-3">{rowBody}</div>
+                    <div className="flex items-center gap-2.5 min-[400px]:gap-3 min-w-0 min-h-[56px]">{rowBody}</div>
                   )}
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 pl-14">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 min-[400px]:pl-14 min-w-0">
                     {alert.acknowledged ? (
                       <>
-                        <span className="text-xs font-semibold inline-flex items-center gap-1" style={{ color: '#5eead4' }}>
+                        <span className="text-xs font-semibold inline-flex min-h-11 items-center gap-1 leading-snug break-words" style={{ color: '#5eead4' }}>
                           <Check size={14} /> Acknowledged
                           {alert.acknowledgedAt
                             ? ` ${format(new Date(alert.acknowledgedAt), 'h:mm a')}`
@@ -231,7 +231,7 @@ export default function EscalationCard({ tasks, onOpen, hideWhenClear = false, c
                         <button
                           type="button"
                           onClick={() => setAcks(clearEscalationAck(alert.id))}
-                          className="text-xs font-semibold underline text-white/60"
+                          className="text-xs font-semibold underline text-white/60 inline-flex min-h-11 items-center px-2"
                         >
                           Undo
                         </button>
@@ -241,7 +241,7 @@ export default function EscalationCard({ tasks, onOpen, hideWhenClear = false, c
                         <button
                           type="button"
                           onClick={() => setAcks(acknowledgeEscalation(alert.id, alert.level))}
-                          className="text-xs font-semibold px-3 py-1.5 rounded-full border"
+                          className="text-xs font-semibold inline-flex min-h-11 items-center justify-center px-4 py-2 rounded-full border leading-tight text-center"
                           style={{ borderColor: 'rgba(94,234,212,0.55)', color: '#5eead4' }}
                         >
                           Acknowledge
@@ -249,7 +249,7 @@ export default function EscalationCard({ tasks, onOpen, hideWhenClear = false, c
                         <button
                           type="button"
                           onClick={() => setAcks(snoozeEscalation(alert.id, DEFAULT_SNOOZE_MINUTES))}
-                          className="text-xs font-semibold underline text-white/60"
+                          className="text-xs font-semibold underline text-white/60 inline-flex min-h-11 items-center px-2"
                         >
                           Snooze {DEFAULT_SNOOZE_MINUTES} min
                         </button>
@@ -263,10 +263,10 @@ export default function EscalationCard({ tasks, onOpen, hideWhenClear = false, c
         </div>
 
         {/* Notification opt-in (reminders.ts) */}
-        <div className="flex items-center justify-between gap-3 mt-4">
-          <span className="flex items-center gap-2 text-[13px] font-semibold min-w-0">
+        <div className="flex items-center justify-between gap-3 mt-3 min-w-0">
+          <span className="flex items-center gap-2 text-[13px] font-semibold min-w-0 flex-1 leading-snug">
             {notificationsOn ? <Bell size={16} className="text-teal-300 shrink-0" /> : <BellOff size={16} className="text-white/50 shrink-0" />}
-            <span className="truncate">
+            <span className="min-w-0 break-words">
               {permission === 'unsupported'
                 ? "Notifications aren't supported in this browser"
                 : permission === 'denied'
@@ -283,7 +283,7 @@ export default function EscalationCard({ tasks, onOpen, hideWhenClear = false, c
             aria-label="Missed-check reminders on this device"
             disabled={!toggleUsable}
             onClick={toggleNotifications}
-            className="relative w-11 h-6 rounded-full shrink-0 transition-colors disabled:opacity-40"
+            className="relative w-11 h-6 rounded-full shrink-0 ml-1 transition-colors disabled:opacity-40 before:absolute before:-inset-y-2.5 before:-inset-x-1.5 before:content-['']"
             style={{ background: notificationsOn ? '#0d9488' : 'rgba(255,255,255,0.18)' }}
           >
             <span
@@ -292,12 +292,12 @@ export default function EscalationCard({ tasks, onOpen, hideWhenClear = false, c
             />
           </button>
         </div>
-        <p className="text-[11px] text-white/50 mt-1.5">
+        <p className="text-[11px] leading-snug break-words text-white/50 mt-1.5">
           Local only — Kaio can remind you while it's open on this device; it can't send push
           notifications when closed. Acknowledging or snoozing affects this device only.
         </p>
         {notice && (
-          <p className="text-xs text-white/70 mt-1" role="status">{notice}</p>
+          <p className="text-xs leading-snug break-words text-white/70 mt-1" role="status">{notice}</p>
         )}
       </div>
     </section>

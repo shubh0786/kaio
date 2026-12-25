@@ -42,61 +42,61 @@ export function AuditTrailCard() {
   const visible = showAll ? filtered : filtered.slice(0, 20);
 
   return (
-    <Card size="lg" className="mb-4">
-      <div className="flex items-center gap-2 mb-1">
-        <ScrollText size={18} style={{ color: 'var(--navy)' }} />
-        <SectionTitle>Audit trail</SectionTitle>
+    <Card size="lg" className="mb-4 min-w-0 max-w-full">
+      <div className="flex items-center gap-2 mb-1 min-w-0">
+        <ScrollText size={18} className="shrink-0" style={{ color: 'var(--navy)' }} />
+        <SectionTitle className="min-w-0 break-words">Audit trail</SectionTitle>
       </div>
-      <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>
+      <p className="text-sm mb-3 break-words" style={{ color: 'var(--text-muted)' }}>
         Every edit, diary and cleaning completion, and corrective action — who made it and when. Read-only — entries can't be changed or deleted here.
       </p>
 
       {entries.length === 0 ? (
-        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+        <p className="text-sm break-words" style={{ color: 'var(--text-muted)' }}>
           No audit entries yet. Temperature edits, corrective actions, and diary and cleaning changes will appear here.
         </p>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 mb-3">
-            <div>
-              <label className="kfield-label" htmlFor="audit-module">Type</label>
-              <select id="audit-module" className="kinput" value={module} onChange={(e) => setModule(e.target.value)}>
+          <div className="grid grid-cols-1 min-[430px]:grid-cols-2 gap-3 mb-3 min-w-0">
+            <div className="min-w-0">
+              <label className="kfield-label break-words" htmlFor="audit-module">Type</label>
+              <select id="audit-module" className="kinput min-w-0 max-w-full" value={module} onChange={(e) => setModule(e.target.value)}>
                 <option value="all">All types</option>
                 {modules.map((m) => (
                   <option key={m} value={m}>{auditModuleLabel(m)}</option>
                 ))}
               </select>
             </div>
-            <div>
-              <label className="kfield-label" htmlFor="audit-search">Search</label>
+            <div className="min-w-0">
+              <label className="kfield-label break-words" htmlFor="audit-search">Search</label>
               <input
                 id="audit-search"
-                className="kinput"
+                className="kinput min-w-0 max-w-full"
                 placeholder="Unit, person, detail…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
           </div>
-          <label className="flex items-center gap-2 text-sm mb-3" style={{ color: 'var(--text-muted)' }}>
-            <input type="checkbox" checked={signedOnly} onChange={(e) => setSignedOnly(e.target.checked)} />
+          <label className="flex items-center gap-2 text-sm mb-3 min-h-[44px] min-w-0 break-words" style={{ color: 'var(--text-muted)' }}>
+            <input type="checkbox" className="w-5 h-5 shrink-0" checked={signedOnly} onChange={(e) => setSignedOnly(e.target.checked)} />
             PIN-signed only
           </label>
 
           {visible.length === 0 ? (
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>No entries match that filter.</p>
+            <p className="text-sm break-words" style={{ color: 'var(--text-muted)' }}>No entries match that filter.</p>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3 min-w-0">
               {visible.map((e) => (
-                <div key={e.id} className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{e.detail}</p>
-                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                <div key={e.id} className="flex flex-wrap items-start justify-between gap-3 min-w-0">
+                  <div className="flex-1 min-w-[10rem]">
+                    <p className="text-sm font-semibold break-words leading-snug" style={{ color: 'var(--text)' }}>{e.detail}</p>
+                    <p className="text-xs break-words leading-snug" style={{ color: 'var(--text-muted)' }}>
                       {auditModuleLabel(e.module)} · {e.action} · {e.who}
                       {e.signed ? ' · PIN-signed' : ' · unsigned'}
                     </p>
                   </div>
-                  <span className="text-xs whitespace-nowrap" style={{ color: 'var(--text-faint)' }}>
+                  <span className="text-xs whitespace-nowrap shrink-0 text-right" style={{ color: 'var(--text-faint)' }}>
                     {format(parseISO(e.at), 'd MMM, h:mm a')}
                   </span>
                 </div>
@@ -105,7 +105,7 @@ export function AuditTrailCard() {
           )}
 
           {filtered.length > visible.length && (
-            <Button size="md" variant="secondary" className="mt-3" onClick={() => setShowAll(true)}>
+            <Button size="md" variant="secondary" className="mt-3 max-w-full whitespace-normal break-words" onClick={() => setShowAll(true)}>
               Show all {filtered.length} entries
             </Button>
           )}
@@ -128,30 +128,30 @@ export function VerifierScoreCard({
   const fixes = compact ? result.fixes.slice(0, 3) : result.fixes;
 
   return (
-    <Card size="lg" className="mb-4">
-      <div className="flex items-center gap-2 mb-1">
-        <ShieldCheck size={18} style={{ color: 'var(--navy)' }} />
-        <SectionTitle>Verifier readiness</SectionTitle>
+    <Card size="lg" className="mb-4 min-w-0 max-w-full">
+      <div className="flex items-center gap-2 mb-1 min-w-0">
+        <ShieldCheck size={18} className="shrink-0" style={{ color: 'var(--navy)' }} />
+        <SectionTitle className="min-w-0 break-words">Verifier readiness</SectionTitle>
       </div>
-      <div className="flex items-center gap-4 mb-2">
-        <span className="text-4xl font-bold" style={{ color }}>{result.score}</span>
-        <div>
-          <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{result.label}</p>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+      <div className="flex items-center gap-4 mb-2 min-w-0">
+        <span className="text-4xl font-bold shrink-0" style={{ color }}>{result.score}</span>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold break-words leading-snug" style={{ color: 'var(--text)' }}>{result.label}</p>
+          <p className="text-xs break-words leading-snug" style={{ color: 'var(--text-muted)' }}>
             Based on the last 30 days ({result.input.openDays} open days — closed days don't count against you).
           </p>
         </div>
       </div>
-      <div className="today-progress-track mb-3">
+      <div className="today-progress-track mb-3 max-w-full">
         <div className="today-progress-fill" style={{ width: `${result.score}%`, background: color }} />
       </div>
 
       {!compact && (
-        <div className="space-y-1 mb-3">
+        <div className="space-y-1 mb-3 min-w-0">
           {result.components.map((c) => (
-            <div key={c.id} className="flex items-center justify-between text-sm">
-              <span style={{ color: 'var(--text-muted)' }}>{c.label}</span>
-              <span style={{ color: c.earned >= c.max ? '#22c55e' : 'var(--text)' }}>
+            <div key={c.id} className="flex items-center justify-between gap-3 text-sm min-w-0">
+              <span className="min-w-0 break-words leading-snug" style={{ color: 'var(--text-muted)' }}>{c.label}</span>
+              <span className="shrink-0 whitespace-nowrap" style={{ color: c.earned >= c.max ? '#22c55e' : 'var(--text)' }}>
                 {c.earned}/{c.max}
               </span>
             </div>
@@ -160,29 +160,29 @@ export function VerifierScoreCard({
       )}
 
       {fixes.length === 0 ? (
-        <p className="text-sm" style={{ color: '#22c55e' }}>Nothing to fix — you're verifier ready.</p>
+        <p className="text-sm break-words" style={{ color: '#22c55e' }}>Nothing to fix — you're verifier ready.</p>
       ) : (
         <>
-          <p className="text-sm font-semibold mb-2" style={{ color: 'var(--text)' }}>Fix these before verification:</p>
-          <div className="space-y-2">
+          <p className="text-sm font-semibold mb-2 break-words" style={{ color: 'var(--text)' }}>Fix these before verification:</p>
+          <div className="space-y-2 min-w-0">
             {fixes.map((f) => (
               <button
                 key={f.id}
                 type="button"
                 disabled={!onOpen || !f.tab}
                 onClick={() => f.tab && onOpen?.(f.tab)}
-                className="w-full flex items-start justify-between gap-3 text-left"
+                className="w-full min-w-0 min-h-[44px] py-2 flex items-start justify-between gap-3 text-left"
               >
-                <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{f.message}</span>
-                <span className="flex items-center gap-1 text-xs whitespace-nowrap" style={{ color: 'var(--navy)' }}>
-                  +{f.points} pts {onOpen && f.tab ? <ArrowRight size={12} /> : null}
+                <span className="text-sm flex-1 min-w-0 break-words leading-snug" style={{ color: 'var(--text-muted)' }}>{f.message}</span>
+                <span className="flex items-center gap-1 text-xs whitespace-nowrap shrink-0 pt-0.5" style={{ color: 'var(--navy)' }}>
+                  +{f.points} pts {onOpen && f.tab ? <ArrowRight size={12} className="shrink-0" /> : null}
                 </span>
               </button>
             ))}
           </div>
         </>
       )}
-      <p className="text-xs mt-3" style={{ color: 'var(--text-faint)' }}>
+      <p className="text-xs mt-3 break-words" style={{ color: 'var(--text-faint)' }}>
         Advisory only — an estimate from records on this device, not an MPI ruling.
       </p>
     </Card>
@@ -205,61 +205,62 @@ export function ClosedDaysCard() {
   };
 
   return (
-    <Card size="lg" className="mb-4">
-      <div className="flex items-center gap-2 mb-1">
-        <CalendarOff size={18} style={{ color: 'var(--navy)' }} />
-        <SectionTitle>Closed days</SectionTitle>
+    <Card size="lg" className="mb-4 min-w-0 max-w-full">
+      <div className="flex items-center gap-2 mb-1 min-w-0">
+        <CalendarOff size={18} className="shrink-0" style={{ color: 'var(--navy)' }} />
+        <SectionTitle className="min-w-0 break-words">Closed days</SectionTitle>
       </div>
-      <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>
+      <p className="text-sm mb-3 break-words" style={{ color: 'var(--text-muted)' }}>
         Mark holidays and shutdowns. Closed days are paused — they don't count as missed checks,
         missing record days, or against your verifier score.
         {closedToday ? ' You are marked closed today.' : ''}
       </p>
 
       {ranges.length === 0 ? (
-        <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>No closed days recorded.</p>
+        <p className="text-sm mb-3 break-words" style={{ color: 'var(--text-muted)' }}>No closed days recorded.</p>
       ) : (
-        <div className="space-y-2 mb-3">
+        <div className="space-y-2 mb-3 min-w-0">
           {ranges.map((r) => (
-            <div key={r.id} className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+            <div key={r.id} className="flex items-start justify-between gap-3 min-w-0">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold break-words leading-snug" style={{ color: 'var(--text)' }}>
                   {r.from === r.to
                     ? format(parseISO(r.from), 'd MMM yyyy')
                     : `${format(parseISO(r.from), 'd MMM')} – ${format(parseISO(r.to), 'd MMM yyyy')}`}
                 </p>
-                {r.note && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{r.note}</p>}
+                {r.note && <p className="text-xs break-words leading-snug" style={{ color: 'var(--text-muted)' }}>{r.note}</p>}
               </div>
               <button
                 type="button"
                 aria-label="Remove closed period"
                 onClick={() => setRanges(removeClosedRange(r.id))}
+                className="w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center -mr-3 -my-2"
                 style={{ color: 'var(--text-faint)' }}
               >
-                <Trash2 size={16} />
+                <Trash2 size={16} className="shrink-0" />
               </button>
             </div>
           ))}
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 mb-3">
-        <div>
-          <label className="kfield-label" htmlFor="closed-from">From</label>
-          <input id="closed-from" type="date" className="kinput" value={from} onChange={(e) => setFrom(e.target.value)} />
+      <div className="grid grid-cols-1 min-[430px]:grid-cols-2 gap-3 mb-3 min-w-0">
+        <div className="min-w-0">
+          <label className="kfield-label break-words" htmlFor="closed-from">From</label>
+          <input id="closed-from" type="date" className="kinput min-w-0 max-w-full" value={from} onChange={(e) => setFrom(e.target.value)} />
         </div>
-        <div>
-          <label className="kfield-label" htmlFor="closed-to">To</label>
-          <input id="closed-to" type="date" className="kinput" value={to} onChange={(e) => setTo(e.target.value)} />
+        <div className="min-w-0">
+          <label className="kfield-label break-words" htmlFor="closed-to">To</label>
+          <input id="closed-to" type="date" className="kinput min-w-0 max-w-full" value={to} onChange={(e) => setTo(e.target.value)} />
         </div>
       </div>
-      <div className="mb-3">
-        <label className="kfield-label" htmlFor="closed-note">Reason (optional)</label>
-        <input id="closed-note" className="kinput" placeholder="e.g. Christmas shutdown" value={note} onChange={(e) => setNote(e.target.value)} />
+      <div className="mb-3 min-w-0">
+        <label className="kfield-label break-words" htmlFor="closed-note">Reason (optional)</label>
+        <input id="closed-note" className="kinput min-w-0 max-w-full" placeholder="e.g. Christmas shutdown" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
-      <Button size="md" icon={Plus} disabled={!from || !to} onClick={add}>Mark closed</Button>
-      <p className="text-xs mt-3 flex items-center gap-1" style={{ color: 'var(--text-faint)' }}>
-        <Lock size={12} /> Stored on this device only, like all Kaio data.
+      <Button size="md" icon={Plus} disabled={!from || !to} onClick={add} className="max-w-full whitespace-normal break-words [&>svg]:shrink-0">Mark closed</Button>
+      <p className="text-xs mt-3 flex flex-wrap items-center gap-1 break-words" style={{ color: 'var(--text-faint)' }}>
+        <Lock size={12} className="shrink-0" /> Stored on this device only, like all Kaio data.
       </p>
     </Card>
   );

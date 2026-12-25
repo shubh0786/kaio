@@ -259,3 +259,19 @@
   .kv-vapour { opacity: 0.5; }
   .kv-glass-card::after { transform: translateX(110%); }
 }
+
+/* ---------- phone guards ----------
+   The glow backdrop bleeds 16px past each side; clip the page
+   scaffold horizontally (clip, not hidden, so sticky headers
+   inside keep working) so it can never widen the page. */
+.kv-page { overflow-x: clip; max-width: 100%; }
+@supports not (overflow: clip) {
+  .kv-page { overflow-x: hidden; }
+}
+.kv-spark, .kv-illustration, .kv-ring { max-width: 100%; }
+.kv-illustration { height: auto; }
+@media (max-width: 767px) {
+  .kv-glow-backdrop { height: 340px; }
+  .kv-glow-blob-a { width: 260px; height: 260px; }
+  .kv-glow-blob-b { width: 240px; height: 240px; }
+}

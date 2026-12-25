@@ -352,7 +352,7 @@ export default function GuidedFlow({
   };
 
   const wrap = (children: React.ReactNode) => (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-28 md:pb-10">{children}</div>
+    <div className="w-full min-w-0 max-w-2xl mx-auto px-3 min-[400px]:px-4 sm:px-6 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] md:pb-10">{children}</div>
   );
 
   // ---- Closed today: no queue ----
@@ -360,7 +360,7 @@ export default function GuidedFlow({
     return wrap(
       <AlertBanner variant="info" title="Closed today — checks paused" icon={CalendarOff}>
         No guided checks while the venue is marked closed. Reopen the day on Today if you're trading.
-        <div className="mt-3"><Button size="md" onClick={onDone}>Back to Today</Button></div>
+        <div className="mt-3"><Button size="md" onClick={onDone} className="max-w-full whitespace-normal text-center leading-snug">Back to Today</Button></div>
       </AlertBanner>,
     );
   }
@@ -423,7 +423,7 @@ export default function GuidedFlow({
     const mins = Math.floor(elapsed / 60);
     const secs = elapsed % 60;
     return wrap(
-      <Card size="lg" className="g-summary-enter">
+      <Card size="lg" className="g-summary-enter overflow-hidden min-w-0 max-w-full">
         <div className="flex flex-col items-center text-center gap-3 py-4">
           <span className="g-celebrate">
             <span className="g-celebrate-ring" aria-hidden="true" />
@@ -445,13 +445,13 @@ export default function GuidedFlow({
               <PartyPopper size={28} color="#fff" />
             </span>
           </span>
-          <h2 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>
+          <h2 className="text-xl font-semibold leading-tight break-words max-w-full" style={{ color: 'var(--text)' }}>
             {results.length === 0 ? 'All done today' : s.skipped === 0 ? 'All done!' : 'Guided checks finished'}
           </h2>
           {queue.nextDueLabel && (
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Next due: {queue.nextDueLabel}</p>
+            <p className="text-sm leading-snug break-words max-w-full" style={{ color: 'var(--text-muted)' }}>Next due: {queue.nextDueLabel}</p>
           )}
-          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+          <p className="text-sm leading-snug break-words max-w-full" style={{ color: 'var(--text-muted)' }}>
             {s.tempsLogged} fridge{s.tempsLogged === 1 ? '' : 's'} logged
             {s.tempsLogged > 0 ? ` · ${s.tempsPass} in range` : ''}
             {s.tempsFail > 0 ? ` · ${s.tempsFail} with corrective action` : ''}
@@ -460,15 +460,15 @@ export default function GuidedFlow({
             {elapsed > 0 ? ` · took ${mins > 0 ? `${mins}m ` : ''}${secs}s` : ''}
             {signOff?.signed ? ` · signed by ${signOff.staffName}` : ''}
           </p>
-          <p className="text-sm font-semibold" style={{ color: 'var(--navy)' }}>
+          <p className="text-sm font-semibold leading-snug break-words max-w-full" style={{ color: 'var(--navy)' }}>
             Today's compliance: {compliance.pct}% — {compliance.statusLabel}
           </p>
           {queue.doneUnits.length > 0 && (
             <div className="w-full text-left">
               <p className="text-xs font-semibold uppercase tracking-wide mb-1" style={{ color: 'var(--text-faint)' }}>Already logged today</p>
               {queue.doneUnits.map(({ unit, temperature }) => (
-                <p key={unit.id} className="text-sm flex justify-between" style={{ color: 'var(--text-muted)' }}>
-                  <span>{unit.name}</span><span style={{ color: '#22c55e', fontWeight: 600 }}>{temperature}°C ✓</span>
+                <p key={unit.id} className="text-sm flex justify-between gap-3 min-w-0" style={{ color: 'var(--text-muted)' }}>
+                  <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{unit.name}</span><span className="shrink-0 whitespace-nowrap" style={{ color: '#22c55e', fontWeight: 600 }}>{temperature}°C ✓</span>
                 </p>
               ))}
             </div>
@@ -477,8 +477,8 @@ export default function GuidedFlow({
             <div className="w-full text-left space-y-1 mt-1">
               {results.map((r, i) => (
                 <p key={r.itemId} className="text-sm flex justify-between gap-3 g-row-enter" style={{ color: 'var(--text-muted)', animationDelay: `${Math.min(i, 8) * 45}ms` }}>
-                  <span>{r.label}</span>
-                  <span style={{ color: r.outcome === 'pass' || r.outcome === 'done' ? '#22c55e' : r.outcome === 'fail' ? '#ef4444' : 'var(--text-faint)', fontWeight: 600 }}>
+                  <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{r.label}</span>
+                  <span className="shrink-0 whitespace-nowrap text-right" style={{ color: r.outcome === 'pass' || r.outcome === 'done' ? '#22c55e' : r.outcome === 'fail' ? '#ef4444' : 'var(--text-faint)', fontWeight: 600 }}>
                     {r.detail ?? (r.outcome === 'skipped' ? 'Skipped' : 'Done')}
                   </span>
                 </p>
@@ -487,24 +487,24 @@ export default function GuidedFlow({
           )}
         </div>
         <div className="space-y-2">
-          <Button block size="lg" onClick={onDone}>Back to Today</Button>
+          <Button block size="lg" onClick={onDone} className="whitespace-normal text-center leading-snug">Back to Today</Button>
           {!stay && (
-            <Button block size="lg" variant="secondary" onClick={() => setStay(true)}>
+            <Button block size="lg" variant="secondary" onClick={() => setStay(true)} className="whitespace-normal text-center leading-snug">
               Stay here (auto-return in {countdown}s)
             </Button>
           )}
-          <Button block size="lg" variant="secondary" icon={RotateCcw} onClick={() => restart(false)}>
+          <Button block size="lg" variant="secondary" icon={RotateCcw} onClick={() => restart(false)} className="whitespace-normal text-center leading-snug">
             Check again
           </Button>
           {queue.doneUnits.length > 0 && (
-            <Button block size="lg" variant="secondary" icon={Thermometer} onClick={() => restart(true)}>
+            <Button block size="lg" variant="secondary" icon={Thermometer} onClick={() => restart(true)} className="whitespace-normal text-center leading-snug">
               Re-check fridges already logged
             </Button>
           )}
         </div>
         {walkUnits.length > 1 && (
           <details className="mt-4" onToggle={(e) => { if (e.currentTarget.open) setStay(true); }}>
-            <summary className="text-sm font-semibold cursor-pointer" style={{ color: 'var(--navy)' }}>
+            <summary className="text-sm font-semibold cursor-pointer flex min-h-11 items-center leading-snug" style={{ color: 'var(--navy)' }}>
               Fridge walk order
             </summary>
             <p className="text-xs mt-1 mb-2" style={{ color: 'var(--text-muted)' }}>
@@ -513,12 +513,12 @@ export default function GuidedFlow({
             </p>
             <div className="space-y-1">
               {walkUnits.map((unit, i) => (
-                <div key={unit.id} className="flex items-center justify-between gap-2 text-sm" style={{ color: 'var(--text)' }}>
-                  <span>{i + 1}. {unit.name}</span>
-                  <span className="flex gap-1">
+                <div key={unit.id} className="flex items-center justify-between gap-2 text-sm min-w-0" style={{ color: 'var(--text)' }}>
+                  <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{i + 1}. {unit.name}</span>
+                  <span className="flex gap-1 shrink-0">
                     <button
                       type="button" aria-label={`Move ${unit.name} earlier`} disabled={i === 0}
-                      className="p-1.5 rounded-lg"
+                      className="grid place-items-center min-w-11 min-h-11 shrink-0 rounded-lg"
                       style={{ color: i === 0 ? 'var(--text-faint)' : 'var(--navy)' }}
                       onClick={() => {
                         const ids = moveWalkOrder(walkUnits.map((u) => u.id), unit.id, -1);
@@ -529,7 +529,7 @@ export default function GuidedFlow({
                     ><ArrowUp size={16} /></button>
                     <button
                       type="button" aria-label={`Move ${unit.name} later`} disabled={i === walkUnits.length - 1}
-                      className="p-1.5 rounded-lg"
+                      className="grid place-items-center min-w-11 min-h-11 shrink-0 rounded-lg"
                       style={{ color: i === walkUnits.length - 1 ? 'var(--text-faint)' : 'var(--navy)' }}
                       onClick={() => {
                         const ids = moveWalkOrder(walkUnits.map((u) => u.id), unit.id, 1);
@@ -549,24 +549,24 @@ export default function GuidedFlow({
   }
 
   // ---- Flow: one item per screen ----
-  if (!current) return wrap(<Button block size="lg" onClick={onDone}>Back to Today</Button>);
+  if (!current) return wrap(<Button block size="lg" onClick={onDone} className="whitespace-normal text-center leading-snug">Back to Today</Button>);
 
   return wrap(
     <div>
-      <div className="flex items-center justify-between mb-2">
+      <div className="flex items-center justify-between gap-1 min-w-0 mb-1">
         <button
           type="button"
           onClick={undoLast}
           disabled={index === 0}
-          className="text-sm font-semibold flex items-center gap-1"
+          className="text-sm font-semibold flex items-center gap-1 min-h-11 px-2 -ml-2 shrink-0 whitespace-nowrap"
           style={{ color: index === 0 ? 'var(--text-faint)' : 'var(--navy)' }}
         >
           <ChevronLeft size={16} /> Back / undo
         </button>
-        <p className="text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
+        <p className="text-[13px] min-[430px]:text-sm font-semibold flex-1 min-w-0 text-center truncate px-1" style={{ color: 'var(--text-muted)' }}>
           {GUIDED_PERIOD_LABELS[queue.period]} · {progress.label}
         </p>
-        <button type="button" onClick={skip} className="text-sm font-semibold flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
+        <button type="button" onClick={skip} className="text-sm font-semibold flex items-center gap-1 min-h-11 px-2 -mr-2 shrink-0 whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>
           Skip <SkipForward size={16} />
         </button>
       </div>
@@ -602,10 +602,10 @@ export default function GuidedFlow({
             <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-faint)' }}>
               Tap the temperature — it saves by itself
             </p>
-            <h2 className="font-bold tracking-tight" style={{ fontSize: 34, color: 'var(--text)', lineHeight: 1.15 }}>
+            <h2 className="font-bold tracking-tight text-[clamp(26px,8vw,34px)] [overflow-wrap:anywhere] px-1" style={{ color: 'var(--text)', lineHeight: 1.15 }}>
               {current.unit.name}
             </h2>
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+            <p className="text-sm leading-snug break-words px-1" style={{ color: 'var(--text-muted)' }}>
               Safe range {current.unit.minTemp}°C – {current.unit.maxTemp}°C
               {current.alreadyLogged
                 ? ` · logged today ${current.alreadyLogged}°C`
@@ -621,15 +621,15 @@ export default function GuidedFlow({
             lastValue={current.alreadyLogged ? parseFloat(current.alreadyLogged) : lastTemps[current.unit.id]}
             onPick={(n) => tapTemp(current.unit, n)}
           />
-          <p className="text-xs text-center mt-2" style={{ color: 'var(--text-faint)' }}>
+          <p className="text-xs text-center leading-snug break-words mt-2 px-1" style={{ color: 'var(--text-faint)' }}>
             Ringed = last recorded · yellow ring = safe limit · red = out of range (corrective action)
           </p>
 
-          <div className="flex items-center gap-2 mt-4">
+          <div className="flex flex-col min-[400px]:flex-row min-[400px]:items-center gap-2 mt-4 min-w-0">
             <input
               type="number"
               inputMode="decimal"
-              className="kinput"
+              className="kinput min-w-0 w-full"
               style={{ flex: 1, minHeight: 52, fontSize: 18 }}
               placeholder="Exact °C e.g. 3.2"
               aria-label={`${current.unit.name} exact temperature`}
@@ -638,6 +638,7 @@ export default function GuidedFlow({
             />
             <Button
               size="lg"
+              className="w-full min-[400px]:w-auto shrink-0 whitespace-nowrap"
               disabled={exact === '' || isNaN(parseFloat(exact))}
               onClick={() => tapTemp(current.unit, parseFloat(exact))}
             >
@@ -646,7 +647,7 @@ export default function GuidedFlow({
           </div>
 
           {current.lastValue && exact === current.lastValue.temperature && (
-            <p className="text-xs text-center mt-2" style={{ color: 'var(--text-faint)' }}>
+            <p className="text-xs text-center leading-snug break-words mt-2 px-1" style={{ color: 'var(--text-faint)' }}>
               Last value pre-filled — change it if today's reading is different, then Save &amp; next.
             </p>
           )}
@@ -668,11 +669,11 @@ export default function GuidedFlow({
             <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-faint)' }}>
               Daily diary — {current.phase}
             </p>
-            <h2 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>{current.label}</h2>
+            <h2 className="text-xl font-semibold leading-tight break-words [overflow-wrap:anywhere] max-w-full" style={{ color: 'var(--text)' }}>{current.label}</h2>
           </div>
           <div className="space-y-2">
-            <Button block size="lg" icon={Check} onClick={() => diaryYes(current)}>Yes — done</Button>
-            <Button block size="lg" variant="secondary" onClick={skip}>Not yet — skip</Button>
+            <Button block size="lg" icon={Check} onClick={() => diaryYes(current)} className="whitespace-normal text-center leading-snug">Yes — done</Button>
+            <Button block size="lg" variant="secondary" onClick={skip} className="whitespace-normal text-center leading-snug">Not yet — skip</Button>
           </div>
         </Card>
       ) : current.kind === 'cleaning' ? (
@@ -681,12 +682,12 @@ export default function GuidedFlow({
             <span className="task-card-icon" style={{ width: 52, height: 52, background: 'rgba(10,94,94,0.12)', color: 'var(--navy)' }}>
               <SprayCan size={26} />
             </span>
-            <h2 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>Cleaning done today?</h2>
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Tap yes and it logs today's cleaning, then you're finished.</p>
+            <h2 className="text-xl font-semibold leading-tight break-words max-w-full" style={{ color: 'var(--text)' }}>Cleaning done today?</h2>
+            <p className="text-sm leading-snug break-words max-w-full" style={{ color: 'var(--text-muted)' }}>Tap yes and it logs today's cleaning, then you're finished.</p>
           </div>
           <div className="space-y-2">
-            <Button block size="lg" icon={Check} onClick={cleaningYes}>Yes — cleaning done</Button>
-            <Button block size="lg" variant="secondary" onClick={skip}>Not yet — skip</Button>
+            <Button block size="lg" icon={Check} onClick={cleaningYes} className="whitespace-normal text-center leading-snug">Yes — cleaning done</Button>
+            <Button block size="lg" variant="secondary" onClick={skip} className="whitespace-normal text-center leading-snug">Not yet — skip</Button>
           </div>
         </Card>
       ) : current.kind === 'due' ? (
@@ -698,12 +699,12 @@ export default function GuidedFlow({
             <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-faint)' }}>
               Also due
             </p>
-            <h2 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>{current.label}</h2>
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{current.detail}</p>
+            <h2 className="text-xl font-semibold leading-tight break-words [overflow-wrap:anywhere] max-w-full" style={{ color: 'var(--text)' }}>{current.label}</h2>
+            <p className="text-sm leading-snug break-words [overflow-wrap:anywhere] max-w-full" style={{ color: 'var(--text-muted)' }}>{current.detail}</p>
           </div>
           <div className="space-y-2">
-            <Button block size="lg" onClick={() => onOpenModule(current.tab as Tab)}>Open</Button>
-            <Button block size="lg" variant="secondary" onClick={skip}>Skip for today</Button>
+            <Button block size="lg" onClick={() => onOpenModule(current.tab as Tab)} className="whitespace-normal text-center leading-snug">Open</Button>
+            <Button block size="lg" variant="secondary" onClick={skip} className="whitespace-normal text-center leading-snug">Skip for today</Button>
           </div>
         </Card>
       ) : (
@@ -712,14 +713,14 @@ export default function GuidedFlow({
             <span className="task-card-icon g-icon-pulse" style={{ width: 52, height: 52, background: 'rgba(239,68,68,0.1)', color: '#ef4444' }}>
               <CalendarCheck size={26} />
             </span>
-            <h2 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>4-week review overdue</h2>
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+            <h2 className="text-xl font-semibold leading-tight break-words max-w-full" style={{ color: 'var(--text)' }}>4-week review overdue</h2>
+            <p className="text-sm leading-snug break-words max-w-full" style={{ color: 'var(--text-muted)' }}>
               {current.daysOverdue} days since the last review. This one needs the full form — open it now or skip for today.
             </p>
           </div>
           <div className="space-y-2">
-            <Button block size="lg" onClick={() => onOpenModule('review')}>Open 4-week review</Button>
-            <Button block size="lg" variant="secondary" onClick={skip}>Skip for today</Button>
+            <Button block size="lg" onClick={() => onOpenModule('review')} className="whitespace-normal text-center leading-snug">Open 4-week review</Button>
+            <Button block size="lg" variant="secondary" onClick={skip} className="whitespace-normal text-center leading-snug">Skip for today</Button>
           </div>
         </Card>
       )}

@@ -8,31 +8,31 @@ export default function SearchBox({ onHit }: { onHit: (hit: SearchHit) => void }
   const hits = searchModules(query);
 
   return (
-    <div className="mb-5">
-      <div className="flex items-center gap-2">
-        <Search size={18} style={{ color: 'var(--text-faint)', flexShrink: 0 }} />
+    <div className="mb-5 min-w-0">
+      <div className="flex items-center gap-2 min-w-0">
+        <Search size={18} className="shrink-0" style={{ color: 'var(--text-faint)', flexShrink: 0 }} />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search checks — try “chiller” or “diary”"
-          className="kinput"
+          className="kinput flex-1 min-w-0"
           aria-label="Search checks and records"
         />
       </div>
       {query.trim() && (
-        <div className="space-y-2 mt-3">
+        <div className="space-y-2 mt-3 min-w-0">
           {hits.length === 0 ? (
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+            <p className="text-sm break-words [overflow-wrap:anywhere]" style={{ color: 'var(--text-muted)' }}>
               No matches for “{query}”. Try “fridge”, “cleaning” or “staff”.
             </p>
           ) : (
             hits.map((h) => (
-              <button key={h.id} onClick={() => onHit(h)} className="task-card">
-                <span className="task-card-body">
-                  <span className="task-card-title">{h.label}</span>
-                  <span className="task-card-sub">{h.desc}</span>
+              <button key={h.id} onClick={() => onHit(h)} className="task-card w-full max-w-full min-w-0">
+                <span className="task-card-body min-w-0">
+                  <span className="task-card-title break-words leading-snug">{h.label}</span>
+                  <span className="task-card-sub break-words leading-snug">{h.desc}</span>
                 </span>
-                <ArrowRight size={18} style={{ color: 'var(--text-faint)' }} />
+                <ArrowRight size={18} className="shrink-0" style={{ color: 'var(--text-faint)' }} />
               </button>
             ))
           )}

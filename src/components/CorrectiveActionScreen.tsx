@@ -107,7 +107,7 @@ export default function CorrectiveActionScreen({
   };
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-28 md:pb-10">
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-8 md:pb-10">
       <div className="mb-4 g-alert-enter g-alert-pulse">
         <AlertBanner variant="danger" title={title} icon={AlertOctagon}>
           {detail}

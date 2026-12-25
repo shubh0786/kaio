@@ -15,14 +15,14 @@ export default function BackupStatusCard({
   const st = backupStatus();
 
   return (
-    <Card size="lg">
-      <div className="flex items-center gap-3 mb-3">
-        <span className="record-card-icon" style={{ background: 'rgba(14,165,233,0.12)', color: 'var(--kaio-blue)' }}>
+    <Card size="lg" className="min-w-0 max-w-full">
+      <div className="flex items-center gap-3 mb-3 min-w-0">
+        <span className="record-card-icon shrink-0" style={{ background: 'rgba(14,165,233,0.12)', color: 'var(--kaio-blue)' }}>
           <CloudUpload size={20} />
         </span>
-        <div className="flex-1">
-          <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Backup & data safety</p>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold break-words leading-snug" style={{ color: 'var(--text)' }}>Backup & data safety</p>
+          <p className="text-xs break-words leading-snug" style={{ color: 'var(--text-muted)' }}>
             {st.never
               ? 'Never backed up'
               : st.lastAt
@@ -33,27 +33,27 @@ export default function BackupStatusCard({
       </div>
 
       {st.never && (
-        <div className="mb-3">
+        <div className="mb-3 min-w-0 break-words">
           <AlertBanner variant="warning" title="No backup yet" icon={AlertTriangle}>
             Kaio stores data on this device only. Back up now so records aren't lost.
           </AlertBanner>
         </div>
       )}
       {st.stale && !st.never && (
-        <div className="mb-3">
+        <div className="mb-3 min-w-0 break-words">
           <AlertBanner variant="warning" title="Backup recommended" icon={AlertTriangle}>
             It's been over 7 days since your last backup.
           </AlertBanner>
         </div>
       )}
 
-      <div className="flex flex-col gap-2">
-        <Button block size="md" icon={Download} onClick={onBackup}>Backup now</Button>
-        <Button block variant="secondary" size="md" icon={Upload} onClick={onRestore}>Restore from file</Button>
+      <div className="flex flex-col gap-2 min-w-0">
+        <Button block size="md" icon={Download} onClick={onBackup} className="max-w-full whitespace-normal break-words [&>svg]:shrink-0">Backup now</Button>
+        <Button block variant="secondary" size="md" icon={Upload} onClick={onRestore} className="max-w-full whitespace-normal break-words [&>svg]:shrink-0">Restore from file</Button>
       </div>
 
       {st.lastAt && (
-        <p className="text-xs mt-3" style={{ color: 'var(--text-faint)' }}>
+        <p className="text-xs mt-3 break-words" style={{ color: 'var(--text-faint)' }}>
           Last backup: {format(parseISO(st.lastAt), 'd MMM yyyy, h:mm a')}
         </p>
       )}

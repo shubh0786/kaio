@@ -33,7 +33,7 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
 
   if (!units.length) {
     return (
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-28">
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-8">
         <EmptyState
           icon={Thermometer}
           title="No equipment set up"
@@ -120,7 +120,7 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
   const remainingCount = units.filter((u) => !records.some((r) => r.unitId === u.id && r.date === today && r.temperature)).length - (lastTemp !== null ? 1 : 0);
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-28 md:pb-10">
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-8 md:pb-10">
       <div className="mb-5">
         <Stepper steps={STEPS} current={step === 'equipment' ? 0 : step === 'check' || step === 'corrective' ? 1 : 2} />
       </div>

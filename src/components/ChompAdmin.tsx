@@ -45,10 +45,10 @@ function Field({ label, value, onChange, type = 'text', placeholder = '' }: {
   label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string;
 }) {
   return (
-    <label className="block">
+    <label className="block min-w-0">
       <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>{label}</span>
       <input type={type} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)}
-        className="glass-input w-full min-h-[44px] px-4 rounded-xl" style={{ color: 'var(--text)' }} />
+        className="glass-input w-full min-w-0 max-w-full min-h-[44px] px-3 sm:px-4 rounded-xl text-base sm:text-sm" style={{ color: 'var(--text)' }} />
     </label>
   );
 }
@@ -57,10 +57,10 @@ function Area({ label, value, onChange, placeholder = '' }: {
   label: string; value: string; onChange: (v: string) => void; placeholder?: string;
 }) {
   return (
-    <label className="block">
+    <label className="block min-w-0">
       <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>{label}</span>
       <textarea value={value} placeholder={placeholder} rows={3} onChange={(e) => onChange(e.target.value)}
-        className="glass-input w-full min-h-[44px] px-4 py-3 rounded-xl resize-y" style={{ color: 'var(--text)' }} />
+        className="glass-input w-full min-w-0 max-w-full min-h-[44px] px-3 sm:px-4 py-3 rounded-xl resize-y text-base sm:text-sm" style={{ color: 'var(--text)' }} />
     </label>
   );
 }
@@ -69,10 +69,10 @@ function Select<T extends string>({ label, value, options, onChange }: {
   label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (v: T) => void;
 }) {
   return (
-    <label className="block">
+    <label className="block min-w-0">
       <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value as T)}
-        className="glass-input w-full min-h-[44px] px-4 rounded-xl" style={{ color: 'var(--text)' }}>
+        className="glass-input w-full min-w-0 max-w-full min-h-[44px] px-3 sm:px-4 rounded-xl text-base sm:text-sm" style={{ color: 'var(--text)' }}>
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     </label>
@@ -82,7 +82,7 @@ function Select<T extends string>({ label, value, options, onChange }: {
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={active}
-      className={`min-h-[40px] px-3 rounded-full text-sm font-medium ${active ? 'btn-primary' : 'btn-outline'}`}>
+      className={`min-h-[44px] max-w-full px-3 rounded-full text-sm font-medium break-words ${active ? 'btn-primary' : 'btn-outline'}`}>
       {children}
     </button>
   );
@@ -91,7 +91,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 function DeleteButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button type="button" aria-label={label} onClick={() => { if (confirm(`${label}?`)) onClick(); }}
-      className="min-h-[40px] px-3 rounded-xl text-red-500 flex items-center gap-1 text-sm font-medium shrink-0">
+      className="min-h-[44px] px-2.5 sm:px-3 rounded-xl text-red-500 flex items-center gap-1 text-sm font-medium shrink-0">
       <Trash2 size={14} /> Delete
     </button>
   );
@@ -122,7 +122,7 @@ export default function ChompAdmin({ recorder = 'Manager' }: { recorder?: string
   ];
 
   return (
-    <div className="space-y-4 content-area px-4 p-4 pb-24 min-h-screen" style={{ background: 'var(--bg-alt)' }}>
+    <div className="space-y-4 content-area px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] min-h-dvh min-w-0" style={{ background: 'var(--bg-alt)' }}>
       <div className="section-header flex items-center gap-2">
         <Building2 className="w-5 h-5" style={{ color: 'var(--navy)' }} />
         Admin
@@ -132,7 +132,7 @@ export default function ChompAdmin({ recorder = 'Manager' }: { recorder?: string
         {sections.map((s) => (
           <button key={s.key} type="button" role="tab" aria-selected={section === s.key}
             onClick={() => setSection(s.key)}
-            className={`min-h-[44px] px-3 rounded-xl font-medium text-sm flex items-center gap-1.5 ${section === s.key ? 'btn-primary' : 'btn-outline'}`}>
+            className={`min-h-[44px] max-w-full px-3 rounded-xl font-medium text-sm flex items-center gap-1.5 ${section === s.key ? 'btn-primary' : 'btn-outline'}`}>
             {s.icon} {s.label}
           </button>
         ))}
@@ -201,7 +201,7 @@ function SuppliersSection({ suppliers, extras, receivers, onExtras, onReceivers 
               options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
               onChange={(id) => { setSupplierId(id); setForm(null); }} />
             {completeness && (
-              <p className="text-xs font-medium" style={{ color: 'var(--navy)' }}>
+              <p className="text-xs font-medium break-words" style={{ color: 'var(--navy)' }}>
                 Profile {completeness.filled}/{completeness.total} fields
                 {completeness.missing.length > 0 && ` — missing: ${completeness.missing.join(', ')}`}
               </p>
@@ -230,15 +230,15 @@ function SuppliersSection({ suppliers, extras, receivers, onExtras, onReceivers 
           People authorised to receive and check deliveries. Inactive receivers stay on record for past deliveries.
         </p>
         {receivers.map((r) => (
-          <div key={r.id} className="flex items-center justify-between gap-2 py-2" style={{ borderBottom: '1px solid var(--border)' }}>
+          <div key={r.id} className="flex flex-col gap-1 min-[520px]:flex-row min-[520px]:items-center min-[520px]:justify-between min-[520px]:gap-2 py-2" style={{ borderBottom: '1px solid var(--border)' }}>
             <div className="min-w-0">
               <p className="text-sm font-medium truncate" style={{ color: 'var(--text)' }}>
                 {r.name}{r.role ? ` · ${r.role}` : ''}{r.active ? '' : ' (inactive)'}
               </p>
               {(r.phone || r.notes) && <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{[r.phone, r.notes].filter(Boolean).join(' · ')}</p>}
             </div>
-            <div className="flex items-center shrink-0">
-              <button type="button" className="btn-outline min-h-[40px] px-3 rounded-xl text-sm"
+            <div className="flex items-center shrink-0 flex-wrap">
+              <button type="button" className="btn-outline min-h-[44px] px-3 rounded-xl text-sm"
                 onClick={() => onReceivers(receivers.map((x) => x.id === r.id ? { ...x, active: !x.active } : x))}>
                 {r.active ? 'Deactivate' : 'Activate'}
               </button>
@@ -285,7 +285,7 @@ function DocumentsSection({ documents, onChange }: {
             <AlertTriangle size={16} className="text-amber-500" /> Expiry alerts
           </h3>
           {alerts.map((a) => (
-            <p key={a.document.id} className="text-sm" style={{ color: a.state === 'expired' ? '#dc2626' : 'var(--text)' }}>
+            <p key={a.document.id} className="text-sm break-words" style={{ color: a.state === 'expired' ? '#dc2626' : 'var(--text)' }}>
               {a.message}
             </p>
           ))}
@@ -304,9 +304,9 @@ function DocumentsSection({ documents, onChange }: {
           <h3 className="font-semibold text-sm" style={{ color: 'var(--navy)' }}>{f}</h3>
           {grouped[f].map((d) => (
             <div key={d.id} className="flex items-center justify-between gap-2 py-2" style={{ borderBottom: '1px solid var(--border)' }}>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium truncate" style={{ color: 'var(--text)' }}>{d.title}</p>
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                <p className="text-xs break-words" style={{ color: 'var(--text-muted)' }}>
                   {[d.expiryDate ? `Expires ${d.expiryDate}` : 'No expiry', d.owner, d.notes].filter(Boolean).join(' · ')}
                   {d.link && <> · <a href={d.link} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--navy)' }}>Open link</a></>}
                 </p>
@@ -376,7 +376,7 @@ function ClosedSection({ rules, onChange }: {
         </p>
         {rules.length === 0 && <p className="text-sm" style={{ color: 'var(--text-muted)' }}>No weekly closures recorded.</p>}
         {rules.map((r) => (
-          <div key={r.id} className="flex items-center justify-between gap-2 py-2" style={{ borderBottom: '1px solid var(--border)' }}>
+          <div key={r.id} className="flex flex-col gap-1 min-[520px]:flex-row min-[520px]:items-center min-[520px]:justify-between min-[520px]:gap-2 py-2" style={{ borderBottom: '1px solid var(--border)' }}>
             <div className="min-w-0">
               <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>
                 Closed {r.weekdays.map((d) => WEEKDAY_LABELS[d]).join(', ')}{r.note ? ` — ${r.note}` : ''}
@@ -451,7 +451,7 @@ function TeamSection({ staff, training, recorder, teamAccess, reviews, assignmen
           return (
             <div key={member.id} className="py-2 space-y-2" style={{ borderBottom: '1px solid var(--border)' }}>
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>
+                <p className="text-sm font-medium break-words min-w-0" style={{ color: 'var(--text)' }}>
                   {member.name}{member.position ? ` · ${member.position}` : ''}
                   <span className="ml-2 text-xs font-bold" style={{ color: access.hasApp ? 'var(--navy)' : 'var(--text-muted)' }}>
                     {access.hasApp ? 'APP' : 'NO-APP'}
@@ -500,19 +500,19 @@ function TeamSection({ staff, training, recorder, teamAccess, reviews, assignmen
                 {review.status === 'reassigned' && `Reassigned to ${staffName(review.reassignedToStaffId)}`}
                 {review.status === 'pending' && 'Awaiting verification'}
               </p>
-              <div className="flex gap-2 flex-wrap items-end">
+              <div className="flex flex-col gap-2 min-[520px]:flex-row min-[520px]:flex-wrap min-[520px]:items-end">
                 <button type="button" disabled={review.status === 'verified'}
-                  className="btn-primary min-h-[40px] px-3 rounded-xl text-sm font-medium flex items-center gap-1.5 disabled:opacity-40"
+                  className="btn-primary min-h-[44px] px-3 rounded-xl text-sm font-medium flex items-center gap-1.5 disabled:opacity-40 self-start min-[520px]:self-auto"
                   onClick={() => onReviews(verifyTraining(reviews, record.id, recorder, new Date().toISOString()))}>
                   <CheckCircle2 size={14} /> Verify
                 </button>
-                <div className="flex-1 min-w-[160px]">
+                <div className="flex-1 min-w-0 w-full min-[520px]:w-auto min-[520px]:min-w-[160px]">
                   <Select label={`Reassign “${record.topic}” to`} value={target}
                     options={staff.filter((s) => s.id !== record.staffId).map((s) => ({ value: s.id, label: s.name }))}
                     onChange={(v) => setReassignTarget({ ...reassignTarget, [record.id]: v })} />
                 </div>
                 <button type="button" disabled={!target}
-                  className="btn-outline min-h-[40px] px-3 rounded-xl text-sm font-medium disabled:opacity-40"
+                  className="btn-outline min-h-[44px] px-3 rounded-xl text-sm font-medium disabled:opacity-40 self-start min-[520px]:self-auto"
                   onClick={() => {
                     const next = reassignTraining(reviews, assignments, {
                       trainingId: record.id, topic: record.topic, toStaffId: target,
@@ -549,7 +549,7 @@ function TasksSection({ templates, onChange }: {
         <div key={category} className="card rounded-2xl p-4 space-y-1">
           <h3 className="font-semibold text-sm" style={{ color: 'var(--navy)' }}>{category}</h3>
           {grouped[category].map((task) => (
-            <div key={task.id} className="flex items-start justify-between gap-2 py-2" style={{ borderBottom: '1px solid var(--border)' }}>
+            <div key={task.id} className="flex flex-col gap-1 min-[520px]:flex-row min-[520px]:items-start min-[520px]:justify-between min-[520px]:gap-2 py-2" style={{ borderBottom: '1px solid var(--border)' }}>
               <div className="min-w-0">
                 <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>
                   {task.name}{task.active ? '' : ' (inactive)'}
@@ -557,10 +557,10 @@ function TasksSection({ templates, onChange }: {
                 <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
                   {[task.segment, `Photo: ${PHOTO_REQUIREMENT_LABELS[task.photoRequirement]}`, task.frequencyLabel].filter(Boolean).join(' · ')}
                 </p>
-                {task.instructions && <p className="text-xs mt-1 whitespace-pre-wrap" style={{ color: 'var(--text-muted)' }}>{task.instructions}</p>}
+                {task.instructions && <p className="text-xs mt-1 whitespace-pre-wrap break-words" style={{ color: 'var(--text-muted)' }}>{task.instructions}</p>}
               </div>
-              <div className="flex items-center shrink-0">
-                <button type="button" className="btn-outline min-h-[40px] px-3 rounded-xl text-sm"
+              <div className="flex items-center shrink-0 flex-wrap">
+                <button type="button" className="btn-outline min-h-[44px] px-3 rounded-xl text-sm"
                   onClick={() => onChange(templates.map((t) => t.id === task.id ? { ...t, active: !t.active } : t))}>
                   {task.active ? 'Deactivate' : 'Activate'}
                 </button>

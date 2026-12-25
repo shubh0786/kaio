@@ -31,26 +31,26 @@ export default function SettingsHome({
   const [venue, setVenue] = useLocalState(STORAGE_KEYS.venueTitle, '');
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-28 md:pb-10">
-      <h1 className="text-xl font-semibold tracking-tight mb-1" style={{ color: 'var(--text)' }}>Settings</h1>
-      <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }}>Business details, data safety, and preferences.</p>
+    <div className="w-full min-w-0 max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-8 md:pb-10">
+      <h1 className="text-xl font-semibold tracking-tight mb-1 break-words" style={{ color: 'var(--text)' }}>Settings</h1>
+      <p className="text-sm mb-6 break-words" style={{ color: 'var(--text-muted)' }}>Business details, data safety, and preferences.</p>
 
-      <section className="mb-6 motion-reveal" style={{ '--i': 0 } as CSSProperties}>
-        <SectionTitle className="mb-3">Business profile</SectionTitle>
-        <Card size="lg">
-          <div className="space-y-4">
+      <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 0 } as CSSProperties}>
+        <SectionTitle className="mb-3 break-words">Business profile</SectionTitle>
+        <Card size="lg" className="min-w-0 max-w-full">
+          <div className="space-y-4 min-w-0">
             <div>
-              <label className="kfield-label">Business name</label>
-              <div className="flex items-center gap-2">
-                <Store size={18} style={{ color: 'var(--text-faint)' }} />
-                <input value={venue} onChange={(e) => setVenue(e.target.value)} placeholder="e.g. Majestic Cafe" className="kinput" />
+              <label className="kfield-label break-words">Business name</label>
+              <div className="flex items-center gap-2 min-w-0">
+                <Store size={18} className="shrink-0" style={{ color: 'var(--text-faint)' }} />
+                <input value={venue} onChange={(e) => setVenue(e.target.value)} placeholder="e.g. Majestic Cafe" className="kinput flex-1 min-w-0" />
               </div>
             </div>
             <div>
-              <label className="kfield-label">Your name (recorder)</label>
-              <div className="flex items-center gap-2">
-                <User size={18} style={{ color: 'var(--text-faint)' }} />
-                <input value={recorder} onChange={(e) => updateRecorder(e.target.value)} placeholder="Who's recording today?" className="kinput" />
+              <label className="kfield-label break-words">Your name (recorder)</label>
+              <div className="flex items-center gap-2 min-w-0">
+                <User size={18} className="shrink-0" style={{ color: 'var(--text-faint)' }} />
+                <input value={recorder} onChange={(e) => updateRecorder(e.target.value)} placeholder="Who's recording today?" className="kinput flex-1 min-w-0" />
               </div>
             </div>
           </div>
@@ -61,37 +61,37 @@ export default function SettingsHome({
 
       <Reveal index={1}><PinSettings recorder={recorder} /></Reveal>
 
-      <section className="mb-6 motion-reveal" style={{ '--i': 1 } as CSSProperties}>
-        <SectionTitle className="mb-3">Closed days</SectionTitle>
+      <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 1 } as CSSProperties}>
+        <SectionTitle className="mb-3 break-words">Closed days</SectionTitle>
         <ClosedDaysCard />
       </section>
 
-      <section className="mb-6 motion-reveal" style={{ '--i': 2 } as CSSProperties}>
-        <SectionTitle className="mb-3">Backup & restore</SectionTitle>
+      <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 2 } as CSSProperties}>
+        <SectionTitle className="mb-3 break-words">Backup & restore</SectionTitle>
         <BackupStatusCard onBackup={onBackup} onRestore={onBackup} />
       </section>
 
-      <section className="mb-6 motion-reveal" style={{ '--i': 3 } as CSSProperties}>
-        <SectionTitle className="mb-3">App appearance</SectionTitle>
-        <Card size="lg">
-          <button onClick={toggleTheme} className="motion-tap motion-tap--lg w-full flex items-center gap-3 text-left">
-            <span className="record-card-icon" style={{ background: 'rgba(22,163,74,0.12)', color: 'var(--navy)' }}>
+      <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 3 } as CSSProperties}>
+        <SectionTitle className="mb-3 break-words">App appearance</SectionTitle>
+        <Card size="lg" className="min-w-0 max-w-full">
+          <button onClick={toggleTheme} className="motion-tap motion-tap--lg w-full min-w-0 min-h-[52px] flex items-center gap-3 text-left">
+            <span className="record-card-icon shrink-0" style={{ background: 'rgba(22,163,74,0.12)', color: 'var(--navy)' }}>
               {dark ? <Sun size={18} /> : <Moon size={18} />}
             </span>
-            <div className="flex-1">
-              <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{dark ? 'Light mode' : 'Dark mode'}</p>
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Switch theme</p>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold break-words leading-snug" style={{ color: 'var(--text)' }}>{dark ? 'Light mode' : 'Dark mode'}</p>
+              <p className="text-xs break-words leading-snug" style={{ color: 'var(--text-muted)' }}>Switch theme</p>
             </div>
-            <span className="status-badge badge-neutral">{dark ? 'Dark' : 'Light'}</span>
+            <span className="status-badge badge-neutral shrink-0">{dark ? 'Dark' : 'Light'}</span>
           </button>
         </Card>
       </section>
 
-      <section className="mb-6 motion-reveal" style={{ '--i': 4 } as CSSProperties}>
-        <SectionTitle className="mb-3">Demo venue / Reset</SectionTitle>
+      <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 4 } as CSSProperties}>
+        <SectionTitle className="mb-3 break-words">Demo venue / Reset</SectionTitle>
         <DemoModeCard />
-        <div className="mt-3">
-          <Button block variant="secondary" icon={Info} onClick={onAbout}>About Kaio</Button>
+        <div className="mt-3 min-w-0">
+          <Button block variant="secondary" icon={Info} onClick={onAbout} className="max-w-full whitespace-normal break-words [&>svg]:shrink-0">About Kaio</Button>
         </div>
       </section>
     </div>

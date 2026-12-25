@@ -42,7 +42,7 @@ export default function TodayTasks({ onOpen, onQuickTemp }: { onOpen: (tab: Tab)
   });
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-28 md:pb-10">
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-8 md:pb-10">
       <p className="text-[11px] font-medium tracking-[0.14em] uppercase mb-1" style={{ color: 'var(--text-faint)' }}>
         {format(new Date(), 'EEEE, d MMMM yyyy')}
       </p>

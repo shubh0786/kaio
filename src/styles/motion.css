@@ -436,3 +436,13 @@
     animation: none !important;
   }
 }
+
+/* ---------- phone guards ---------- */
+.motion-progress, .motion-skeleton, .motion-tick { max-width: 100%; }
+.motion-tab-item { min-width: 0; }
+/* Sliding pill capsule never wider than its tab slot
+   (% here is relative to the pill, i.e. one slot). */
+.motion-tab-pill::before { width: min(52px, calc(100% - 8px)); }
+@media (max-width: 767px) {
+  :root { --motion-rise: 10px; }
+}

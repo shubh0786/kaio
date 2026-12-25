@@ -108,11 +108,11 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
   };
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)' }}>
-      <div className="max-w-xl mx-auto w-full px-4 py-6 flex-1 flex flex-col">
-        <div className="flex items-center gap-3 mb-6">
-          <img src={`${import.meta.env.BASE_URL}kaio-mark.svg`} alt="Kaio" className="h-10 w-auto object-contain" />
-          <div>
+    <div className="min-h-dvh w-full min-w-0 flex flex-col" style={{ background: 'var(--bg)' }}>
+      <div className="max-w-xl mx-auto w-full min-w-0 px-4 pt-[max(1.5rem,env(safe-area-inset-top,0px))] pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] flex-1 flex flex-col">
+        <div className="flex items-center gap-3 mb-6 min-w-0">
+          <img src={`${import.meta.env.BASE_URL}kaio-mark.svg`} alt="Kaio" className="h-10 w-auto max-w-[40vw] object-contain shrink-0" />
+          <div className="min-w-0">
             <h1 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>Welcome to Kaio</h1>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Let's set up your kitchen in 2 minutes.</p>
           </div>
@@ -134,7 +134,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
           {step === 1 && (
             <div className="space-y-4">
               <div className="flex items-center gap-2"><Thermometer size={18} style={{ color: 'var(--navy)' }} /><h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>Equipment</h2></div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
                 <Counter label="Fridges" icon={Thermometer} value={fridges} setValue={setFridges} />
                 <Counter label="Freezers" icon={Snowflake} value={freezers} setValue={setFreezers} />
               </div>
@@ -146,9 +146,9 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
           {step === 2 && (
             <div className="space-y-4">
               <div className="flex items-center gap-2"><CalendarDays size={18} style={{ color: 'var(--navy)' }} /><h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>Opening days</h2></div>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-4 sm:flex sm:flex-wrap gap-2">
                 {DAYS.map((d) => (
-                  <button key={d} onClick={() => toggleDay(d)} className={`setup-day ${days.includes(d) ? 'setup-day-on' : ''}`}>{d}</button>
+                  <button key={d} onClick={() => toggleDay(d)} className={`setup-day w-full sm:w-auto ${days.includes(d) ? 'setup-day-on' : ''}`}>{d}</button>
                 ))}
               </div>
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Daily checks are only expected on the days you trade.</p>
@@ -160,9 +160,9 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
               <div className="flex items-center gap-2"><Users size={18} style={{ color: 'var(--navy)' }} /><h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>Staff</h2></div>
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Add staff who'll record checks.</p>
               {staff.map((s, i) => (
-                <div key={i} className="flex gap-2">
-                  <input value={s} onChange={(e) => setStaff((p) => p.map((x, j) => (j === i ? e.target.value : x)))} placeholder="Staff name" className="kinput" />
-                  {staff.length > 1 && <button onClick={() => setStaff((p) => p.filter((_, j) => j !== i))} className="kicon-btn" aria-label="Remove"><X size={18} /></button>}
+                <div key={i} className="flex gap-2 min-w-0">
+                  <input value={s} onChange={(e) => setStaff((p) => p.map((x, j) => (j === i ? e.target.value : x)))} placeholder="Staff name" className="kinput flex-1 min-w-0" />
+                  {staff.length > 1 && <button onClick={() => setStaff((p) => p.filter((_, j) => j !== i))} className="kicon-btn shrink-0" aria-label="Remove"><X size={18} /></button>}
                 </div>
               ))}
               <Button variant="secondary" icon={Plus} onClick={() => setStaff((p) => [...p, ''])}>Add staff</Button>
@@ -177,7 +177,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
               <ToggleLine label="We reheat food" on={reheats} onChange={setReheats} />
               <ToggleLine label="We display chilled food" on={displays} onChange={setDisplays} />
 
-              <div className="flex items-center gap-2 pt-2">
+              <div className="flex flex-wrap items-center gap-2 pt-2">
                 <ShieldAlert size={18} style={{ color: 'var(--navy)' }} />
                 <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>Risk category</h2>
                 <span className="status-badge badge-warn">{RISK_PRESET_DRAFT_LABEL}</span>
@@ -197,18 +197,18 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                       role="radio"
                       aria-checked={selected}
                       onClick={() => setRisk(preset.id)}
-                      className="w-full text-left rounded-2xl p-3"
+                      className="w-full min-w-0 text-left rounded-2xl p-3"
                       style={{
                         border: `2px solid ${selected ? 'var(--kaio-primary)' : 'var(--kaio-border)'}`,
                         background: selected ? 'var(--kaio-primary-soft)' : 'var(--kaio-surface-muted)',
                       }}
                     >
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{preset.label}</span>
+                      <span className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-semibold min-w-0 break-words" style={{ color: 'var(--text)' }}>{preset.label}</span>
                         <span className="status-badge badge-warn">{RISK_PRESET_DRAFT_LABEL}</span>
                       </span>
                       <span className="block text-xs mt-1" style={{ color: 'var(--text-muted)' }}>{preset.description}</span>
-                      <span className="block text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
+                      <span className="block text-xs mt-2 break-words" style={{ color: 'var(--text-muted)' }}>
                         Records: {preset.records.map((r) => `${r.label} (${r.cadence})`).join(' · ')}
                       </span>
                     </button>
@@ -233,13 +233,13 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                 <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
                   {preview.generatedTasks.length} tasks will be generated
                 </p>
-                <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                <p className="text-xs mt-1 break-words" style={{ color: 'var(--text-muted)' }}>
                   Required records ({RISK_PRESET_DRAFT_LABEL}):{' '}
                   {preview.requiredRecords.map((r) => `${r.label} (${r.cadence})`).join(' · ')}
                 </p>
                 <ul className="text-xs mt-2 space-y-1" style={{ color: 'var(--text-muted)' }}>
                   {preview.generatedTasks.map((t) => (
-                    <li key={t.id}>• {t.label}{t.location ? ` — ${t.location}` : ''} ({t.cadence})</li>
+                    <li key={t.id} className="break-words">• {t.label}{t.location ? ` — ${t.location}` : ''} ({t.cadence})</li>
                   ))}
                 </ul>
               </div>
@@ -247,13 +247,13 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
           )}
         </Card>
 
-        <div className="flex gap-2 mt-5 pb-6">
-          {step > 0 && <Button variant="secondary" onClick={() => setStep((s) => s - 1)}>Back</Button>}
-          {step === 0 && <Button variant="secondary" onClick={skip}>Skip setup</Button>}
+        <div className="flex gap-2 mt-5 min-w-0">
+          {step > 0 && <Button variant="secondary" className="shrink-0" onClick={() => setStep((s) => s - 1)}>Back</Button>}
+          {step === 0 && <Button variant="secondary" className="shrink-0" onClick={skip}>Skip setup</Button>}
           {step < STEPS.length - 1 ? (
-            <Button block onClick={() => setStep((s) => s + 1)} disabled={!canNext()}>Continue</Button>
+            <Button block className="flex-1 min-w-0" onClick={() => setStep((s) => s + 1)} disabled={!canNext()}>Continue</Button>
           ) : (
-            <Button block icon={Rocket} onClick={finish}>Generate my tasks</Button>
+            <Button block icon={Rocket} className="flex-1 min-w-0" onClick={finish}>Generate my tasks</Button>
           )}
         </div>
       </div>
@@ -264,8 +264,8 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
 function Counter({ label, icon: Icon, value, setValue }: { label: string; icon: typeof Thermometer; value: number; setValue: (n: number) => void }) {
   return (
     <div className="setup-counter">
-      <div className="flex items-center gap-2"><Icon size={16} style={{ color: 'var(--text-muted)' }} /><span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{label}</span></div>
-      <div className="flex items-center gap-3 mt-2">
+      <div className="flex items-center gap-2"><Icon size={16} style={{ color: 'var(--text-muted)' }} /><span className="text-sm font-semibold truncate min-w-0" style={{ color: 'var(--text)' }}>{label}</span></div>
+      <div className="flex items-center justify-between gap-3 mt-2">
         <button className="setup-step-btn" onClick={() => setValue(Math.max(0, value - 1))} aria-label={`Fewer ${label}`}>–</button>
         <span className="setup-count-num">{value}</span>
         <button className="setup-step-btn" onClick={() => setValue(value + 1)} aria-label={`More ${label}`}>+</button>
@@ -277,8 +277,8 @@ function Counter({ label, icon: Icon, value, setValue }: { label: string; icon: 
 function ToggleLine({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) {
   return (
     <button type="button" onClick={() => onChange(!on)} className="ca-toggle w-full">
-      <span className="ca-toggle-label">{label}</span>
-      <span className={`toggle ${on ? 'on' : ''}`} />
+      <span className="ca-toggle-label min-w-0">{label}</span>
+      <span className={`toggle shrink-0 ${on ? 'on' : ''}`} />
     </button>
   );
 }
@@ -286,8 +286,8 @@ function ToggleLine({ label, on, onChange }: { label: string; on: boolean; onCha
 function ReviewRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="verify-row">
-      <span className="verify-row-label" style={{ flex: 1 }}>{label}</span>
-      <span className="text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>{value}</span>
+      <span className="verify-row-label min-w-0" style={{ flex: 1 }}>{label}</span>
+      <span className="text-sm font-semibold min-w-0 text-right break-words" style={{ color: 'var(--text-muted)' }}>{value}</span>
     </div>
   );
 }

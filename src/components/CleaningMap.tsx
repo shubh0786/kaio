@@ -178,25 +178,25 @@ export default function CleaningMap({
 
   const photoInput = (slot: PhotoSlot, label: string, value: string, setValue: (v: string) => void) => (
     <div className="flex-1 min-w-0">
-      <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+      <span className="block text-sm font-medium mb-1 break-words leading-snug" style={{ color: 'var(--text-secondary)' }}>
         {label}
       </span>
       {value ? (
-        <div className="relative">
+        <div className="relative min-w-0 max-w-full">
           <img src={value} alt={`${label} cleaning evidence`} className="w-full rounded-xl object-cover" style={{ aspectRatio: '4 / 3' }} />
           <button
             type="button"
             aria-label={`Remove ${label.toLowerCase()} photo`}
             onClick={() => setValue('')}
-            className="absolute top-2 right-2 w-11 h-11 flex items-center justify-center rounded-xl"
+            className="absolute top-2 right-2 w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center rounded-xl"
             style={{ background: 'var(--bg-card)', color: 'var(--text)' }}
           >
-            <X size={18} />
+            <X size={18} className="shrink-0" />
           </button>
         </div>
       ) : (
         <label
-          className="btn-outline w-full min-h-[44px] rounded-xl text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer px-2 text-center"
+          className="btn-outline w-full min-w-0 max-w-full min-h-[44px] rounded-xl text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer px-2 text-center whitespace-normal break-words leading-tight [&>svg]:shrink-0"
           style={{ aspectRatio: '4 / 3' }}
         >
           <Camera size={16} />
@@ -218,25 +218,25 @@ export default function CleaningMap({
   );
 
   return (
-    <section aria-label="Cleaning photo map" className="space-y-4 content-area px-4">
-      <div className="card rounded-2xl p-4">
-        <div className="flex items-center gap-2">
-          <Sparkles size={18} style={{ color: 'var(--navy)' }} />
-          <p className="font-semibold" style={{ color: 'var(--text)' }}>
+    <section aria-label="Cleaning photo map" className="space-y-4 content-area w-full min-w-0 max-w-full px-4">
+      <div className="card rounded-2xl p-4 min-w-0 max-w-full">
+        <div className="flex items-center gap-2 min-w-0">
+          <Sparkles size={18} className="shrink-0" style={{ color: 'var(--navy)' }} />
+          <p className="font-semibold flex-1 min-w-0 break-words leading-snug" style={{ color: 'var(--text)' }}>
             {summary.done} of {summary.total} areas done
             {summary.overdue > 0 && ` · ${summary.overdue} overdue`}
             {summary.due > 0 && ` · ${summary.due} due`}
           </p>
         </div>
-        <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
+        <p className="text-sm mt-1 break-words" style={{ color: 'var(--text-muted)' }}>
           Tap an area to mark it cleaned. High-risk areas ask for before/after photos first.
         </p>
         <div className="flex flex-wrap gap-3 mt-3 text-xs" style={{ color: 'var(--text-muted)' }}>
           {(Object.keys(HEAT) as CleaningAreaStatus[]).map((status) => (
-            <span key={status} className="flex items-center gap-1.5">
+            <span key={status} className="flex items-center gap-1.5 min-w-0 break-words">
               <span
                 aria-hidden="true"
-                className="inline-block w-3 h-3 rounded-full"
+                className="inline-block w-3 h-3 shrink-0 rounded-full"
                 style={{ background: HEAT[status].border }}
               />
               {HEAT[status].label}
@@ -246,12 +246,12 @@ export default function CleaningMap({
       </div>
 
       {message && (
-        <p role="status" className="text-sm rounded-2xl p-3" style={{ color: '#b45309', background: 'rgba(245, 158, 11, 0.1)' }}>
+        <p role="status" className="text-sm rounded-2xl p-3 min-w-0 break-words" style={{ color: '#b45309', background: 'rgba(245, 158, 11, 0.1)' }}>
           {message}
         </p>
       )}
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 min-w-0">
         {CLEANING_AREAS.map((area) => {
           const record = state[area.id];
           const status = areaStatus(area, record?.lastDoneISO, now);
@@ -261,11 +261,11 @@ export default function CleaningMap({
             <article
               key={area.id}
               onClick={() => handleTap(area)}
-              className="card rounded-2xl overflow-hidden cursor-pointer active:scale-[0.99] transition-all"
+              className="card rounded-2xl overflow-hidden cursor-pointer active:scale-[0.99] transition-all min-w-0 max-w-full"
               style={{ border: `2px solid ${heat.border}` }}
               aria-label={`${area.label}: ${heat.label}. ${lastDoneLabel(record, now)}`}
             >
-              <div className="relative" style={{ aspectRatio: '4 / 3' }}>
+              <div className="relative min-w-0 max-w-full" style={{ aspectRatio: '4 / 3' }}>
                 <img
                   src={record?.afterPhoto ?? photo.src}
                   alt={record?.afterPhoto ? `${area.label} after cleaning` : photo.alt}
@@ -277,17 +277,17 @@ export default function CleaningMap({
                   className="absolute inset-0"
                   style={{ background: 'linear-gradient(180deg, transparent 55%, rgba(6, 42, 52, 0.55))' }}
                 />
-                <span className="absolute top-2 right-2">
-                  <StatusBadge status={heat.badge} label={heat.label} />
+                <span className="absolute top-2 right-2 max-w-[calc(100%-1rem)]">
+                  <StatusBadge status={heat.badge} label={heat.label} className="max-w-full whitespace-normal! text-center leading-tight" />
                 </span>
-                <p className="absolute bottom-2 left-3 right-3 font-semibold text-white text-sm leading-tight">
+                <p className="absolute bottom-2 left-3 right-3 font-semibold text-white text-sm leading-tight break-words">
                   {area.label}
                 </p>
               </div>
-              <div className="p-3 space-y-2">
-                <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+              <div className="p-3 space-y-2 min-w-0">
+                <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold min-w-0">
                   <span
-                    className="rounded-full px-2 py-0.5"
+                    className="rounded-full px-2 py-0.5 max-w-full break-words text-center leading-tight"
                     style={
                       area.risk === 'high'
                         ? { background: 'rgba(220, 38, 38, 0.1)', color: '#dc2626' }
@@ -298,15 +298,15 @@ export default function CleaningMap({
                   >
                     {RISK_LABEL[area.risk]}
                   </span>
-                  <span className="rounded-full px-2 py-0.5" style={{ background: 'var(--bg-alt)', color: 'var(--text-muted)' }}>
+                  <span className="rounded-full px-2 py-0.5 max-w-full break-words text-center leading-tight" style={{ background: 'var(--bg-alt)', color: 'var(--text-muted)' }}>
                     {area.frequency === 'daily' ? 'Daily' : 'Weekly'}
                   </span>
                 </div>
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                <p className="text-xs break-words leading-snug" style={{ color: 'var(--text-muted)' }}>
                   {record ? `Last done ${lastDoneLabel(record, now)}` : 'Never cleaned'}
                 </p>
                 {record?.beforePhoto && record?.afterPhoto && (
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 min-w-0">
                     {(['beforePhoto', 'afterPhoto'] as const).map((key) => (
                       <figure key={key} className="flex-1 min-w-0">
                         <img
@@ -316,7 +316,7 @@ export default function CleaningMap({
                           className="w-full rounded-lg object-cover"
                           style={{ aspectRatio: '4 / 3' }}
                         />
-                        <figcaption className="text-[11px] text-center mt-0.5" style={{ color: 'var(--text-faint)' }}>
+                        <figcaption className="text-[11px] text-center mt-0.5 break-words leading-tight" style={{ color: 'var(--text-faint)' }}>
                           {key === 'beforePhoto' ? 'Before' : 'After'}
                         </figcaption>
                       </figure>
@@ -329,9 +329,9 @@ export default function CleaningMap({
                     e.stopPropagation();
                     handleTap(area);
                   }}
-                  className="btn-primary w-full min-h-[44px] rounded-xl text-sm font-semibold flex items-center justify-center gap-2 px-2"
+                  className="btn-primary w-full min-w-0 max-w-full min-h-[44px] rounded-xl text-sm font-semibold flex items-center justify-center gap-2 px-2 text-center whitespace-normal break-words leading-tight [&>svg]:shrink-0"
                 >
-                  {area.risk === 'high' ? <Camera size={16} /> : <Check size={16} />}
+                  {area.risk === 'high' ? <Camera size={16} className="shrink-0" /> : <Check size={16} className="shrink-0" />}
                   {area.risk === 'high'
                     ? 'Photos + mark done'
                     : status === 'done'
@@ -347,32 +347,32 @@ export default function CleaningMap({
       {promptArea && (
         <>
           <div className="sheet-overlay" onClick={() => setPromptArea(null)} />
-          <div className="sheet" role="dialog" aria-label={`Clean ${promptArea.label}`}>
+          <div className="sheet max-w-full" role="dialog" aria-label={`Clean ${promptArea.label}`}>
             <div className="sheet-handle" />
-            <div className="p-5 space-y-4">
-              <div>
-                <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>
+            <div className="p-5 space-y-4 min-w-0">
+              <div className="min-w-0">
+                <h3 className="text-lg font-semibold break-words leading-snug" style={{ color: 'var(--text)' }}>
                   {promptArea.label}
                 </h3>
-                <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
+                <p className="text-sm mt-1 break-words" style={{ color: 'var(--text-muted)' }}>
                   High-risk area — add before/after photos as evidence. {promptArea.hint}.
                   {recorder ? ` Recording as ${recorder}.` : ''}
                 </p>
-                <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>
+                <p className="text-xs mt-1 break-words" style={{ color: 'var(--text-faint)' }}>
                   Photos are compressed and stored on this device only; only the latest pair is kept.
                 </p>
               </div>
-              <div className="flex gap-3">
+              <div className="flex gap-3 min-w-0">
                 {photoInput('before', 'Before', beforePhoto, setBeforePhoto)}
                 {photoInput('after', 'After', afterPhoto, setAfterPhoto)}
               </div>
               {photoError && (
-                <p role="alert" className="text-sm" style={{ color: '#dc2626' }}>
+                <p role="alert" className="text-sm break-words [overflow-wrap:anywhere]" style={{ color: '#dc2626' }}>
                   {photoError}
                 </p>
               )}
-              <div className="flex gap-3 pt-2">
-                <button onClick={() => setPromptArea(null)} className="btn-outline flex-1 py-3 min-h-[44px] rounded-xl text-sm">
+              <div className="flex flex-col min-[430px]:flex-row gap-3 pt-2 min-w-0">
+                <button onClick={() => setPromptArea(null)} className="btn-outline flex-1 min-w-0 max-w-full py-3 min-h-[44px] rounded-xl text-sm whitespace-normal break-words leading-tight">
                   Cancel
                 </button>
                 <button
@@ -387,9 +387,9 @@ export default function CleaningMap({
                       setPromptArea(null);
                     }
                   }}
-                  className="btn-primary flex-1 py-3 min-h-[44px] rounded-xl text-sm font-semibold flex items-center justify-center gap-2"
+                  className="btn-primary flex-1 min-w-0 max-w-full py-3 min-h-[44px] rounded-xl text-sm font-semibold flex items-center justify-center gap-2 text-center whitespace-normal break-words leading-tight [&>svg]:shrink-0"
                 >
-                  <Check size={16} />
+                  <Check size={16} className="shrink-0" />
                   {beforePhoto || afterPhoto ? 'Mark done' : 'Mark done without photos'}
                 </button>
               </div>

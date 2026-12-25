@@ -62,7 +62,7 @@ export default function ChillerGrid({
 
   if (!units.length) {
     return (
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-28">
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-8">
         <EmptyState
           icon={Thermometer}
           title="No equipment set up"
@@ -117,7 +117,7 @@ export default function ChillerGrid({
 
   if (phase === 'signoff') {
     return (
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-28 md:pb-10">
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-8 md:pb-10">
         <PinSignOff onSigned={doSave} onCancel={() => setPhase('grid')} />
       </div>
     );
@@ -143,7 +143,7 @@ export default function ChillerGrid({
 
   if (phase === 'done') {
     return (
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-28 md:pb-10">
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-8 md:pb-10">
         <Card size="lg" className="g-summary-enter">
           <div className="flex flex-col items-center text-center gap-3 py-4">
             <span className="g-celebrate">
@@ -166,7 +166,7 @@ export default function ChillerGrid({
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-28 md:pb-10">
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-8 md:pb-10">
       <h2 className="text-lg font-semibold mb-1" style={{ color: 'var(--text)' }}>Chiller grid</h2>
       <p className="text-sm mb-4" style={{ color: 'var(--text-muted)' }}>
         Tap each unit's temperature, then save all. Out-of-range units will ask for a corrective action.

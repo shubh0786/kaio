@@ -31,7 +31,7 @@ interface StoredSupplier { id: string; name: string }
 
 function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
-    <label className="block">
+    <label className="block min-w-0">
       <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>{label}</span>
       {children}
       {hint && <span className="block text-xs mt-1" style={{ color: 'var(--text-muted)' }}>{hint}</span>}
@@ -39,7 +39,7 @@ function Field({ label, children, hint }: { label: string; children: React.React
   );
 }
 
-const inputCls = 'glass-input w-full min-h-[44px] px-4 rounded-xl text-sm';
+const inputCls = 'glass-input w-full min-w-0 max-w-full min-h-[44px] px-3 sm:px-4 rounded-xl text-base sm:text-sm';
 const inputStyle = { color: 'var(--text)' } as const;
 
 function YesNo({ label, value, onChange }: { label: string; value: boolean | null; onChange: (v: boolean) => void }) {
@@ -71,7 +71,7 @@ function Verdict({ state, passText, failText }: { state: 'pass' | 'fail' | 'na';
   const pass = state === 'pass';
   return (
     <p className="flex items-center gap-1.5 text-sm font-medium" style={{ color: pass ? 'var(--navy)' : '#dc2626' }}>
-      {pass ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
+      {pass ? <CheckCircle2 size={16} className="shrink-0" /> : <AlertTriangle size={16} className="shrink-0" />}
       {pass ? passText : failText}
     </p>
   );
@@ -274,7 +274,7 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
     : null;
 
   return (
-    <div className="space-y-4 content-area px-4 pb-24">
+    <div className="space-y-4 content-area px-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] min-w-0">
       <Reveal>
         <div className="card rounded-2xl p-4" style={{ background: 'linear-gradient(135deg, var(--navy), var(--navy-bright))' }}>
           <h2 className="flex items-center gap-2 text-lg font-bold" style={{ color: 'var(--btn-primary-text)' }}>
@@ -286,12 +286,12 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
         </div>
       </Reveal>
 
-      <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Record type">
+      <div className="flex gap-2 scroll-row-x pb-1 -mx-4 px-4" role="tablist" aria-label="Record type">
         {KINDS.map((k) => (
           <button
             key={k} type="button" role="tab" aria-selected={kind === k}
             onClick={() => switchKind(k)}
-            className="shrink-0 min-h-[44px] px-4 rounded-xl text-sm font-semibold transition-all active:scale-95"
+            className="shrink-0 whitespace-nowrap min-h-[44px] px-4 rounded-xl text-sm font-semibold transition-all active:scale-95"
             style={kind === k
               ? { background: 'var(--navy)', color: 'var(--btn-primary-text)' }
               : { background: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}
@@ -327,7 +327,7 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
                     <div className="flex gap-2">
                       <input value={item.name} placeholder="Item name" aria-label={`Item ${i + 1} name`}
                         onChange={(e) => setItems(items.map((it) => it.id === item.id ? { ...it, name: e.target.value } : it))}
-                        className={`${inputCls} flex-1`} style={inputStyle} />
+                        className={`${inputCls} flex-1 min-w-0`} style={inputStyle} />
                       {items.length > 1 && (
                         <button type="button" aria-label={`Remove item ${i + 1}`}
                           onClick={() => setItems(items.filter((it) => it.id !== item.id))}
@@ -336,10 +336,10 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
                         </button>
                       )}
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       <select value={item.storageClass} aria-label={`Item ${i + 1} storage class`}
                         onChange={(e) => setItems(items.map((it) => it.id === item.id ? { ...it, storageClass: e.target.value as StorageClass } : it))}
-                        className={inputCls} style={inputStyle}>
+                        className={`${inputCls} col-span-2 sm:col-span-1`} style={inputStyle}>
                         <option value="chilled">Chilled</option>
                         <option value="frozen">Frozen</option>
                         <option value="ambient">Ambient</option>
@@ -373,7 +373,7 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
                 <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>Photo evidence</span>
                 {photo ? (
                   <div className="relative">
-                    <img src={photo} alt="Receiving / sending evidence" className="w-full rounded-xl" />
+                    <img src={photo} alt="Receiving / sending evidence" className="w-full max-w-full h-auto rounded-xl" />
                     <button type="button" aria-label="Remove photo"
                       onClick={() => { setPhoto(''); if (photoRef.current) photoRef.current.value = ''; }}
                       className="absolute top-2 right-2 w-11 h-11 flex items-center justify-center rounded-xl"
@@ -471,7 +471,7 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
               <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
                 Stage 1: 60°C → 21°C within 2 hours. Stage 2: 21°C → 5°C within a further 4 hours.
               </p>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2 sm:gap-3">
                 {text('startTempC', 'Start temp (°C)', { type: 'number' })}
                 {text('startTime', 'Start time', { type: 'time' })}
                 {text('midTempC', 'Stage 1 temp (°C)', { type: 'number' })}
@@ -529,7 +529,7 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
             <div className="rounded-xl p-3 space-y-1" role="alert" style={{ background: 'var(--bg-alt)' }}>
               {errors.map((e) => (
                 <p key={e} className="flex items-center gap-1.5 text-sm" style={{ color: '#dc2626' }}>
-                  <AlertTriangle size={14} /> {e}
+                  <AlertTriangle size={14} className="shrink-0" /> <span className="min-w-0 break-words">{e}</span>
                 </p>
               ))}
             </div>
@@ -558,12 +558,12 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
         {records.map((r) => (
           <div key={r.id} className="card rounded-2xl p-4 flex items-start justify-between gap-3">
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{summariseRecord(kind, r)}</p>
+              <p className="text-sm font-semibold break-words" style={{ color: 'var(--text)' }}>{summariseRecord(kind, r)}</p>
               <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
                 {r.date} · {r.recorder || 'Recorder'}{r.signed ? ' · PIN signed' : ''}
               </p>
               {kind === 'receivingSending' && 'photoDataUrl' in r && r.photoDataUrl && (
-                <img src={r.photoDataUrl} alt="Record evidence" className="mt-2 w-full max-w-xs rounded-xl" />
+                <img src={r.photoDataUrl} alt="Record evidence" className="mt-2 w-full max-w-xs h-auto rounded-xl" />
               )}
             </div>
             <button type="button" onClick={() => handleDelete(r.id)} aria-label="Delete record"
@@ -575,7 +575,7 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
       </div>
 
       {pending && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.5)' }}>
+        <div className="modal-overlay" style={{ background: 'rgba(0,0,0,0.5)' }}>
           <PinSignOff
             title={`Sign off ${CHOMP_KIND_LABELS[kind]} record`}
             onSigned={(so) => { commit(pending, so); setPending(null); }}

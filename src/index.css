@@ -953,3 +953,148 @@ body{background:radial-gradient(900px 500px at 85% -10%,rgba(20,184,166,.14),tra
 .temp-display{border-radius:22px;background:var(--mock-grad-soft)}
 .section-header,.ksection-title{color:var(--navy);letter-spacing:.14em}
 h1,h2{letter-spacing:-.01em}
+
+/* ============================================================
+   PHONE RESPONSIVE GUARDS (appended last so they win over the
+   mock-direction overrides above at equal specificity)
+   - overflow-x: clip (NOT hidden) on html/body: clip does not
+     create a scroll container, so position:sticky headers and
+     sticky table columns keep working. Browsers without clip
+     fall back to hidden, where sticky may stop sticking —
+     accepted trade-off vs. sideways page scroll.
+   - Form controls are >=16px up to tablet width so iOS Safari
+     does not auto-zoom on focus (incl. landscape phones).
+   ============================================================ */
+*, *::before, *::after { box-sizing: border-box; }
+html {
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  overflow-x: clip;
+  max-width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+@supports not (overflow: clip) {
+  html, body { overflow-x: hidden; }
+}
+#root { min-width: 0; max-width: 100%; }
+img, video, canvas, svg, iframe { max-width: 100%; }
+img, video { height: auto; }
+:where(p, li, h1, h2, h3, h4, td, th) { overflow-wrap: break-word; }
+input, select, textarea, button { font-family: inherit; }
+input, select, textarea { max-width: 100%; min-width: 0; }
+
+/* Tables: wrap in .table-scroll for sideways scroll instead of
+   stretching the page; bare tables cap at container width. */
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+.scroll-row-x {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.scroll-row-x::-webkit-scrollbar { display: none; }
+table { max-width: 100%; }
+
+/* Bottom nav: keep clear of landscape notch / home indicator. */
+.bottom-bar {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+.bottom-bar-item { min-height: 56px; min-width: 0; }
+.bar-icon { max-width: 100%; }
+.fab { right: calc(20px + env(safe-area-inset-right, 0px)); }
+
+/* Sheets: full-bleed on phone, capped + centred on larger
+   screens (margin auto with left/right 0 — no transform, so
+   the slideUp animation is untouched). dvh tracks the mobile
+   URL bar; vh line is the fallback. */
+.sheet {
+  width: auto;
+  max-width: 640px;
+  margin-inline: auto;
+  max-height: 92vh;
+  max-height: 92dvh;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.sheet-overlay { overscroll-behavior: none; }
+
+/* Centred modal overlay (PIN sign-off etc.): scrolls instead
+   of clipping when the panel is taller than the viewport,
+   and respects safe areas. Panel itself is capped. */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 50;
+  display: grid; place-items: center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: max(16px, env(safe-area-inset-top, 0px))
+           max(16px, env(safe-area-inset-right, 0px))
+           max(16px, env(safe-area-inset-bottom, 0px))
+           max(16px, env(safe-area-inset-left, 0px));
+}
+.modal-overlay > * { max-width: 100%; min-width: 0; }
+[role="dialog"]:not(.sheet):not(.fixed) {
+  max-width: min(640px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 1023px) {
+  /* !important: several inputs carry inline/small utility
+     font sizes; anything under 16px triggers iOS focus zoom. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not([type="hidden"]),
+  select,
+  textarea { font-size: 16px !important; }
+}
+
+@media (max-width: 767px) {
+  .glass-input, .kinput, .kselect { padding: 11px 12px; }
+  .btn-primary, .btn-outline { padding: 10px 16px; }
+  .kbtn { padding: 12px 18px; }
+  .check-row { padding: 14px; gap: 12px; }
+  .kcard-pad { padding: 14px; }
+  .kcard-pad-lg { padding: 16px; }
+  .today-status-card { padding: 16px; }
+  .today-gauge { width: min(132px, 38vw); height: auto; aspect-ratio: 1; }
+  .temp-display { min-width: min(220px, 100%); padding: 18px 16px; }
+  .temp-display .temp-value { font-size: 34px; }
+  .ca-toggle { padding: 10px; }
+  .ca-toggle-label { min-width: 0; overflow-wrap: break-word; }
+  .ca-toggle-pills { flex-shrink: 0; }
+  .verify-row { gap: 12px; }
+  .verify-row-label { min-width: 0; }
+  .setup-step-btn { width: 44px; height: 44px; flex-shrink: 0; }
+  .setup-count-num { min-width: 28px; }
+  /* 6-step setup stepper: dots + active label only on phone,
+     otherwise labels + bars overflow a 320px screen. */
+  .stepper { gap: 4px; }
+  .stepper-step { gap: 4px; min-width: 0; }
+  .stepper-dot { width: 24px; height: 24px; font-size: 12px; flex-shrink: 0; }
+  .stepper-label { display: none; white-space: nowrap; }
+  .stepper-label.active { display: block; }
+  .stepper-bar { min-width: 8px; }
+  .filter-tabs { max-width: 100%; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+  .empty-state { padding: 32px 16px; }
+}
+
+@media (max-width: 480px) {
+  .verify-stats-row { grid-template-columns: repeat(2, 1fr); }
+  .today-counts { gap: 8px; }
+}
+
+@media print {
+  .table-scroll, .scroll-row-x { overflow: visible; }
+}

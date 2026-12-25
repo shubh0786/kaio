@@ -256,7 +256,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
       {ALLERGENS.map((a) => (
         <label
           key={a}
-          className="check-row flex items-center gap-2.5 px-3 py-2.5 rounded-xl cursor-pointer transition-all active:scale-[0.97]"
+          className="check-row flex items-center gap-2 sm:gap-2.5 px-2.5 sm:px-3 py-2.5 rounded-xl cursor-pointer transition-all active:scale-[0.97] min-w-0"
           style={{
             minHeight: 44,
             background: selected.includes(a) ? 'var(--bg-alt)' : 'transparent',
@@ -280,7 +280,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
             className="sr-only"
             aria-label={a}
           />
-          <span className="text-sm font-medium" style={{ color: 'var(--text)' }}>{a}</span>
+          <span className="text-[13px] sm:text-sm font-medium leading-tight min-w-0" style={{ color: 'var(--text)' }}>{a}</span>
         </label>
       ))}
     </div>
@@ -299,12 +299,12 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
-            className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold transition-all ${
+            className={`flex-1 min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-1 py-2.5 sm:py-3 rounded-xl text-[11px] sm:text-sm font-semibold transition-all ${
               tab === t.key ? 'shadow-md' : ''
             }`}
             style={tab === t.key ? { background: 'var(--navy)', color: 'var(--btn-primary-text)' } : { color: 'var(--text-muted)' }}
           >
-            {t.icon} {t.label}
+            {t.icon} <span className="truncate max-w-full">{t.label}</span>
           </button>
         ))}
       </div>
@@ -352,7 +352,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
               {expandedId === item.id && (
                 <div className="px-4 pb-4 space-y-3" style={{ borderTop: '1px solid var(--border)' }}>
                   {item.notes && (
-                    <p className="text-sm pt-3" style={{ color: 'var(--text-muted)' }}>{item.notes}</p>
+                    <p className="text-sm pt-3 break-words" style={{ color: 'var(--text-muted)' }}>{item.notes}</p>
                   )}
                   <div className="flex gap-3 pt-2">
                     <button
@@ -384,15 +384,15 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
           )}
 
           {items.length > 0 && (
-            <div className="card rounded-2xl p-4 allergen-matrix-print">
+            <div className="card rounded-2xl p-3 sm:p-4 allergen-matrix-print min-w-0">
               <p className="section-header text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>
                 Allergen Matrix — {format(new Date(), 'dd MMM yyyy')}
               </p>
-              <div className="overflow-x-auto">
+              <div className="table-scroll">
                 <table className="min-w-[600px] w-full text-xs" style={{ color: 'var(--text)' }}>
                   <thead>
                     <tr>
-                      <th className="text-left py-2 pr-3 font-semibold sticky left-0" style={{ background: 'var(--bg-card)', color: 'var(--text-muted)', minWidth: 120 }}>
+                      <th className="text-left py-2 pr-3 font-semibold sticky left-0" style={{ background: 'var(--bg-card)', color: 'var(--text-muted)', minWidth: 'min(120px, 34vw)' }}>
                         Item
                       </th>
                       {ALLERGENS.map((a) => (
@@ -405,7 +405,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
                   <tbody>
                     {items.map((item) => (
                       <tr key={item.id} style={{ borderTop: '1px solid var(--border)' }}>
-                        <td className="py-2 pr-3 font-medium truncate sticky left-0" style={{ background: 'var(--bg-card)', maxWidth: 140 }}>
+                        <td className="py-2 pr-3 font-medium truncate sticky left-0" style={{ background: 'var(--bg-card)', maxWidth: 'min(140px, 38vw)' }}>
                           {item.name}
                         </td>
                         {ALLERGENS.map((a) => (
@@ -508,13 +508,13 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
                   {product.ingredients && (
                     <div className="pt-3">
                       <p className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Ingredients</p>
-                      <p className="text-sm" style={{ color: 'var(--text)' }}>{product.ingredients}</p>
+                      <p className="text-sm break-words" style={{ color: 'var(--text)' }}>{product.ingredients}</p>
                     </div>
                   )}
                   {product.notes && (
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Notes</p>
-                      <p className="text-sm" style={{ color: 'var(--text)' }}>{product.notes}</p>
+                      <p className="text-sm break-words" style={{ color: 'var(--text)' }}>{product.notes}</p>
                     </div>
                   )}
                   <p className="text-xs" style={{ color: 'var(--text-faint)' }}>
@@ -558,7 +558,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
           <div className="sheet-overlay" onClick={() => { setShowSheet(false); resetForm(); }} />
           <div className="sheet">
             <div className="sheet-handle" />
-            <div className="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+            <div className="p-4 sm:p-5 space-y-4 max-h-[calc(92dvh-2.5rem)] overflow-y-auto overscroll-contain">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>
                 {editId ? 'Edit Menu Item' : 'Add Menu Item'}
               </h3>
@@ -625,7 +625,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
           <div className="sheet-overlay" onClick={() => { setShowOutsourcedSheet(false); resetOutsourcedForm(); }} />
           <div className="sheet">
             <div className="sheet-handle" />
-            <div className="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+            <div className="p-4 sm:p-5 space-y-4 max-h-[calc(92dvh-2.5rem)] overflow-y-auto overscroll-contain">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>
                 {outsourcedEditId ? 'Edit Outsourced Product' : 'Add Outsourced Product'}
               </h3>
@@ -678,7 +678,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
 
               <div>
                 <label
-                  className="check-row flex items-center gap-2.5 px-3 py-2.5 rounded-xl cursor-pointer transition-all active:scale-[0.97]"
+                  className="check-row flex items-center gap-2 sm:gap-2.5 px-2.5 sm:px-3 py-2.5 rounded-xl cursor-pointer transition-all active:scale-[0.97] min-w-0"
                   style={{
                     minHeight: 44,
                     background: opFormSpecSheet ? 'var(--bg-alt)' : 'transparent',

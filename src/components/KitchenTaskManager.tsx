@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { load, save } from '../lib/storage';
+import { load, save, isDemoMode } from '../lib/storage';
 import {
   ChevronDown, ChevronRight, Calendar, CheckCheck, X, Folder, UtensilsCrossed,
 } from 'lucide-react';
@@ -110,8 +110,9 @@ export default function KitchenTaskManager({ onClose }: Props) {
   const [store, setStore] = useState<Store>(() => {
     const s = load<Store | null>(KEY, null);
     if (s?.tasks?.length) return s;
-    save(KEY, DEFAULT_STORE);
-    return DEFAULT_STORE;
+    const seed: Store = isDemoMode() ? DEFAULT_STORE : { groups: [], folders: [], tasks: [] };
+    save(KEY, seed);
+    return seed;
   });
   const [openGroups, setOpenGroups] = useState<Record<KitchenGroupId, boolean>>({
     food: true, equipment: false, team: false, facility: false,
@@ -175,25 +176,25 @@ export default function KitchenTaskManager({ onClose }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col" style={{ background: BG, color: '#e5e5e5' }}>
-      <header className="flex items-center justify-between px-4 py-3 border-b shrink-0" style={{ borderColor: '#2a2a2a' }}>
-        <h1 className="text-sm font-bold tracking-wide" style={{ color: ORANGE }}>Kitchen App</h1>
-        <button type="button" onClick={onClose} className="p-2 rounded-lg hover:bg-white/5" aria-label="Close">
+    <div className="fixed inset-0 z-[100] flex flex-col w-full max-w-full overflow-hidden pb-[env(safe-area-inset-bottom,0px)]" style={{ background: BG, color: '#e5e5e5' }}>
+      <header className="flex items-center justify-between gap-3 px-4 py-3 border-b shrink-0 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))]" style={{ borderColor: '#2a2a2a' }}>
+        <h1 className="text-sm font-bold tracking-wide truncate min-w-0" style={{ color: ORANGE }}>Kitchen App</h1>
+        <button type="button" onClick={onClose} className="w-11 h-11 shrink-0 grid place-items-center rounded-lg hover:bg-white/5" aria-label="Close">
           <X size={20} />
         </button>
       </header>
 
-      <div className="flex flex-1 min-h-0">
-        <aside className="w-[280px] shrink-0 border-r flex flex-col" style={{ borderColor: '#2a2a2a', background: '#0a0a0a' }}>
+      <div className="flex flex-col md:flex-row flex-1 min-h-0 min-w-0">
+        <aside className="w-full md:w-[280px] max-h-[42dvh] md:max-h-none shrink-0 border-b md:border-b-0 md:border-r flex flex-col min-h-0 min-w-0" style={{ borderColor: '#2a2a2a', background: '#0a0a0a' }}>
           <button
             type="button"
             onClick={() => { setWizardOpen(true); setWStep(1); setWGroup('food'); setWFolder(foldersInGroup('food')[0]?.id || ''); }}
-            className="m-3 py-3 px-3 rounded-lg text-sm font-bold text-black"
+            className="m-3 min-h-[48px] py-3 px-3 rounded-lg text-sm font-bold text-black shrink-0"
             style={{ background: ORANGE }}
           >
             Add a new task
           </button>
-          <nav className="flex-1 overflow-y-auto px-2 pb-4 text-[13px]">
+          <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 pb-4 text-[13px]">
             {store.groups.map((g) => {
               const fds = foldersInGroup(g.id);
               const open = openGroups[g.id];
@@ -202,15 +203,15 @@ export default function KitchenTaskManager({ onClose }: Props) {
                   <button
                     type="button"
                     onClick={() => toggleGroup(g.id)}
-                    className="w-full flex items-center gap-2 px-2 py-2 rounded-md hover:bg-white/5 text-left"
+                    className="w-full min-h-[44px] flex items-center gap-2 px-2 py-2 rounded-md hover:bg-white/5 text-left"
                   >
                     {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                     <UtensilsCrossed size={14} className="opacity-70" />
-                    <span className="font-semibold flex-1">{g.label}</span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded opacity-80" style={{ background: '#1e3a5f', color: BLUE }}>{g.label}</span>
+                    <span className="font-semibold flex-1 min-w-0 truncate">{g.label}</span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded opacity-80 shrink-0" style={{ background: '#1e3a5f', color: BLUE }}>{g.label}</span>
                   </button>
                   {open && (
-                    <div className="ml-4 pl-2 border-l border-white/10">
+                    <div className="ml-2 sm:ml-4 pl-2 border-l border-white/10">
                       {fds.map((fd) => {
                         const tasks = store.tasks.filter((t) => t.folderId === fd.id);
                         const fo = openFolders[fd.id];
@@ -219,14 +220,14 @@ export default function KitchenTaskManager({ onClose }: Props) {
                             <button
                               type="button"
                               onClick={() => toggleFolder(fd.id)}
-                              className="w-full flex items-center gap-2 py-1.5 text-left opacity-90"
+                              className="w-full min-h-[44px] flex items-center gap-2 py-1.5 text-left opacity-90"
                             >
                               {fo ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                               <Folder size={14} className="opacity-60" />
-                              <span>{fd.name}</span>
+                              <span className="min-w-0 break-words">{fd.name}</span>
                             </button>
                             {fo && (
-                              <ul className="ml-6 mb-2 space-y-0.5">
+                              <ul className="ml-3 sm:ml-6 mb-2 space-y-0.5">
                                 {tasks.map((t) => {
                                   const active = t.id === selectedId;
                                   return (
@@ -234,7 +235,7 @@ export default function KitchenTaskManager({ onClose }: Props) {
                                       <button
                                         type="button"
                                         onClick={() => setSelectedId(t.id)}
-                                        className="w-full text-left py-1.5 px-2 rounded flex items-center gap-2"
+                                        className="w-full min-h-[44px] text-left py-1.5 px-2 rounded flex items-center gap-2"
                                         style={
                                           active
                                             ? { background: '#2d2419', color: ORANGE }
@@ -242,7 +243,7 @@ export default function KitchenTaskManager({ onClose }: Props) {
                                         }
                                       >
                                         <Calendar size={12} className="shrink-0 opacity-70" />
-                                        <span className="truncate">{t.name}</span>
+                                        <span className="truncate min-w-0">{t.name}</span>
                                       </button>
                                     </li>
                                   );
@@ -260,12 +261,12 @@ export default function KitchenTaskManager({ onClose }: Props) {
           </nav>
         </aside>
 
-        <main className="flex-1 overflow-y-auto p-4 md:p-6">
+        <main className="flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain p-3 sm:p-4 md:p-6">
           {!selected ? (
             <p className="text-sm opacity-60">Select a task from the list.</p>
           ) : (
-            <div className="max-w-2xl rounded-xl p-5 border" style={{ background: CARD, borderColor: '#333' }}>
-              <h2 className="text-lg font-bold text-white mb-1">{selected.name}</h2>
+            <div className="max-w-2xl w-full rounded-xl p-4 sm:p-5 border" style={{ background: CARD, borderColor: '#333' }}>
+              <h2 className="text-lg font-bold text-white mb-1 break-words">{selected.name}</h2>
               <p className="text-xs opacity-70 mb-1">
                 Category: {store.folders.find((f) => f.id === selected.folderId)?.name}
               </p>
@@ -288,13 +289,13 @@ export default function KitchenTaskManager({ onClose }: Props) {
               <p className="text-sm font-semibold text-white mb-2">Method:</p>
               <ul className="text-sm opacity-90 list-disc pl-5 space-y-1">
                 {selected.methodLines.map((line, i) => (
-                  <li key={i}>{line}</li>
+                  <li key={i} className="break-words">{line}</li>
                 ))}
               </ul>
-              <div className="flex flex-wrap gap-4 mt-8 text-sm">
-                <button type="button" className="font-medium" style={{ color: BLUE }}>Edit task</button>
-                <button type="button" className="font-medium" style={{ color: BLUE }}>View diary</button>
-                <button type="button" className="font-medium opacity-60">Archive</button>
+              <div className="flex flex-wrap gap-x-2 gap-y-1 mt-8 text-sm">
+                <button type="button" className="font-medium min-h-[44px] px-2" style={{ color: BLUE }}>Edit task</button>
+                <button type="button" className="font-medium min-h-[44px] px-2" style={{ color: BLUE }}>View diary</button>
+                <button type="button" className="font-medium opacity-60 min-h-[44px] px-2">Archive</button>
               </div>
             </div>
           )}
@@ -305,7 +306,7 @@ export default function KitchenTaskManager({ onClose }: Props) {
         <>
           <div className="absolute inset-0 z-[110] bg-black/70" onClick={() => setWizardOpen(false)} aria-hidden />
           <div
-            className="absolute left-1/2 top-1/2 z-[120] w-[min(100%,420px)] -translate-x-1/2 -translate-y-1/2 rounded-xl border p-5 shadow-xl"
+            className="absolute left-1/2 top-1/2 z-[120] w-[min(calc(100vw-24px),420px)] max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain -translate-x-1/2 -translate-y-1/2 rounded-xl border p-4 sm:p-5 shadow-xl"
             style={{ background: '#1a1a1a', borderColor: '#333' }}
           >
             <div className="flex justify-between items-start mb-2">
@@ -313,7 +314,7 @@ export default function KitchenTaskManager({ onClose }: Props) {
                 <h3 className="text-base font-bold text-white">Add a new task</h3>
                 <p className="text-xs opacity-60 mt-1">Make a new task that will show on your Kitchen App</p>
               </div>
-              <button type="button" onClick={() => setWizardOpen(false)} className="p-1 opacity-60"><X size={18} /></button>
+              <button type="button" onClick={() => setWizardOpen(false)} className="w-11 h-11 shrink-0 grid place-items-center opacity-60" aria-label="Close"><X size={18} /></button>
             </div>
             <div className="flex items-center justify-between gap-1 my-5 text-[10px] font-semibold">
               {[
@@ -346,7 +347,7 @@ export default function KitchenTaskManager({ onClose }: Props) {
                   const f = foldersInGroup(g)[0];
                   setWFolder(f?.id || '');
                 }}
-                className="w-full rounded-lg px-3 py-2 text-sm bg-zinc-800 border border-zinc-600 text-white"
+                className="w-full min-w-0 min-h-[48px] rounded-lg px-3 py-2 text-base sm:text-sm bg-zinc-800 border border-zinc-600 text-white"
               >
                 {store.groups.map((g) => (
                   <option key={g.id} value={g.id}>{g.label}</option>
@@ -357,7 +358,7 @@ export default function KitchenTaskManager({ onClose }: Props) {
               <select
                 value={wFolder}
                 onChange={(e) => setWFolder(e.target.value)}
-                className="w-full rounded-lg px-3 py-2 text-sm bg-zinc-800 border border-zinc-600 text-white"
+                className="w-full min-w-0 min-h-[48px] rounded-lg px-3 py-2 text-base sm:text-sm bg-zinc-800 border border-zinc-600 text-white"
               >
                 {foldersInGroup(wGroup).map((f) => (
                   <option key={f.id} value={f.id}>{f.name}</option>
@@ -369,7 +370,7 @@ export default function KitchenTaskManager({ onClose }: Props) {
                 <select
                   value={wTemplate}
                   onChange={(e) => setWTemplate(e.target.value)}
-                  className="w-full rounded-lg px-3 py-2 text-sm bg-zinc-800 border border-zinc-600 text-white appearance-none"
+                  className="w-full min-w-0 min-h-[48px] rounded-lg pl-3 pr-10 py-2 text-base sm:text-sm bg-zinc-800 border border-zinc-600 text-white appearance-none"
                 >
                   <option value="weekly-meat">Meat or Poultry Temperatures — Weekly Batch Test</option>
                   <option value="every-meat">Meat or Poultry Temperatures — Every Batch Test</option>
@@ -377,9 +378,9 @@ export default function KitchenTaskManager({ onClose }: Props) {
                 <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none opacity-50" size={16} />
               </div>
             )}
-            <div className="flex justify-end gap-2 mt-6">
+            <div className="flex flex-wrap justify-end gap-2 mt-6">
               {wStep > 1 && (
-                <button type="button" onClick={() => setWStep((s) => s - 1)} className="px-3 py-2 text-sm rounded-lg border border-zinc-600">
+                <button type="button" onClick={() => setWStep((s) => s - 1)} className="min-h-[48px] px-4 py-2 text-sm rounded-lg border border-zinc-600">
                   Back
                 </button>
               )}
@@ -387,7 +388,7 @@ export default function KitchenTaskManager({ onClose }: Props) {
                 <button
                   type="button"
                   onClick={() => setWStep((s) => s + 1)}
-                  className="px-4 py-2 text-sm rounded-lg font-semibold text-black"
+                  className="min-h-[48px] px-5 py-2 text-sm rounded-lg font-semibold text-black"
                   style={{ background: ORANGE }}
                 >
                   Next
@@ -396,7 +397,7 @@ export default function KitchenTaskManager({ onClose }: Props) {
                 <button
                   type="button"
                   onClick={addTaskFromWizard}
-                  className="px-4 py-2 text-sm rounded-lg font-semibold text-black"
+                  className="min-h-[48px] px-5 py-2 text-sm rounded-lg font-semibold text-black"
                   style={{ background: ORANGE }}
                 >
                   Create task
