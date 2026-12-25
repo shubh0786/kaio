@@ -80,7 +80,7 @@ function App() {
   const [showExport, setShowExport] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [overlay, setOverlay] = useState<null | 'proven' | 'kitchen'>(null);
-  const [staffGroup, setStaffGroup] = useState<StaffGroupId | null>(null);
+  const [staffGroup, setStaffGroup] = useState<StaffGroupId | 'all-staff' | null>(null);
   const [chompKind, setChompKind] = useState<ChompKind>('receivingSending');
   const [online, setOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [storageError, setStorageError] = useState<StorageErrorDetail | null>(() => getLastStorageError());
@@ -393,7 +393,7 @@ function App() {
         <div className={`flex-1 ${isDetail ? 'content-area-mobile' : ''}`} style={{ background: 'var(--bg-content)' }}>
           <div key={view} className="motion-page-enter">
           {isStaffHome ? (
-            <StaffHome onGroup={openStaffGroup} onEvent={openStaffEvent} />
+            <StaffHome onGroup={openStaffGroup} onEvent={openStaffEvent} onStartShift={() => { setStaffGroup('all-staff'); go('guided'); }} />
           ) : isChecks ? (
             <TodayTasks onOpen={openModule} onQuickTemp={() => go('quick-temp')} />
           ) : isQuickTemp ? (

@@ -84,3 +84,8 @@ export function buildStaffCards(items: GuidedItem[]): StaffCard[] {
 export function filterStaffGroup(items: GuidedItem[], group: StaffGroupId): GuidedItem[] {
   return items.filter((item) => staffGroupForItem(item) === group);
 }
+
+/** Whole staff shift: every staff item, manager-only items excluded. */
+export function filterStaffShift(items: GuidedItem[]): GuidedItem[] {
+  return items.filter((item) => staffGroupForItem(item) !== null);
+}

@@ -18,7 +18,7 @@ import {
   type DueKind, type GuidedItem, type GuidedResult,
 } from '../lib/guidedFlow';
 import { loadGuidedQueue, saveWalkOrder, snoozeGuidedItem, type LoadedGuidedQueue } from '../lib/guidedQueue';
-import { filterStaffGroup, type StaffGroupId } from '../lib/staffGroups';
+import { filterStaffGroup, filterStaffShift, type StaffGroupId } from '../lib/staffGroups';
 import type { Tab } from '../lib/nav';
 import { Card } from './ui/Card';
 import { Button } from './ui/Button';
@@ -81,10 +81,10 @@ export default function GuidedFlow({
   onManageUnits: () => void;
   onOpenModule: (tab: Tab) => void;
   /** Staff card run: only this group's items (null = full queue). */
-  groupFilter?: StaffGroupId | null;
+  groupFilter?: StaffGroupId | 'all-staff' | null;
 }) {
   const scoped = (lq: LoadedGuidedQueue): GuidedItem[] =>
-    groupFilter ? filterStaffGroup(lq.queue.items, groupFilter) : lq.queue.items;
+    groupFilter === 'all-staff' ? filterStaffShift(lq.queue.items) : groupFilter ? filterStaffGroup(lq.queue.items, groupFilter) : lq.queue.items;
   const [recheck, setRecheck] = useState(false);
   const [queueTick, setQueueTick] = useState(0);
 
