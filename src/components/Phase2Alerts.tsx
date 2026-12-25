@@ -23,6 +23,9 @@ import {
   type CertificateCategory,
   type CertificateEvidence,
 } from '../lib/expiry';
+import { deleteListItemWithUndo, deleteWithUndo } from '../lib/undoDelete';
+import { appendAudit } from '../lib/auditTrail';
+import { pinSessionSignOff } from '../lib/pinAuth';
 import { Card, SectionTitle } from './ui/Card';
 import { Button } from './ui/Button';
 import { AlertBanner } from './ui/AlertBanner';
@@ -144,10 +147,50 @@ export function CertificatesCard() {
     }
   };
 
+  // No recorder prop on this card: audit only when a PIN session names
+  // the actor, rather than inventing an identity.
+  const deleteCert = (cert: Certificate) => {
+    const signOff = pinSessionSignOff();
+    deleteListItemWithUndo({
+      label: cert.name,
+      id: cert.id,
+      getItems: loadCertificates,
+      persist: (next) => { persist(next); },
+      onDelete: (removed) => {
+        if (viewing?.id === removed.id) setViewing(null);
+        if (signOff) appendAudit(signOff, 'certificates', removed.id, 'delete', `Certificate deleted: ${removed.name}`);
+      },
+      onUndo: (removed) => {
+        if (signOff) appendAudit(signOff, 'certificates', removed.id, 'create', `Certificate restored (undo delete): ${removed.name}`);
+      },
+    });
+  };
+
   const removeEvidence = (cert: Certificate) => {
-    if (!window.confirm(`Remove the attached evidence from “${cert.name}”? The certificate itself stays.`)) return;
-    if (viewing?.id === cert.id) setViewing(null);
-    persist(certs.map((c) => (c.id === cert.id ? { ...c, evidence: undefined } : c)));
+    const evidence = cert.evidence;
+    if (!evidence) return;
+    const signOff = pinSessionSignOff();
+    deleteWithUndo({
+      label: `Evidence for ${cert.name}`,
+      message: `Evidence removed from ${cert.name}`,
+      remove: () => {
+        if (viewing?.id === cert.id) setViewing(null);
+        persist(loadCertificates().map((c) => (c.id === cert.id ? { ...c, evidence: undefined } : c)));
+      },
+      restore: () => {
+        // Put the evidence back only if the certificate itself is still
+        // there — an evidence undo must not resurrect a deleted cert.
+        persist(loadCertificates().map((c) => (c.id === cert.id ? { ...c, evidence } : c)));
+      },
+      onDelete: () => {
+        if (signOff) appendAudit(signOff, 'certificates', cert.id, 'delete',
+          `Evidence removed from ${cert.name}: ${evidence.name}`);
+      },
+      onUndo: () => {
+        if (signOff) appendAudit(signOff, 'certificates', cert.id, 'create',
+          `Evidence restored (undo remove) on ${cert.name}: ${evidence.name}`);
+      },
+    });
   };
 
   /** Images open in a viewer; PDFs open in a new tab via a blob URL. */
@@ -281,10 +324,7 @@ export function CertificatesCard() {
                 <button
                   type="button"
                   aria-label={`Delete ${cert.name}`}
-                  onClick={() => {
-                    if (viewing?.id === cert.id) setViewing(null);
-                    persist(certs.filter((c) => c.id !== cert.id));
-                  }}
+                  onClick={() => deleteCert(cert)}
                   style={{ color: 'var(--text-faint)' }}
                 >
                   <Trash2 size={16} />

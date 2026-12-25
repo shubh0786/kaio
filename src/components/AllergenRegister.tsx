@@ -4,6 +4,11 @@ import { Plus, Trash2, Edit2, Check, UtensilsCrossed, Grid3X3, Package, Download
 import { format } from 'date-fns';
 import { loadPdfTools, addPdfTitle, TABLE_HEAD_STYLE } from '../lib/exportPdf';
 import { STORAGE_KEYS } from '../lib/storageKeys';
+import { deleteListItemWithUndo } from '../lib/undoDelete';
+import { appendAudit } from '../lib/auditTrail';
+import { unsignedSignOff } from '../lib/pinAuth';
+import { toast } from '../lib/toast';
+import { FieldError, fieldA11yProps, invalidFieldStyle } from './FieldError';
 
 const ALLERGENS = ['Gluten', 'Dairy', 'Eggs', 'Nuts', 'Peanuts', 'Soy', 'Fish', 'Shellfish', 'Sesame', 'Sulphites', 'Lupin', 'Celery', 'Mustard', 'Molluscs'];
 
@@ -40,7 +45,6 @@ interface OutsourcedProduct {
 type Tab = 'items' | 'matrix' | 'outsourced';
 
 export default function AllergenRegister({ recorder }: { recorder: string }) {
-  void recorder;
   const [tab, setTab] = useState<Tab>('items');
   const [items, setItems] = useState<MenuItem[]>(() => load(MENU_KEY, []));
   const [showSheet, setShowSheet] = useState(false);
@@ -51,6 +55,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
   const [formCategory, setFormCategory] = useState('');
   const [formAllergens, setFormAllergens] = useState<string[]>([]);
   const [formNotes, setFormNotes] = useState('');
+  const [nameError, setNameError] = useState<string | null>(null);
 
   const [outsourced, setOutsourced] = useState<OutsourcedProduct[]>(() => load(OUTSOURCED_KEY, []));
   const [showOutsourcedSheet, setShowOutsourcedSheet] = useState(false);
@@ -64,6 +69,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
   const [opFormMayContain, setOpFormMayContain] = useState<string[]>([]);
   const [opFormSpecSheet, setOpFormSpecSheet] = useState(false);
   const [opFormNotes, setOpFormNotes] = useState('');
+  const [opNameError, setOpNameError] = useState<string | null>(null);
 
   const persist = (updated: MenuItem[]) => {
     setItems(updated);
@@ -82,6 +88,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
     setFormCategory('');
     setFormAllergens([]);
     setFormNotes('');
+    setNameError(null);
     setEditId(null);
   };
 
@@ -93,6 +100,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
     setOpFormMayContain([]);
     setOpFormSpecSheet(false);
     setOpFormNotes('');
+    setOpNameError(null);
     setOutsourcedEditId(null);
   };
 
@@ -102,6 +110,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
   };
 
   const openEdit = (item: MenuItem) => {
+    setNameError(null);
     setFormName(item.name);
     setFormCategory(item.category);
     setFormAllergens([...item.allergens]);
@@ -116,6 +125,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
   };
 
   const openEditOutsourced = (product: OutsourcedProduct) => {
+    setOpNameError(null);
     setOpFormName(product.name);
     setOpFormSupplier(product.supplier);
     setOpFormIngredients(product.ingredients);
@@ -146,7 +156,11 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
   };
 
   const handleSubmit = () => {
-    if (!formName.trim()) return;
+    if (!formName.trim()) {
+      setNameError('Give the item a name first.');
+      return;
+    }
+    setNameError(null);
 
     if (editId) {
       const updated = items.map((i) =>
@@ -166,12 +180,17 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
       persist([entry, ...items]);
     }
 
+    toast.success(editId ? `“${formName.trim()}” updated` : `“${formName.trim()}” saved`);
     setShowSheet(false);
     resetForm();
   };
 
   const handleOutsourcedSubmit = () => {
-    if (!opFormName.trim()) return;
+    if (!opFormName.trim()) {
+      setOpNameError('Give the product a name first.');
+      return;
+    }
+    setOpNameError(null);
 
     const now = new Date().toISOString();
     if (outsourcedEditId) {
@@ -206,18 +225,50 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
       persistOutsourced([entry, ...outsourced]);
     }
 
+    toast.success(outsourcedEditId ? `“${opFormName.trim()}” updated` : `“${opFormName.trim()}” saved`);
     setShowOutsourcedSheet(false);
     resetOutsourcedForm();
   };
 
+  // Delete immediately with an undo toast (no confirm). persist() also
+  // recomputes the derived allergen list, and undo restores through the
+  // same persist() path, so the derived list is recomputed on restore too.
   const deleteItem = (id: string) => {
-    persist(items.filter((i) => i.id !== id));
-    setExpandedId(null);
+    const label = items.find((i) => i.id === id)?.name ?? 'Menu item';
+    const pending = deleteListItemWithUndo({
+      label,
+      id,
+      getItems: () => load<MenuItem[]>(MENU_KEY, []),
+      persist,
+      onDelete: (removed) => appendAudit(
+        unsignedSignOff(recorder), 'allergens', removed.id, 'delete',
+        `Allergen register item deleted: ${removed.name}${removed.category ? ` (${removed.category})` : ''}`,
+      ),
+      onUndo: (removed) => appendAudit(
+        unsignedSignOff(recorder), 'allergens', removed.id, 'create',
+        `Allergen register item restored (undo delete): ${removed.name}${removed.category ? ` (${removed.category})` : ''}`,
+      ),
+    });
+    if (pending) setExpandedId(null);
   };
 
   const deleteOutsourced = (id: string) => {
-    persistOutsourced(outsourced.filter((p) => p.id !== id));
-    setOutsourcedExpandedId(null);
+    const label = outsourced.find((p) => p.id === id)?.name ?? 'Outsourced product';
+    const pending = deleteListItemWithUndo({
+      label,
+      id,
+      getItems: () => load<OutsourcedProduct[]>(OUTSOURCED_KEY, []),
+      persist: persistOutsourced,
+      onDelete: (removed) => appendAudit(
+        unsignedSignOff(recorder), 'allergens', removed.id, 'delete',
+        `Outsourced product deleted: ${removed.name}${removed.supplier ? ` (${removed.supplier})` : ''}`,
+      ),
+      onUndo: (removed) => appendAudit(
+        unsignedSignOff(recorder), 'allergens', removed.id, 'create',
+        `Outsourced product restored (undo delete): ${removed.name}${removed.supplier ? ` (${removed.supplier})` : ''}`,
+      ),
+    });
+    if (pending) setOutsourcedExpandedId(null);
   };
 
   const exportOutsourcedPdf = async () => {
@@ -564,15 +615,19 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
               </h3>
 
               <div>
-                <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>Name</label>
+                <label htmlFor="allergen-item-name" className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>Name</label>
                 <input
+                  id="allergen-item-name"
                   type="text"
                   value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
+                  onChange={(e) => { setFormName(e.target.value); if (e.target.value.trim()) setNameError(null); }}
                   placeholder="e.g. Caesar Salad"
                   aria-label="Name"
                   className="glass-input w-full px-4 py-3 rounded-xl text-sm"
+                  style={invalidFieldStyle(nameError)}
+                  {...fieldA11yProps('allergen-item-name', nameError)}
                 />
+                <FieldError fieldId="allergen-item-name">{nameError}</FieldError>
               </div>
 
               <div>
@@ -631,15 +686,19 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
               </h3>
 
               <div>
-                <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>Product Name *</label>
+                <label htmlFor="outsourced-product-name" className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>Product Name *</label>
                 <input
+                  id="outsourced-product-name"
                   type="text"
                   value={opFormName}
-                  onChange={(e) => setOpFormName(e.target.value)}
+                  onChange={(e) => { setOpFormName(e.target.value); if (e.target.value.trim()) setOpNameError(null); }}
                   placeholder="e.g. Bidfood Ham Slices"
                   aria-label="Product Name"
                   className="glass-input w-full px-4 py-3 rounded-xl text-sm"
+                  style={invalidFieldStyle(opNameError)}
+                  {...fieldA11yProps('outsourced-product-name', opNameError)}
                 />
+                <FieldError fieldId="outsourced-product-name">{opNameError}</FieldError>
               </div>
 
               <div>

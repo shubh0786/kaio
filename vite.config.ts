@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -7,16 +7,37 @@ import { VitePWA } from 'vite-plugin-pwa'
 // Override at build time for the beta subfolder: BASE_PATH=/kaio/beta/ npm run build
 const BASE = (process.env.BASE_PATH || '/kaio/').replace(/\/+$/, '') + '/'
 
+// Beta marking: a build is "beta" when served from the /kaio/beta/ subfolder
+// or when VITE_KAIO_BETA=1 is set explicitly. Beta builds get a "(Beta)"
+// title/manifest name and import.meta.env.VITE_KAIO_BETA === '1' (see
+// src/components/BetaBadge.tsx). The live build is completely unchanged.
+const IS_BETA = BASE.includes('/beta/') || process.env.VITE_KAIO_BETA === '1'
+if (IS_BETA) process.env.VITE_KAIO_BETA = '1'
+
+// Build-time only: suffix the page title in beta so tabs/history/bookmarks
+// can never be confused with live. No-op for the live build.
+const betaTitlePlugin: Plugin = {
+  name: 'kaio-beta-title',
+  transformIndexHtml(html) {
+    if (!IS_BETA) return html
+    return html
+      .replace('<title>Kaio', '<title>Kaio (Beta)')
+      .replace('property="og:title" content="Kaio', 'property="og:title" content="Kaio (Beta)')
+  },
+}
+
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    betaTitlePlugin,
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['kaio-mark.svg', 'kaio-logo.svg', 'kaio-logo-dark.svg', 'kaio-icon.svg'],
       manifest: {
-        name: 'Kaio — Food Safety, Sorted',
-        short_name: 'Kaio',
+        // Beta installs as a visibly separate PWA ("Kaio Beta"); live unchanged.
+        name: IS_BETA ? 'Kaio (Beta) — Food Safety, Sorted' : 'Kaio — Food Safety, Sorted',
+        short_name: IS_BETA ? 'Kaio Beta' : 'Kaio',
         description: 'Free MPI food safety compliance app for NZ cafes and restaurants',
         theme_color: '#0a5e5e',
         background_color: '#F6F8FB',
@@ -78,7 +99,7 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
-    open: '/kaio/',
+    open: BASE,
   },
   preview: {
     host: '127.0.0.1',

@@ -3,6 +3,9 @@ import { load, save } from '../lib/storage';
 import { Plus, ChevronDown, ChevronUp } from 'lucide-react';
 import { format } from 'date-fns';
 import { STORAGE_KEYS } from '../lib/storageKeys';
+import { deleteListItemWithUndo } from '../lib/undoDelete';
+import { appendAudit } from '../lib/auditTrail';
+import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 
 interface Review {
   id: string;
@@ -64,9 +67,18 @@ export default function FourWeekReview({ recorder }: { recorder: string }) {
   };
 
   const deleteReview = (id: string) => {
-    const updated = reviews.filter((r) => r.id !== id);
-    setReviews(updated);
-    save(STORAGE_KEY, updated);
+    const review = reviews.find((r) => r.id === id);
+    const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
+    deleteListItemWithUndo({
+      label: review ? `Review ${review.periodStart} – ${review.periodEnd}` : 'Review',
+      id,
+      getItems: () => load<Review[]>(STORAGE_KEY, []),
+      persist: (next) => { setReviews(next); save(STORAGE_KEY, next); },
+      onDelete: (removed) => appendAudit(signOff, 'reviews', removed.id, 'delete',
+        `Four-week review deleted: ${removed.periodStart} – ${removed.periodEnd}, signed by ${removed.signedBy}`),
+      onUndo: (removed) => appendAudit(signOff, 'reviews', removed.id, 'create',
+        `Four-week review restored (undo delete): ${removed.periodStart} – ${removed.periodEnd}, signed by ${removed.signedBy}`),
+    });
   };
 
   const toggleAnswer = (key: string) => {

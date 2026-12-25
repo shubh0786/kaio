@@ -14,9 +14,12 @@ import {
   addClosedRange,
   isClosedDay,
   loadClosedRanges,
-  removeClosedRange,
+  saveClosedRanges,
   type ClosedRange,
 } from '../lib/closedDays';
+import { deleteListItemWithUndo } from '../lib/undoDelete';
+import { appendAudit } from '../lib/auditTrail';
+import { pinSessionSignOff } from '../lib/pinAuth';
 import type { Tab } from '../lib/nav';
 
 const todayStr = () => format(new Date(), 'yyyy-MM-dd');
@@ -233,7 +236,25 @@ export function ClosedDaysCard() {
               <button
                 type="button"
                 aria-label="Remove closed period"
-                onClick={() => setRanges(removeClosedRange(r.id))}
+                onClick={() => {
+                  // No recorder prop on this card: audit only when a PIN
+                  // session names the actor.
+                  const signOff = pinSessionSignOff();
+                  deleteListItemWithUndo({
+                    label: `Closed period ${r.from}${r.to !== r.from ? ` – ${r.to}` : ''}`,
+                    id: r.id,
+                    getItems: loadClosedRanges,
+                    persist: (next) => { saveClosedRanges(next); setRanges(next); },
+                    onDelete: (removed) => {
+                      if (signOff) appendAudit(signOff, 'closed-days', removed.id, 'delete',
+                        `Closed period deleted: ${removed.from} – ${removed.to}${removed.note ? ` (${removed.note})` : ''}`);
+                    },
+                    onUndo: (removed) => {
+                      if (signOff) appendAudit(signOff, 'closed-days', removed.id, 'create',
+                        `Closed period restored (undo delete): ${removed.from} – ${removed.to}${removed.note ? ` (${removed.note})` : ''}`);
+                    },
+                  });
+                }}
                 className="w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center -mr-3 -my-2"
                 style={{ color: 'var(--text-faint)' }}
               >

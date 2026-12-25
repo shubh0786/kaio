@@ -4,6 +4,10 @@ import {
   FolderOpen, Plus, Trash2, Truck, Users,
 } from 'lucide-react';
 import { load } from '../lib/storage';
+import { deleteListItemWithUndo } from '../lib/undoDelete';
+import { toast } from '../lib/toast';
+import { appendAudit } from '../lib/auditTrail';
+import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import {
   DOCUMENT_FOLDERS, PHOTO_REQUIREMENT_LABELS, PHOTO_REQUIREMENTS,
@@ -90,11 +94,29 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 
 function DeleteButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button type="button" aria-label={label} onClick={() => { if (confirm(`${label}?`)) onClick(); }}
+    <button type="button" aria-label={label} onClick={onClick}
       className="min-h-[44px] px-2.5 sm:px-3 rounded-xl text-red-500 flex items-center gap-1 text-sm font-medium shrink-0">
       <Trash2 size={14} /> Delete
     </button>
   );
+}
+
+/** Undoable admin-list delete with audit (delete + restore entries). */
+function deleteAdminItem<T extends { id: string }>(recorder: string, opts: {
+  what: string;
+  id: string;
+  getItems: () => T[];
+  persist: (next: T[]) => void;
+}) {
+  const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
+  deleteListItemWithUndo({
+    label: opts.what,
+    id: opts.id,
+    getItems: opts.getItems,
+    persist: opts.persist,
+    onDelete: (removed) => appendAudit(signOff, 'chomp-admin', removed.id, 'delete', `${opts.what} deleted`),
+    onUndo: (removed) => appendAudit(signOff, 'chomp-admin', removed.id, 'create', `${opts.what} restored (undo delete)`),
+  });
 }
 
 export default function ChompAdmin({ recorder = 'Manager' }: { recorder?: string }) {
@@ -140,17 +162,18 @@ export default function ChompAdmin({ recorder = 'Manager' }: { recorder?: string
 
       {section === 'suppliers' && (
         <SuppliersSection
+          recorder={recorder}
           suppliers={suppliers} extras={extras} receivers={receivers}
           onExtras={(next) => { setExtras(next); saveSupplierExtras(next); }}
           onReceivers={(next) => { setReceivers(next); saveReceivers(next); }}
         />
       )}
       {section === 'documents' && (
-        <DocumentsSection documents={documents}
+        <DocumentsSection recorder={recorder} documents={documents}
           onChange={(next) => { setDocuments(next); saveDocuments(next); }} />
       )}
       {section === 'closed' && (
-        <ClosedSection rules={weeklyRules}
+        <ClosedSection recorder={recorder} rules={weeklyRules}
           onChange={(next) => { setWeeklyRules(next); saveWeeklyClosedRules(next); }} />
       )}
       {section === 'team' && (
@@ -163,7 +186,7 @@ export default function ChompAdmin({ recorder = 'Manager' }: { recorder?: string
         />
       )}
       {section === 'tasks' && (
-        <TasksSection templates={templates}
+        <TasksSection recorder={recorder} templates={templates}
           onChange={(next) => { setTemplates(next); saveTaskTemplates(next); }} />
       )}
     </div>
@@ -172,7 +195,8 @@ export default function ChompAdmin({ recorder = 'Manager' }: { recorder?: string
 
 /* ---------------- Suppliers extras + receivers ---------------- */
 
-function SuppliersSection({ suppliers, extras, receivers, onExtras, onReceivers }: {
+function SuppliersSection({ recorder, suppliers, extras, receivers, onExtras, onReceivers }: {
+  recorder: string;
   suppliers: ExistingSupplier[]; extras: SupplierExtras[]; receivers: Receiver[];
   onExtras: (next: SupplierExtras[]) => void; onReceivers: (next: Receiver[]) => void;
 }) {
@@ -215,7 +239,7 @@ function SuppliersSection({ suppliers, extras, receivers, onExtras, onReceivers 
               <Field label="Order cut-off" value={draft.orderCutoff} placeholder="e.g. 2pm day before" onChange={(v) => setForm({ ...draft, orderCutoff: v })} />
             </div>
             <button type="button" className="btn-primary min-h-[44px] px-4 rounded-xl text-sm font-medium"
-              onClick={() => { onExtras(upsertSupplierExtras(extras, draft)); setForm(null); }}>
+              onClick={() => { onExtras(upsertSupplierExtras(extras, draft)); setForm(null); toast.success('Supplier details saved'); }}>
               Save supplier details
             </button>
           </>
@@ -243,7 +267,9 @@ function SuppliersSection({ suppliers, extras, receivers, onExtras, onReceivers 
                 {r.active ? 'Deactivate' : 'Activate'}
               </button>
               <DeleteButton label={`Delete receiver ${r.name}`}
-                onClick={() => onReceivers(receivers.filter((x) => x.id !== r.id))} />
+                onClick={() => deleteAdminItem(recorder, {
+                  what: `Receiver ${r.name}`, id: r.id, getItems: loadReceivers, persist: onReceivers,
+                })} />
             </div>
           </div>
         ))}
@@ -268,7 +294,8 @@ function SuppliersSection({ suppliers, extras, receivers, onExtras, onReceivers 
 
 /* ---------------- Documents ---------------- */
 
-function DocumentsSection({ documents, onChange }: {
+function DocumentsSection({ recorder, documents, onChange }: {
+  recorder: string;
   documents: AdminDocument[]; onChange: (next: AdminDocument[]) => void;
 }) {
   const [folder, setFolder] = useState<DocumentFolder | 'All'>('All');
@@ -312,7 +339,9 @@ function DocumentsSection({ documents, onChange }: {
                 </p>
               </div>
               <DeleteButton label={`Delete document ${d.title}`}
-                onClick={() => onChange(documents.filter((x) => x.id !== d.id))} />
+                onClick={() => deleteAdminItem(recorder, {
+                  what: `Document ${d.title}`, id: d.id, getItems: loadDocuments, persist: onChange,
+                })} />
             </div>
           ))}
         </div>
@@ -349,7 +378,8 @@ function DocumentsSection({ documents, onChange }: {
 
 /* ---------------- Closed days (weekly repeating) ---------------- */
 
-function ClosedSection({ rules, onChange }: {
+function ClosedSection({ recorder, rules, onChange }: {
+  recorder: string;
   rules: WeeklyClosedRule[]; onChange: (next: WeeklyClosedRule[]) => void;
 }) {
   const [weekdays, setWeekdays] = useState<number[]>([]);
@@ -387,7 +417,10 @@ function ClosedSection({ rules, onChange }: {
                 </p>
               )}
             </div>
-            <DeleteButton label="Delete weekly closure" onClick={() => onChange(rules.filter((x) => x.id !== r.id))} />
+            <DeleteButton label="Delete weekly closure" onClick={() => deleteAdminItem(recorder, {
+              what: `Weekly closure (${r.weekdays.map((d) => WEEKDAY_LABELS[d]).join(', ')}${r.note ? ` — ${r.note}` : ''})`,
+              id: r.id, getItems: loadWeeklyClosedRules, persist: onChange,
+            })} />
           </div>
         ))}
         {upcoming.length > 0 && (
@@ -534,7 +567,8 @@ function TeamSection({ staff, training, recorder, teamAccess, reviews, assignmen
 
 /* ---------------- Task templates ---------------- */
 
-function TasksSection({ templates, onChange }: {
+function TasksSection({ recorder, templates, onChange }: {
+  recorder: string;
   templates: AdminTaskTemplate[]; onChange: (next: AdminTaskTemplate[]) => void;
 }) {
   const [form, setForm] = useState({
@@ -565,7 +599,9 @@ function TasksSection({ templates, onChange }: {
                   {task.active ? 'Deactivate' : 'Activate'}
                 </button>
                 <DeleteButton label={`Delete task ${task.name}`}
-                  onClick={() => onChange(templates.filter((t) => t.id !== task.id))} />
+                  onClick={() => deleteAdminItem(recorder, {
+                    what: `Task template ${task.name}`, id: task.id, getItems: loadTaskTemplates, persist: onChange,
+                  })} />
               </div>
             </div>
           ))}

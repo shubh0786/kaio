@@ -7,6 +7,8 @@ import { KAIO_SCHEMA_VERSION, saveStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { clearTodaysRecords, enterDemoMode, exitDemoMode, fullReset, isDemoVenueActive } from '../lib/demoMode';
 import { displayPhoto } from '../lib/kaioPhotos';
+import { toast } from '../lib/toast';
+import { expireAllPendingDeletes } from '../lib/undoDelete';
 
 /**
  * Demo venue / reset card — Settings only, for trials and training.
@@ -32,34 +34,47 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
   const startDemo = () => {
     setError('');
     try {
+      // Finalise undoable deletes so a stale Undo cannot write a real
+      // record into the demo data (or vice versa on exit).
+      expireAllPendingDeletes();
       enterDemoMode();
       reloadTo('guided');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Demo mode could not be started. Nothing was changed.');
+      const msg = e instanceof Error ? e.message : 'Demo mode could not be started. Nothing was changed.';
+      setError(msg);
+      toast.error(msg);
     }
   };
 
   const exitDemo = () => {
     setError('');
     try {
+      expireAllPendingDeletes();
       exitDemoMode();
       reloadTo('today');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Your real data could not be restored yet. Your snapshot is still saved.');
+      const msg = e instanceof Error ? e.message : 'Your real data could not be restored yet. Your snapshot is still saved.';
+      setError(msg);
+      toast.error(msg);
     }
   };
 
   const clearToday = () => {
     setError('');
     try {
+      expireAllPendingDeletes();
       const { removed } = clearTodaysRecords();
-      setNotice(removed === 0
+      const msg = removed === 0
         ? 'No records dated today were found — checks are already due.'
-        : `Removed ${removed} record${removed === 1 ? '' : 's'} dated today. Guided checks are due again.`);
+        : `Removed ${removed} record${removed === 1 ? '' : 's'} dated today. Guided checks are due again.`;
+      setNotice(msg);
+      toast.success(msg);
       setConfirmClear(false);
       setTimeout(() => reloadTo('guided'), 900);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Today’s records could not be cleared.');
+      const msg = e instanceof Error ? e.message : 'Today’s records could not be cleared.';
+      setError(msg);
+      toast.error(msg);
     }
   };
 
@@ -84,9 +99,11 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
     URL.revokeObjectURL(url);
     saveStr(STORAGE_KEYS.lastBackupAt, new Date().toISOString());
     setBackedUp(true);
+    toast.success('Backup downloaded');
   };
 
   const doFullReset = () => {
+    expireAllPendingDeletes();
     fullReset();
     window.location.hash = '#/app/today';
     window.location.reload();

@@ -1,0 +1,51 @@
+# Dependabot version updates for Kaio.
+#
+# Policy:
+# - Weekly checks (Monday morning NZ time) for npm and GitHub Actions.
+# - Minor + patch updates are grouped into a single PR per ecosystem, so
+#   routine bumps land as one reviewable, CI-checked change.
+# - Major updates are deliberately NOT grouped and NOT ignored: each major
+#   (React, Vite, Tailwind, ...) gets its own PR so breaking changes are
+#   reviewed one at a time instead of being silently skipped forever.
+# - open-pull-requests-limit caps noise; security updates are opened by
+#   Dependabot separately and are not counted against this limit.
+# - Nothing auto-merges: every PR still needs a human merge after CI passes.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Pacific/Auckland"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+      include: "scope"
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Pacific/Auckland"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"

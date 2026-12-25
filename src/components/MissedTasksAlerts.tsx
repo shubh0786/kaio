@@ -5,6 +5,7 @@ import { format, parseISO } from 'date-fns';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { summarizeOverdue } from '../lib/reminders';
 import { OverdueReminderBanner } from './OverdueReminders';
+import { toast } from '../lib/toast';
 
 const KEY = STORAGE_KEYS.missedTasks;
 
@@ -69,8 +70,6 @@ function defaultData(): MissedCategory[] {
   ];
 }
 
-type Toast = { id: string; title: string; body: string };
-
 type Props = { onClose: () => void };
 
 export default function MissedTasksAlerts({ onClose }: Props) {
@@ -83,7 +82,6 @@ export default function MissedTasksAlerts({ onClose }: Props) {
   const [modal, setModal] = useState<{ cat: MissedCategory; task: MissedTaskRow } | null>(null);
   const [performedDate, setPerformedDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [note, setNote] = useState('');
-  const [toasts, setToasts] = useState<Toast[]>([]);
 
   const persist = useCallback((next: MissedCategory[]) => {
     setCategories(next);
@@ -109,14 +107,6 @@ export default function MissedTasksAlerts({ onClose }: Props) {
     dueToday: 0,
   });
 
-  const pushToast = (t: Omit<Toast, 'id'>) => {
-    const id = crypto.randomUUID();
-    setToasts((x) => [...x, { ...t, id }]);
-    setTimeout(() => setToasts((x) => x.filter((o) => o.id !== id)), 4500);
-  };
-
-  const dismissToast = (id: string) => setToasts((x) => x.filter((o) => o.id !== id));
-
   const moveToDiary = () => {
     if (!modal) return;
     const moves = load<DiaryMove[]>(DIARY_MOVES_KEY, []);
@@ -137,10 +127,12 @@ export default function MissedTasksAlerts({ onClose }: Props) {
       .filter((c) => c.tasks.length > 0);
     persist(nextCats);
 
-    pushToast({
-      title: 'Task moved to diary',
-      body: `Task '${modal.task.name}' has been moved to your diary`,
-    });
+    // Shared toast viewport (bottom-centre, above this full-screen view)
+    // replaces the old local top-right toast stack; message unchanged.
+    toast.success(
+      `Task moved to diary — Task '${modal.task.name}' has been moved to your diary`,
+      { duration: 4500 },
+    );
     setModal(null);
     setNote('');
   };
@@ -282,22 +274,6 @@ export default function MissedTasksAlerts({ onClose }: Props) {
         </>
       )}
 
-      <div className="fixed top-20 right-4 z-[130] flex flex-col gap-2 max-w-[320px] pointer-events-none">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className="pointer-events-auto rounded-lg border p-3 shadow-lg text-sm relative overflow-hidden"
-            style={{ background: '#1c242d', borderColor: '#2c3642' }}
-          >
-            <button type="button" onClick={() => dismissToast(t.id)} className="absolute top-2 right-2 opacity-50 hover:opacity-100" aria-label="Dismiss">
-              <X size={14} />
-            </button>
-            <p className="font-semibold pr-6">{t.title}</p>
-            <p className="text-xs opacity-80 mt-1">{t.body}</p>
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-green-500/80 animate-pulse" />
-          </div>
-        ))}
-      </div>
     </div>
   );
 }

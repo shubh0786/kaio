@@ -7,6 +7,9 @@ import {
   inferProfile, loadMenu, saveMenu, seedDemoMenu,
   type Allergen, type DietaryTag, type MenuItem,
 } from '../lib/menuAssistant';
+import { deleteListItemWithUndo } from '../lib/undoDelete';
+import { appendAudit } from '../lib/auditTrail';
+import { pinSessionSignOff } from '../lib/pinAuth';
 
 /**
  * Manager menu setup.
@@ -352,9 +355,25 @@ export function MenuSetup() {
   };
 
   const deleteItem = (item: MenuItem) => {
-    if (!window.confirm(`Delete “${item.name}” from the menu? This can't be undone.`)) return;
-    persist(items.filter((entry) => entry.id !== item.id));
-    setMessage(`Deleted “${item.name}”.`);
+    // No recorder prop reaches this screen, so only audit when a PIN
+    // session identifies the actor — never invent an identity.
+    const signOff = pinSessionSignOff();
+    deleteListItemWithUndo({
+      label: item.name,
+      id: item.id,
+      getItems: () => loadMenu(),
+      persist,
+      onDelete: (removed) => {
+        if (signOff) {
+          appendAudit(signOff, 'menu', removed.id, 'delete', `Menu item deleted: ${removed.name}`);
+        }
+      },
+      onUndo: (removed) => {
+        if (signOff) {
+          appendAudit(signOff, 'menu', removed.id, 'create', `Menu item restored (undo delete): ${removed.name}`);
+        }
+      },
+    });
   };
 
   const loadDemo = () => {

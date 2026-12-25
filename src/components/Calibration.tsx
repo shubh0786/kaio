@@ -8,6 +8,10 @@ import { format } from 'date-fns';
 import { loadPdfTools, addPdfTitle, TABLE_HEAD_STYLE } from '../lib/exportPdf';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { compressPhotoToDataUrl, PHOTO_ACCEPT, PhotoError } from '../lib/photo';
+import { deleteListItemWithUndo } from '../lib/undoDelete';
+import { appendAudit } from '../lib/auditTrail';
+import { unsignedSignOff } from '../lib/pinAuth';
+import { toast } from '../lib/toast';
 
 interface CalibrationRecord {
   id: string;
@@ -76,13 +80,26 @@ export default function Calibration({ recorder }: { recorder: string }) {
     const updated = [entry, ...records];
     setRecords(updated);
     save(STORAGE_KEY, updated);
+    toast.success(`Calibration saved for ${entry.thermometerId}`);
     setShowSheet(false);
   };
 
   const deleteRecord = (id: string) => {
-    const updated = records.filter((r) => r.id !== id);
-    setRecords(updated);
-    save(STORAGE_KEY, updated);
+    const thermometerId = records.find((r) => r.id === id)?.thermometerId;
+    deleteListItemWithUndo({
+      label: thermometerId ? `Calibration record for ${thermometerId}` : 'Calibration record',
+      id,
+      getItems: () => load<CalibrationRecord[]>(STORAGE_KEY, []),
+      persist: (next) => { setRecords(next); save(STORAGE_KEY, next); },
+      onDelete: (removed) => appendAudit(
+        unsignedSignOff(recorder), 'calibration', removed.id, 'delete',
+        `Calibration record deleted: ${removed.thermometerId} (${removed.date}, ice ${removed.icePointReading}°C, boil ${removed.boilingPointReading}°C, recorded by ${removed.recorder || 'not recorded'})`,
+      ),
+      onUndo: (removed) => appendAudit(
+        unsignedSignOff(recorder), 'calibration', removed.id, 'create',
+        `Calibration record restored (undo delete): ${removed.thermometerId} (${removed.date}, ice ${removed.icePointReading}°C, boil ${removed.boilingPointReading}°C, recorded by ${removed.recorder || 'not recorded'})`,
+      ),
+    });
   };
 
   // Compress + size-cap before storing, like cleaning/evidence photos:

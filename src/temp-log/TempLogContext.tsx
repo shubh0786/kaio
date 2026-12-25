@@ -7,6 +7,9 @@ import { saveAs } from 'file-saver';
 import { useLocalStorage } from './useLocalStorage';
 import { lastAutoTableY } from '../lib/exportPdf';
 import { isDemoMode } from '../lib/storage';
+import { deleteWithUndo } from '../lib/undoDelete';
+import { appendAudit } from '../lib/auditTrail';
+import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 import type { Unit, TemperatureRecord, DailyNote, TempScreen } from './types';
 
 function migrateUnits(raw: unknown[]): Unit[] {
@@ -87,10 +90,45 @@ export function TempLogProvider({ recorder, children }: Props) {
   }, [setUnits]);
 
   const deleteUnit = useCallback((id: string) => {
-    if (!confirm('Delete this unit and all its records?')) return;
-    setUnits(prev => prev.filter(u => u.id !== id));
-    setRecords(prev => prev.filter(r => r.unitId !== id));
-  }, [setUnits, setRecords]);
+    const unitIndex = units.findIndex(u => u.id === id);
+    if (unitIndex === -1) return;
+    const unit = units[unitIndex];
+    // Snapshot the cascade (unit + its records, with positions) so undo
+    // restores exactly what was removed, even if other units/records
+    // were added during the undo window.
+    const removedRecords = records
+      .map((record, index) => ({ record, index }))
+      .filter(({ record }) => record.unitId === id);
+    const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
+    deleteWithUndo({
+      label: unit.name,
+      message: `${unit.name} and its temperature records deleted`,
+      remove: () => {
+        setUnits(prev => prev.filter(u => u.id !== id));
+        setRecords(prev => prev.filter(r => r.unitId !== id));
+      },
+      restore: () => {
+        setUnits(prev => {
+          if (prev.some(u => u.id === id)) return prev;
+          const next = [...prev];
+          next.splice(Math.min(unitIndex, next.length), 0, unit);
+          return next;
+        });
+        setRecords(prev => {
+          const next = [...prev];
+          for (const { record, index } of removedRecords) {
+            if (next.some(r => r.unitId === record.unitId && r.date === record.date)) continue;
+            next.splice(Math.min(index, next.length), 0, record);
+          }
+          return next;
+        });
+      },
+      onDelete: () => appendAudit(signOff, 'temps', id, 'delete',
+        `Unit deleted: ${unit.name} (${removedRecords.length} temperature record${removedRecords.length === 1 ? '' : 's'})`),
+      onUndo: () => appendAudit(signOff, 'temps', id, 'create',
+        `Unit restored (undo delete): ${unit.name} (${removedRecords.length} temperature record${removedRecords.length === 1 ? '' : 's'})`),
+    });
+  }, [units, records, recorder, setUnits, setRecords]);
 
   const getTemp = useCallback((uid: string, date: string) =>
     records.find(r => r.unitId === uid && r.date === date)?.temperature || ''

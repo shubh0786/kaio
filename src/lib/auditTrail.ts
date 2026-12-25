@@ -61,6 +61,20 @@ export const AUDIT_MODULE_LABELS: Record<string, string> = {
   diary: 'Daily diary',
   cleaning: 'Cleaning & maintenance',
   'chomp-records': 'Chomp records',
+  allergens: 'Allergens & menu',
+  menu: 'Menu setup',
+  calibration: 'Calibration',
+  cooking: 'Cooking validation',
+  cooling: 'Cooling records',
+  suppliers: 'Suppliers & deliveries',
+  complaints: 'Customer complaints',
+  incidents: 'Incidents',
+  reviews: 'Four-week reviews',
+  training: 'Staff training',
+  sickness: 'Sickness log',
+  'chomp-admin': 'Chomp admin',
+  certificates: 'Certificates',
+  'closed-days': 'Closed days',
 };
 
 /** Known audit modules, in viewer-filter order (even before any entry exists). */

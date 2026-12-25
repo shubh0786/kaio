@@ -70,7 +70,10 @@ export function StaffModeCard({ onEnterStaffMode }: { onEnterStaffMode: () => vo
               <button
                 type="button"
                 aria-label="Remove manager PIN"
-                onClick={() => { removeManagerPin(); setPinSet(false); setMsg('Manager PIN removed.'); }}
+                onClick={() => {
+                  if (!confirm('Remove the manager PIN? Anyone will be able to exit Staff mode.')) return;
+                  removeManagerPin(); setPinSet(false); setMsg('Manager PIN removed.');
+                }}
                 style={{ color: '#ef4444' }}
               >
                 <Trash2 size={18} />

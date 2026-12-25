@@ -761,7 +761,7 @@ function CustomerQrSection({ items }: { items: MenuItem[] }) {
             />
           ) : (
             <div
-              className="flex min-h-[180px] items-center justify-center rounded-xl p-4 text-center text-sm"
+              className="flex min-h-[120px] items-center justify-center rounded-xl p-4 text-center text-sm"
               style={{ background: 'var(--kaio-surface-muted)', color: 'var(--kaio-text-muted)' }}
             >
               {link.url.length > 2000
@@ -979,7 +979,7 @@ function AskScreen({
   };
 
   return (
-    <div className="kv-page mx-auto w-full min-w-0 max-w-2xl px-3 pb-8 pt-5 min-[400px]:px-4 sm:px-6 sm:pt-6 md:pb-10">
+    <div className="kv-page mx-auto w-full min-w-0 max-w-2xl px-3 pb-2 pt-5 min-[400px]:px-4 sm:px-6 sm:pt-6 md:pb-10">
       <header className="min-w-0">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -1120,7 +1120,10 @@ function AskScreen({
           })}
         </div>
 
-        <div className="mt-4 flex gap-2">
+        <div
+          className="mt-4 flex gap-2 max-md:sticky max-md:z-30 max-md:rounded-2xl max-md:p-2"
+          style={{ bottom: 'calc(76px + env(safe-area-inset-bottom, 0px))', background: 'var(--kaio-surface)' }}
+        >
           <Button
             size="lg"
             block

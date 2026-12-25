@@ -8,6 +8,7 @@ import { unsignedSignOff } from '../lib/pinAuth';
 import CleaningMap from './CleaningMap';
 import { LateEntryField } from './LateEntryField';
 import { lateReasonRequired, validateLateEntry, withLateAuditDetail } from '../lib/lateEntry';
+import { deleteListItemWithUndo } from '../lib/undoDelete';
 
 interface CleaningEntry {
   id: string;
@@ -102,33 +103,49 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
   // No edit UI here — delete is the only way to change the log, so audit
   // it: removing an entry must not silently erase its history.
   const deleteCleaning = (id: string) => {
-    const removed = cleaningEntries.find((e) => e.id === id);
-    if (!removed) return;
-    const updated = cleaningEntries.filter((e) => e.id !== id);
-    setCleaningEntries(updated);
-    save(CLEANING_KEY, updated);
-    appendAudit(
-      unsignedSignOff(recorder),
-      'cleaning',
-      removed.id,
-      'delete',
-      `Cleaning entry deleted: ${removed.task} (${removed.date}, cleaned by ${removed.cleanedBy || 'not recorded'})`,
-    );
+    deleteListItemWithUndo({
+      label: cleaningEntries.find((e) => e.id === id)?.task ?? 'Cleaning entry',
+      id,
+      getItems: () => load<CleaningEntry[]>(CLEANING_KEY, []),
+      persist: (next) => { setCleaningEntries(next); save(CLEANING_KEY, next); },
+      onDelete: (removed) => appendAudit(
+        unsignedSignOff(recorder),
+        'cleaning',
+        removed.id,
+        'delete',
+        `Cleaning entry deleted: ${removed.task} (${removed.date}, cleaned by ${removed.cleanedBy || 'not recorded'})`,
+      ),
+      onUndo: (removed) => appendAudit(
+        unsignedSignOff(recorder),
+        'cleaning',
+        removed.id,
+        'create',
+        `Cleaning entry restored (undo delete): ${removed.task} (${removed.date}, cleaned by ${removed.cleanedBy || 'not recorded'})`,
+      ),
+    });
   };
 
   const deleteMaintenance = (id: string) => {
-    const removed = maintenanceEntries.find((e) => e.id === id);
-    if (!removed) return;
-    const updated = maintenanceEntries.filter((e) => e.id !== id);
-    setMaintenanceEntries(updated);
-    save(MAINTENANCE_KEY, updated);
-    appendAudit(
-      unsignedSignOff(recorder),
-      'cleaning',
-      removed.id,
-      'delete',
-      `Maintenance entry deleted: ${removed.task} (${removed.date}, completed by ${removed.completedBy || 'not recorded'})`,
-    );
+    deleteListItemWithUndo({
+      label: maintenanceEntries.find((e) => e.id === id)?.task ?? 'Maintenance entry',
+      id,
+      getItems: () => load<MaintenanceEntry[]>(MAINTENANCE_KEY, []),
+      persist: (next) => { setMaintenanceEntries(next); save(MAINTENANCE_KEY, next); },
+      onDelete: (removed) => appendAudit(
+        unsignedSignOff(recorder),
+        'cleaning',
+        removed.id,
+        'delete',
+        `Maintenance entry deleted: ${removed.task} (${removed.date}, completed by ${removed.completedBy || 'not recorded'})`,
+      ),
+      onUndo: (removed) => appendAudit(
+        unsignedSignOff(recorder),
+        'cleaning',
+        removed.id,
+        'create',
+        `Maintenance entry restored (undo delete): ${removed.task} (${removed.date}, completed by ${removed.completedBy || 'not recorded'})`,
+      ),
+    });
   };
 
   const handleSubmit = () => {

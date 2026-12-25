@@ -1,4 +1,4 @@
-import { useId, type CSSProperties, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import '../styles/visuals.css';
 
 /* ============================================================
@@ -13,12 +13,6 @@ import '../styles/visuals.css';
 export type VisualTone = 'good' | 'warn' | 'bad' | 'neutral';
 export type EmptySceneVariant = 'clipboard' | 'fridge' | 'shield' | 'chart';
 
-const TONE_STOPS: Record<VisualTone, [string, string]> = {
-  good: ['#0d9488', '#22c55e'],
-  warn: ['#d97706', '#f59e0b'],
-  bad: ['#dc2626', '#ef4444'],
-  neutral: ['#0d9488', '#22d3ee'],
-};
 const TONE_COLOUR: Record<VisualTone, string> = {
   good: '#22c55e',
   warn: '#f59e0b',
@@ -45,9 +39,11 @@ export function GlowBackdrop({
 }
 
 /**
- * Animated compliance ring: gradient arc draws in on mount and
- * transitions when pct changes, with a soft pulsing halo.
- * Centre content (value/label) is real text supplied by caller.
+ * Compliance ring — same construction as Staff mode's SunRing
+ * (which renders correctly): solid tone arc, dasharray maths in
+ * px space, explicit square sizing. No gradient, halo or filter:
+ * those filled the whole box orange on Today. Container is hard-
+ * capped so no stylesheet rule can stretch it viewport-tall.
  */
 export function ComplianceRing({
   pct,
@@ -62,44 +58,65 @@ export function ComplianceRing({
   strokeWidth?: number;
   children?: ReactNode;
 }) {
-  const uid = useId().replace(/:/g, '');
   const value = clampPct(pct);
-  const r = 50 - strokeWidth / 2 - 2;
-  const [from, to] = TONE_STOPS[tone];
+  const r = (size - strokeWidth) / 2;
+  const c = 2 * Math.PI * r;
+  const colour = tone === 'warn' ? '#f59e0b' : TONE_COLOUR[tone];
   return (
-    <div className="kv-ring" data-tone={tone} style={{ width: size, height: size }}>
-      <span className="kv-ring-halo" aria-hidden="true" />
+    <div
+      className="kv-ring"
+      data-tone={tone}
+      style={{
+        position: 'relative',
+        width: size,
+        height: size,
+        minWidth: size,
+        minHeight: size,
+        maxWidth: size,
+        maxHeight: size,
+        aspectRatio: '1 / 1',
+        flexShrink: 0,
+        background: 'transparent',
+      }}
+    >
       <svg
-        className="kv-illustration"
         width={size}
         height={size}
-        viewBox="0 0 100 100"
+        viewBox={`0 0 ${size} ${size}`}
         aria-hidden="true"
         focusable="false"
+        style={{
+          display: 'block',
+          width: size,
+          height: size,
+          maxWidth: size,
+          maxHeight: size,
+          background: 'transparent',
+          transform: 'rotate(-90deg)',
+        }}
       >
-        <defs>
-          <linearGradient id={`kv-ring-${uid}`} x1="0%" y1="100%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor={from} />
-            <stop offset="55%" stopColor={to} />
-            <stop offset="100%" stopColor={tone === 'neutral' || tone === 'good' ? '#22d3ee' : to} />
-          </linearGradient>
-        </defs>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth={strokeWidth} />
         <circle
-          cx="50" cy="50" r={r} fill="none"
-          stroke="var(--bg-alt)" strokeWidth={strokeWidth}
-        />
-        <circle
-          className="kv-ring-arc"
-          cx="50" cy="50" r={r} fill="none"
-          stroke={`url(#kv-ring-${uid})`}
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          pathLength={100}
-          transform="rotate(-90 50 50)"
-          style={{ '--kv-ring-offset': `${100 - value}` } as CSSProperties}
+          cx={size / 2} cy={size / 2} r={r} fill="none"
+          stroke={colour} strokeWidth={strokeWidth} strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c - (value / 100) * c}
+          style={{ transition: 'stroke-dashoffset 0.8s cubic-bezier(0.22, 1, 0.36, 1)' }}
         />
       </svg>
-      {children != null && <div className="kv-ring-centre">{children}</div>}
+      {children != null && (
+        <div
+          className="kv-ring-centre"
+          style={{
+            position: 'absolute', inset: 0,
+            display: 'flex', flexDirection: 'column',
+            alignItems: 'center', justifyContent: 'center', gap: 2,
+            textAlign: 'center', pointerEvents: 'none',
+          }}
+        >
+          {children}
+        </div>
+      )}
     </div>
   );
 }

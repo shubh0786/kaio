@@ -273,6 +273,6 @@
   .kv-glow-blob-b { width: 240px; height: 240px; }
 }
 
-.kv-ring{background:transparent}
-.kv-ring svg{display:block;background:transparent;overflow:visible}
+.kv-ring{background:transparent;aspect-ratio:1/1;max-height:160px}
+.kv-ring svg{display:block;background:transparent;overflow:hidden;max-height:160px}
 .kv-ring-halo{display:none}

@@ -4,6 +4,9 @@ import { Plus, Trash2, Users, BookOpen, Thermometer, ChevronRight, Grid, FileDow
 import { format } from 'date-fns';
 import { loadPdfTools, addPdfTitle, TABLE_HEAD_STYLE, lastAutoTableY } from '../lib/exportPdf';
 import { STORAGE_KEYS } from '../lib/storageKeys';
+import { deleteListItemWithUndo } from '../lib/undoDelete';
+import { appendAudit } from '../lib/auditTrail';
+import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 
 const TFCP_TOPICS = [
   'Temperature control (fridge/chiller)',
@@ -67,7 +70,6 @@ export default function StaffTraining({
   onLeaveAudit?: () => void;
   venueTitle?: string;
 }) {
-  void recorder;
   const [tab, setTab] = useState<Tab>('staff');
   const [staff, setStaff] = useState<StaffMember[]>(() => load(STAFF_KEY, []));
   const [training, setTraining] = useState<TrainingRecord[]>(() => {
@@ -101,6 +103,8 @@ export default function StaffTraining({
   };
 
   const deleteStaff = (id: string) => {
+    const name = staff.find((s) => s.id === id)?.name ?? 'this staff member';
+    if (!confirm(`Delete ${name}? Their training records will stay on file.`)) return;
     const updated = staff.filter((s) => s.id !== id);
     setStaff(updated);
     save(STAFF_KEY, updated);
@@ -128,9 +132,18 @@ export default function StaffTraining({
   };
 
   const deleteTraining = (id: string) => {
-    const updated = training.filter((t) => t.id !== id);
-    setTraining(updated);
-    save(TRAINING_KEY, updated);
+    const topic = training.find((t) => t.id === id)?.topic ?? 'training';
+    const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
+    deleteListItemWithUndo({
+      label: `Training record (${topic})`,
+      id,
+      getItems: () => load<TrainingRecord[]>(TRAINING_KEY, []).map((t) => ({ ...t, competent: t.competent ?? true })),
+      persist: (next) => { setTraining(next); save(TRAINING_KEY, next); },
+      onDelete: (removed) => appendAudit(signOff, 'training', removed.id, 'delete',
+        `Training record deleted: ${removed.topic} — ${removed.staffName} ${removed.date}`),
+      onUndo: (removed) => appendAudit(signOff, 'training', removed.id, 'create',
+        `Training record restored (undo delete): ${removed.topic} — ${removed.staffName} ${removed.date}`),
+    });
   };
 
   const addSickness = () => {
@@ -143,9 +156,18 @@ export default function StaffTraining({
   };
 
   const deleteSickness = (id: string) => {
-    const updated = sickness.filter((s) => s.id !== id);
-    setSickness(updated);
-    save(SICKNESS_KEY, updated);
+    const name = sickness.find((s) => s.id === id)?.name ?? 'staff member';
+    const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
+    deleteListItemWithUndo({
+      label: `Sickness record (${name})`,
+      id,
+      getItems: () => load<SicknessRecord[]>(SICKNESS_KEY, []),
+      persist: (next) => { setSickness(next); save(SICKNESS_KEY, next); },
+      onDelete: (removed) => appendAudit(signOff, 'sickness', removed.id, 'delete',
+        `Sickness record deleted: ${removed.name} ${removed.date} — ${removed.symptoms}`),
+      onUndo: (removed) => appendAudit(signOff, 'sickness', removed.id, 'create',
+        `Sickness record restored (undo delete): ${removed.name} ${removed.date} — ${removed.symptoms}`),
+    });
   };
 
   const handleSubmit = () => {

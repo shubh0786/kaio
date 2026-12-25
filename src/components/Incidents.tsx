@@ -3,6 +3,9 @@ import { load, save } from '../lib/storage';
 import { Plus, ChevronDown, ChevronUp } from 'lucide-react';
 import { format } from 'date-fns';
 import { STORAGE_KEYS } from '../lib/storageKeys';
+import { deleteListItemWithUndo } from '../lib/undoDelete';
+import { appendAudit } from '../lib/auditTrail';
+import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 
 interface Incident {
   id: string;
@@ -48,9 +51,18 @@ export default function Incidents({ recorder }: { recorder: string }) {
   };
 
   const deleteIncident = (id: string) => {
-    const updated = incidents.filter((i) => i.id !== id);
-    setIncidents(updated);
-    save(STORAGE_KEY, updated);
+    const date = incidents.find((i) => i.id === id)?.date ?? '';
+    const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
+    deleteListItemWithUndo({
+      label: date ? `Incident ${date}` : 'Incident',
+      id,
+      getItems: () => load<Incident[]>(STORAGE_KEY, []),
+      persist: (next) => { setIncidents(next); save(STORAGE_KEY, next); },
+      onDelete: (removed) => appendAudit(signOff, 'incidents', removed.id, 'delete',
+        `Incident deleted: ${removed.date} — ${removed.whatWentWrong}`),
+      onUndo: (removed) => appendAudit(signOff, 'incidents', removed.id, 'create',
+        `Incident restored (undo delete): ${removed.date} — ${removed.whatWentWrong}`),
+    });
   };
 
   const set = (field: string, value: string) => setForm((f) => ({ ...f, [field]: value }));

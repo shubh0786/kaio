@@ -7,6 +7,9 @@ import {
 import { format } from 'date-fns';
 import { loadPdfTools, addPdfTitle, TABLE_HEAD_STYLE, lastAutoTableY } from '../lib/exportPdf';
 import { STORAGE_KEYS } from '../lib/storageKeys';
+import { deleteListItemWithUndo, deleteWithUndo } from '../lib/undoDelete';
+import { appendAudit } from '../lib/auditTrail';
+import { unsignedSignOff } from '../lib/pinAuth';
 
 interface CoolingAttempt {
   date: string;
@@ -124,8 +127,22 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
   };
 
   const deleteDish = (id: string) => {
-    if (!confirm('Delete this dish and all its cooling attempts?')) return;
-    persistMethods(methods.filter(m => m.id !== id));
+    // Weekly checks for the dish are left as-is (existing orphan
+    // behaviour); only the dish snapshot is restored on undo.
+    deleteListItemWithUndo({
+      label: methods.find(m => m.id === id)?.dishName ?? 'Cooling dish',
+      id,
+      getItems: () => load<CoolingMethod[]>(METHODS_KEY, []),
+      persist: persistMethods,
+      onDelete: (removed) => appendAudit(
+        unsignedSignOff(recorder), 'cooling', removed.id, 'delete',
+        `Cooling dish deleted: ${removed.dishName} (${removed.attempts.length} attempt${removed.attempts.length === 1 ? '' : 's'})`,
+      ),
+      onUndo: (removed) => appendAudit(
+        unsignedSignOff(recorder), 'cooling', removed.id, 'create',
+        `Cooling dish restored (undo delete): ${removed.dishName} (${removed.attempts.length} attempt${removed.attempts.length === 1 ? '' : 's'})`,
+      ),
+    });
   };
 
   const saveAttempt = () => {
@@ -142,12 +159,37 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
   };
 
   const deleteAttempt = (dishId: string, idx: number) => {
-    persistMethods(methods.map(m => {
-      if (m.id !== dishId) return m;
-      const updated = { ...m, attempts: m.attempts.filter((_, i) => i !== idx) };
-      if (updated.attempts.length < 3) updated.provenDate = '';
-      return updated;
-    }));
+    // Snapshot the whole dish so undo also restores provenDate, which
+    // deleting an attempt may have cleared.
+    const dish = load<CoolingMethod[]>(METHODS_KEY, []).find(m => m.id === dishId);
+    const attempt = dish?.attempts[idx];
+    if (!dish || !attempt) return;
+    const dishSnapshot = JSON.parse(JSON.stringify(dish)) as CoolingMethod;
+    const detail = `${dish.dishName} attempt ${idx + 1} (${attempt.date}, recorded by ${attempt.recorder || 'not recorded'})`;
+    deleteWithUndo({
+      label: `${dish.dishName} attempt ${idx + 1}`,
+      remove: () => {
+        persistMethods(load<CoolingMethod[]>(METHODS_KEY, []).map(m => {
+          if (m.id !== dishId) return m;
+          const updated = { ...m, attempts: m.attempts.filter((_, i) => i !== idx) };
+          if (updated.attempts.length < 3) updated.provenDate = '';
+          return updated;
+        }));
+      },
+      restore: () => {
+        persistMethods(load<CoolingMethod[]>(METHODS_KEY, []).map(m => (
+          m.id === dishId ? dishSnapshot : m
+        )));
+      },
+      onDelete: () => appendAudit(
+        unsignedSignOff(recorder), 'cooling', dishId, 'delete',
+        `Cooling attempt deleted: ${detail}`,
+      ),
+      onUndo: () => appendAudit(
+        unsignedSignOff(recorder), 'cooling', dishId, 'create',
+        `Cooling attempt restored (undo delete): ${detail}`,
+      ),
+    });
   };
 
   const saveCheck = () => {
@@ -157,8 +199,22 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
   };
 
   const deleteCheck = (id: string) => {
-    if (!confirm('Delete this weekly check?')) return;
-    persistChecks(checks.filter(c => c.id !== id));
+    const check = checks.find(c => c.id === id);
+    const dishName = check ? methods.find(m => m.id === check.dishId)?.dishName : undefined;
+    deleteListItemWithUndo({
+      label: dishName ? `Weekly check for ${dishName}` : 'Weekly check',
+      id,
+      getItems: () => load<WeeklyCoolingCheck[]>(CHECKS_KEY, []),
+      persist: persistChecks,
+      onDelete: (removed) => appendAudit(
+        unsignedSignOff(recorder), 'cooling', removed.id, 'delete',
+        `Weekly cooling check deleted: ${dishName ?? 'unknown dish'} (${removed.date}, recorded by ${removed.recorder || 'not recorded'})`,
+      ),
+      onUndo: (removed) => appendAudit(
+        unsignedSignOff(recorder), 'cooling', removed.id, 'create',
+        `Weekly cooling check restored (undo delete): ${dishName ?? 'unknown dish'} (${removed.date}, recorded by ${removed.recorder || 'not recorded'})`,
+      ),
+    });
   };
 
   const getDishName = (id: string) => methods.find(m => m.id === id)?.dishName || 'Unknown';

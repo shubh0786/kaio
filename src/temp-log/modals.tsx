@@ -3,6 +3,7 @@ import { Plus, Pencil, Calendar, Trash2, Download, Upload, AlertTriangle, FileSp
 import { useTempLog } from './useTempLog';
 import { UNIT_PRESETS } from './types';
 import { format, startOfWeek, startOfMonth, endOfMonth, addDays, parseISO } from 'date-fns';
+import { expireAllPendingDeletes } from '../lib/undoDelete';
 
 function ModalShell({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
   return (
@@ -109,17 +110,36 @@ export function BackupRestoreModal({ onClose }: { onClose: () => void }) {
   const { exportBackup, importBackup } = useTempLog();
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  // A read backup file held back until the overwrite is confirmed —
+  // importing replaces all current units, temperatures and notes.
+  const [pendingImport, setPendingImport] = useState<{ json: string; fileName: string } | null>(null);
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    setStatus('idle');
+    setPendingImport(null);
     const reader = new FileReader();
     reader.onload = (ev) => {
-      const ok = typeof ev.target?.result === 'string' && importBackup(ev.target.result);
-      setStatus(ok ? 'success' : 'error');
-      if (ok) setTimeout(onClose, 1200);
+      if (typeof ev.target?.result !== 'string') {
+        setStatus('error');
+        return;
+      }
+      setPendingImport({ json: ev.target.result, fileName: file.name });
     };
+    reader.onerror = () => setStatus('error');
     reader.readAsText(file);
+  };
+  const confirmImport = () => {
+    if (!pendingImport) return;
+    const { json } = pendingImport;
+    setPendingImport(null);
+    // Finalise undoable deletes first so a stale Undo cannot resurrect a
+    // record into the restored data set.
+    expireAllPendingDeletes();
+    const ok = importBackup(json);
+    setStatus(ok ? 'success' : 'error');
+    if (ok) setTimeout(onClose, 1200);
   };
   return (
     <ModalShell onClose={onClose}>
@@ -132,6 +152,39 @@ export function BackupRestoreModal({ onClose }: { onClose: () => void }) {
           <Upload size={16} /> Restore from Backup
         </button>
         <input ref={fileRef} type="file" accept=".json" onChange={handleFile} className="hidden" />
+        {pendingImport && (
+          <div
+            role="alertdialog"
+            aria-labelledby="temp-restore-confirm-title"
+            aria-describedby="temp-restore-confirm-body"
+            className="rounded-xl p-4"
+            style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.35)' }}
+          >
+            <p id="temp-restore-confirm-title" className="text-sm font-bold mb-1" style={{ color: 'var(--text)' }}>
+              Replace current temperature data?
+            </p>
+            <p id="temp-restore-confirm-body" className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>
+              Restoring “{pendingImport.fileName}” will replace all current units, temperatures
+              and notes. This cannot be undone.
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setPendingImport(null)}
+                autoFocus
+                className="flex-1 min-h-[44px] px-4 text-sm font-semibold rounded-xl btn-outline"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmImport}
+                className="flex-1 min-h-[44px] px-4 text-sm font-bold rounded-xl text-white"
+                style={{ background: 'var(--kaio-red, #dc2626)' }}
+              >
+                Restore and overwrite
+              </button>
+            </div>
+          </div>
+        )}
         {status === 'success' && <p className="text-center text-sm font-bold text-green-500">Restored successfully!</p>}
         {status === 'error' && <p className="text-center text-sm font-bold text-red-400">Invalid backup file — nothing was changed.</p>}
       </div>

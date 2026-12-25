@@ -170,7 +170,8 @@ export default function TodayHome({
         {/* Café photo backdrop strip behind the header */}
         <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
           <img src={cafeHero.src} alt="" loading="lazy" decoding="async"
-            className="absolute inset-0 w-full h-full object-cover" style={{ opacity: 0.32 }} />
+            className="absolute inset-0 w-full h-full object-cover"
+            style={{ opacity: 0.32, position: 'absolute', inset: 0, width: '100%', height: '100%', maxHeight: '100%', objectFit: 'cover' }} />
           <div className="absolute inset-0"
             style={{ background: 'linear-gradient(180deg, rgba(6,42,60,0.50), rgba(6,42,60,0.94) 52%, #04222e 78%)' }} />
         </div>

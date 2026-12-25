@@ -3,15 +3,17 @@ import { format } from 'date-fns';
 import {
   AlertTriangle, Camera, CheckCircle2, ClipboardList, Plus, Trash2, X,
 } from 'lucide-react';
-import { load } from '../lib/storage';
+import { load, save } from '../lib/storage';
+import { deleteListItemWithUndo } from '../lib/undoDelete';
+import { appendAudit } from '../lib/auditTrail';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { pinsEnabled, pinSessionSignOff, unsignedSignOff, type SignOff } from '../lib/pinAuth';
 import PinSignOff from './PinSignOff';
 import { Reveal } from './motion';
 import {
-  CHOMP_KIND_LABELS, DIARY_TOPICS, addChompRecord, assessCalibration, assessCooling,
+  CHOMP_KEYS, CHOMP_KIND_LABELS, DIARY_TOPICS, addChompRecord, assessCalibration, assessCooling,
   assessHotHolding, assessMeatPoultry, assessReceivingItem, assessReheating,
-  deleteChompRecord, listChompRecords, newRecordId, summariseRecord, validateRecord,
+  listChompRecords, newRecordId, summariseRecord, validateRecord,
   type CalibrationMethod, type ChompKind, type ChompRecord, type DiaryTopic,
   type ReceivingItem, type StorageClass,
 } from '../lib/chompRecords';
@@ -90,6 +92,9 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
   const [errors, setErrors] = useState<string[]>([]);
   const [savedMsg, setSavedMsg] = useState('');
   const [pending, setPending] = useState<ChompRecord | null>(null);
+  // Tab currently on screen, so an undo landing after a tab switch saves
+  // the record back without overwriting the newly shown tab's list.
+  const kindRef = useRef<ChompKind>(initialKind);
 
   // Generic text fields, reset per tab; specialised state below.
   const [f, setF] = useState<Record<string, string>>({ date: today() });
@@ -108,6 +113,7 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
   }, []);
 
   const switchKind = (next: ChompKind) => {
+    kindRef.current = next;
     setKind(next);
     setRecords(listChompRecords(next));
     setF({ date: today() });
@@ -214,9 +220,21 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
   };
 
   const handleDelete = (id: string) => {
-    if (!confirm('Delete this record? The deletion is kept in the audit trail.')) return;
     const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
-    if (deleteChompRecord(kind, id, signOff)) setRecords(listChompRecords(kind));
+    const deletedKind = kind;
+    deleteListItemWithUndo({
+      label: `${CHOMP_KIND_LABELS[deletedKind]} record`,
+      id,
+      getItems: () => listChompRecords(deletedKind),
+      persist: (next) => {
+        save(CHOMP_KEYS[deletedKind], next);
+        if (kindRef.current === deletedKind) setRecords(next);
+      },
+      onDelete: (removed) => appendAudit(signOff, 'chomp-records', removed.id, 'delete',
+        `${CHOMP_KIND_LABELS[deletedKind]} deleted: ${summariseRecord(deletedKind, removed)}`),
+      onUndo: (removed) => appendAudit(signOff, 'chomp-records', removed.id, 'create',
+        `${CHOMP_KIND_LABELS[deletedKind]} restored (undo delete): ${summariseRecord(deletedKind, removed)}`),
+    });
   };
 
   /** Downscale before storing so photos don't blow the localStorage quota. */

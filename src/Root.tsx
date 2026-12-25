@@ -2,6 +2,15 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { getRoute, navigateTo, type KaioRoute } from './lib/route';
 import { ensureSchemaVersion, loadStr } from './lib/storage';
 import { STORAGE_KEYS } from './lib/storageKeys';
+import { Toasts } from './components/Toasts';
+import { BetaBadge } from './components/BetaBadge';
+import { toast } from './lib/toast';
+import { setDefaultUndoNotifier, toastNotifier } from './lib/undoDelete';
+
+// Undoable deletes raise their Undo affordance through the shared toast
+// viewport. Registered once at module level; re-registering the same
+// notifier (e.g. HMR) is harmless.
+setDefaultUndoNotifier(toastNotifier(toast.info));
 
 const LandingPage = lazy(() => import('./components/LandingPage'));
 const App = lazy(() => import('./App'));
@@ -41,8 +50,14 @@ export default function Root() {
   };
 
   return (
-    <Suspense fallback={<RouteLoader />}>
-      {customerAsk ? <CustomerAskView /> : route === 'app' ? <App /> : <LandingPage onEnterApp={enterApp} />}
-    </Suspense>
+    <>
+      <Suspense fallback={<RouteLoader />}>
+        {customerAsk ? <CustomerAskView /> : route === 'app' ? <App /> : <LandingPage onEnterApp={enterApp} />}
+      </Suspense>
+      {/* Siblings of the route Suspense so they show over every route and
+          full-screen overlay. BetaBadge renders nothing in live builds. */}
+      <Toasts />
+      <BetaBadge />
+    </>
   );
 }

@@ -4,17 +4,15 @@
     <meta charset="utf-8" />
     <title>Kaio — food safety, sorted.</title>
     <script>
-      // GitHub Pages SPA fallback — preserve deep links under /kaio/
+      // GitHub Pages fallback: redirect any unknown path under /kaio/ back to the
+      // app shell. Hash routing handles the rest client-side (no deep-link 404s).
       (function () {
-        var segmentCount = 1;
         var l = window.location;
-        l.replace(
-          l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') +
-          l.pathname.split('/').slice(0, 1 + segmentCount).join('/') + '/?/' +
-          l.pathname.slice(1).split('/').slice(segmentCount).join('/').replace(/&/g, '~and~') +
-          (l.search ? '&' + l.search.slice(1).replace(/&/g, '~and~') : '') +
-          l.hash
-        );
+        var parts = l.pathname.split('/');
+        // Keep beta testers in beta: /kaio/beta/<unknown> -> /kaio/beta/
+        var depth = parts[2] === 'beta' ? 3 : 2;
+        var base = parts.slice(0, depth).join('/') + '/';
+        l.replace(l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') + base + l.hash);
       })();
     </script>
   </head>

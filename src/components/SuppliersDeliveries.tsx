@@ -4,6 +4,10 @@ import { Plus, ChevronDown, ChevronUp, Truck, Building2, Pencil, Trash2, CheckCi
 import { format } from 'date-fns';
 import { loadPdfTools, addPdfTitle, TABLE_HEAD_STYLE } from '../lib/exportPdf';
 import { STORAGE_KEYS } from '../lib/storageKeys';
+import { deleteListItemWithUndo } from '../lib/undoDelete';
+import { toast } from '../lib/toast';
+import { appendAudit } from '../lib/auditTrail';
+import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 
 interface Supplier {
   id: string;
@@ -120,12 +124,21 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
       persistSuppliers([...suppliers, { ...supplierForm, id: crypto.randomUUID() }]);
     }
     setShowSheet(false);
+    toast.success(editingSupplier ? 'Supplier saved' : 'Supplier added');
   };
 
   const deleteSupplier = (id: string) => {
-    if (!confirm('Delete this supplier?')) return;
-    persistSuppliers(suppliers.filter(s => s.id !== id));
-    setShowSheet(false);
+    const name = suppliers.find(s => s.id === id)?.name ?? 'Supplier';
+    const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
+    const pending = deleteListItemWithUndo({
+      label: name,
+      id,
+      getItems: () => load<Supplier[]>(SUPPLIERS_KEY, []),
+      persist: persistSuppliers,
+      onDelete: (removed) => appendAudit(signOff, 'suppliers', removed.id, 'delete', `Supplier deleted: ${removed.name}`),
+      onUndo: (removed) => appendAudit(signOff, 'suppliers', removed.id, 'create', `Supplier restored (undo delete): ${removed.name}`),
+    });
+    if (pending) setShowSheet(false);
   };
 
   const saveDelivery = () => {
@@ -135,8 +148,17 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
   };
 
   const deleteDelivery = (id: string) => {
-    if (!confirm('Delete this delivery record?')) return;
-    persistDeliveries(deliveries.filter(d => d.id !== id));
+    const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
+    deleteListItemWithUndo({
+      label: 'Delivery record',
+      id,
+      getItems: () => load<DeliveryRecord[]>(DELIVERIES_KEY, []),
+      persist: persistDeliveries,
+      onDelete: (removed) => appendAudit(signOff, 'suppliers', removed.id, 'delete',
+        `Delivery record deleted: ${getSupplierName(removed.supplierId)} ${removed.date} — ${removed.itemsReceived}`),
+      onUndo: (removed) => appendAudit(signOff, 'suppliers', removed.id, 'create',
+        `Delivery record restored (undo delete): ${getSupplierName(removed.supplierId)} ${removed.date} — ${removed.itemsReceived}`),
+    });
   };
 
   const getSupplierName = (id: string) => suppliers.find(s => s.id === id)?.name || 'Unknown';

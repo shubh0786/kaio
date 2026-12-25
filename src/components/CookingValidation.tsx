@@ -4,6 +4,9 @@ import { Plus, ChevronDown, ChevronUp, Flame, CalendarDays, Trash2, CheckCircle2
 import { format } from 'date-fns';
 import { loadPdfTools, addPdfTitle, TABLE_HEAD_STYLE, lastAutoTableY } from '../lib/exportPdf';
 import { STORAGE_KEYS } from '../lib/storageKeys';
+import { deleteListItemWithUndo, deleteWithUndo } from '../lib/undoDelete';
+import { appendAudit } from '../lib/auditTrail';
+import { unsignedSignOff } from '../lib/pinAuth';
 
 interface CookingAttempt {
   date: string;
@@ -128,9 +131,50 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
   };
 
   const deleteMethod = (id: string) => {
-    if (!confirm('Delete this cooking method and all its attempts?')) return;
-    persistMethods(methods.filter(m => m.id !== id));
-    persistChecks(checks.filter(c => c.dishId !== id));
+    // Cascade: snapshot the method (with attempts) and its weekly checks
+    // (with positions) so undo restores both lists exactly.
+    const currentMethods = load<CookingMethod[]>(METHODS_KEY, []);
+    const methodIndex = currentMethods.findIndex(m => m.id === id);
+    if (methodIndex === -1) return;
+    const removedMethod = JSON.parse(JSON.stringify(currentMethods[methodIndex])) as CookingMethod;
+    const removedChecks = load<WeeklyCookingCheck[]>(CHECKS_KEY, [])
+      .map((check, index) => ({ check, index }))
+      .filter(({ check }) => check.dishId === id)
+      .map(({ check, index }) => ({
+        check: JSON.parse(JSON.stringify(check)) as WeeklyCookingCheck,
+        index,
+      }));
+    const detail = `${removedMethod.dishName} (${removedMethod.attempts.length} attempt${removedMethod.attempts.length === 1 ? '' : 's'}, ${removedChecks.length} weekly check${removedChecks.length === 1 ? '' : 's'})`;
+    deleteWithUndo({
+      label: removedMethod.dishName,
+      remove: () => {
+        persistMethods(load<CookingMethod[]>(METHODS_KEY, []).filter(m => m.id !== id));
+        persistChecks(load<WeeklyCookingCheck[]>(CHECKS_KEY, []).filter(c => c.dishId !== id));
+      },
+      restore: () => {
+        const latestMethods = load<CookingMethod[]>(METHODS_KEY, []);
+        if (!latestMethods.some(m => m.id === id)) {
+          const nextMethods = [...latestMethods];
+          nextMethods.splice(Math.min(methodIndex, nextMethods.length), 0, removedMethod);
+          persistMethods(nextMethods);
+        }
+        const nextChecks = [...load<WeeklyCookingCheck[]>(CHECKS_KEY, [])];
+        for (const { check, index } of removedChecks) {
+          if (!nextChecks.some(c => c.id === check.id)) {
+            nextChecks.splice(Math.min(index, nextChecks.length), 0, check);
+          }
+        }
+        persistChecks(nextChecks);
+      },
+      onDelete: () => appendAudit(
+        unsignedSignOff(recorder), 'cooking', removedMethod.id, 'delete',
+        `Cooking method deleted: ${detail}`,
+      ),
+      onUndo: () => appendAudit(
+        unsignedSignOff(recorder), 'cooking', removedMethod.id, 'create',
+        `Cooking method restored (undo delete): ${detail}`,
+      ),
+    });
   };
 
   const saveCheck = () => {
@@ -140,8 +184,22 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
   };
 
   const deleteCheck = (id: string) => {
-    if (!confirm('Delete this weekly check?')) return;
-    persistChecks(checks.filter(c => c.id !== id));
+    const check = checks.find(c => c.id === id);
+    const dishName = check ? methods.find(m => m.id === check.dishId)?.dishName : undefined;
+    deleteListItemWithUndo({
+      label: dishName ? `Weekly check for ${dishName}` : 'Weekly check',
+      id,
+      getItems: () => load<WeeklyCookingCheck[]>(CHECKS_KEY, []),
+      persist: persistChecks,
+      onDelete: (removed) => appendAudit(
+        unsignedSignOff(recorder), 'cooking', removed.id, 'delete',
+        `Weekly cooking check deleted: ${dishName ?? 'unknown dish'} (${removed.date}, ${removed.temperature}°C, recorded by ${removed.recorder || 'not recorded'})`,
+      ),
+      onUndo: (removed) => appendAudit(
+        unsignedSignOff(recorder), 'cooking', removed.id, 'create',
+        `Weekly cooking check restored (undo delete): ${dishName ?? 'unknown dish'} (${removed.date}, ${removed.temperature}°C, recorded by ${removed.recorder || 'not recorded'})`,
+      ),
+    });
   };
 
   const getDishName = (id: string) => methods.find(m => m.id === id)?.dishName || 'Unknown';
@@ -439,7 +497,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
               <div className="px-5 pt-2 pb-3 flex items-start gap-2 border-b shrink-0" style={{ borderColor: 'var(--border)' }}>
                 <div className="flex-1 min-w-0">
                   <h3 className="text-base font-bold leading-tight" style={{ color: 'var(--text)' }}>
-                    {targetMethod?.dishName || 'Dish'} (example). – {provingLabel}
+                    {targetMethod?.dishName || 'Dish'} – {provingLabel}
                   </h3>
                   <div className="flex flex-wrap items-center gap-2 mt-2">
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-md bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">

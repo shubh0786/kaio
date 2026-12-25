@@ -157,7 +157,10 @@ export default function PinSettings({ recorder }: { recorder: string }) {
                   <button
                     type="button"
                     aria-label={`Remove PIN for ${s.name}`}
-                    onClick={() => { removeStaffPin(s.id); setMsg(`PIN removed for ${s.name}.`); force((n) => n + 1); }}
+                    onClick={() => {
+                      if (!confirm(`Remove the PIN for ${s.name}?`)) return;
+                      removeStaffPin(s.id); setMsg(`PIN removed for ${s.name}.`); force((n) => n + 1);
+                    }}
                     style={{ color: '#ef4444' }}
                   >
                     <Trash2 size={18} />

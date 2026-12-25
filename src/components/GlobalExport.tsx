@@ -3,40 +3,65 @@ import { Download, Upload, X, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { format } from 'date-fns';
 import { KAIO_SCHEMA_VERSION, saveStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
-import { gatherBackupData, restoreBackup } from '../lib/backup';
+import { gatherBackupData, restoreBackup, validateBackup } from '../lib/backup';
+import { toast } from '../lib/toast';
+import { expireAllPendingDeletes } from '../lib/undoDelete';
+
+/** A parsed + validated backup waiting on the overwrite confirmation. */
+interface PendingRestore {
+  data: unknown;
+  fileName: string;
+  entryCount: number;
+  ignored: number;
+}
 
 export default function GlobalExport({ recorder, onClose }: { recorder: string; onClose: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [statusMsg, setStatusMsg] = useState('');
+  const [pendingRestore, setPendingRestore] = useState<PendingRestore | null>(null);
+
+  const fail = (msg: string) => {
+    setStatus('error');
+    setStatusMsg(msg);
+    toast.error(msg);
+  };
 
   const downloadBackup = () => {
-    const data = gatherBackupData();
-    const meta = {
-      _backup: {
-        app: 'Kaio',
-        version: '1.0.0',
-        schemaVersion: KAIO_SCHEMA_VERSION,
-        exportedAt: new Date().toISOString(),
-        exportedBy: recorder || 'Unknown',
-        keyCount: Object.keys(data).length,
-      },
-      ...data,
-    };
-    const blob = new Blob([JSON.stringify(meta, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kaio-full-backup-${format(new Date(), 'yyyy-MM-dd-HHmm')}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    saveStr(STORAGE_KEYS.lastBackupAt, new Date().toISOString());
+    try {
+      const data = gatherBackupData();
+      const meta = {
+        _backup: {
+          app: 'Kaio',
+          version: '1.0.0',
+          schemaVersion: KAIO_SCHEMA_VERSION,
+          exportedAt: new Date().toISOString(),
+          exportedBy: recorder || 'Unknown',
+          keyCount: Object.keys(data).length,
+        },
+        ...data,
+      };
+      const blob = new Blob([JSON.stringify(meta, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `kaio-full-backup-${format(new Date(), 'yyyy-MM-dd-HHmm')}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      saveStr(STORAGE_KEYS.lastBackupAt, new Date().toISOString());
+      toast.success('Full backup downloaded');
+    } catch {
+      toast.error('The backup could not be downloaded. Nothing was changed.');
+    }
   };
 
   const handleRestore = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = ''; // allow re-selecting the same file after an error
     if (!file) return;
+    setStatus('idle');
+    setStatusMsg('');
+    setPendingRestore(null);
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
@@ -48,23 +73,39 @@ export default function GlobalExport({ recorder, onClose }: { recorder: string; 
         } catch {
           throw new Error('Invalid backup file: it is not a valid Kaio backup JSON. Nothing was changed.');
         }
-        const { restored, ignored } = restoreBackup(data);
-        setStatus('success');
-        setStatusMsg(
-          `Restored ${restored} Kaio data entr${restored !== 1 ? 'ies' : 'y'} successfully.` +
-          (ignored > 0 ? ` Ignored ${ignored} non-Kaio entr${ignored !== 1 ? 'ies' : 'y'}.` : ''),
-        );
-        setTimeout(() => window.location.reload(), 1500);
+        // Validate before asking: an invalid file errors here and never
+        // reaches the overwrite confirmation. Nothing is written yet.
+        const { entries, ignored } = validateBackup(data);
+        setPendingRestore({ data, fileName: file.name, entryCount: entries.length, ignored });
       } catch (error) {
-        setStatus('error');
-        setStatusMsg(error instanceof Error ? error.message : 'Invalid backup file. Please select a valid Kaio backup JSON.');
+        fail(error instanceof Error ? error.message : 'Invalid backup file. Please select a valid Kaio backup JSON.');
       }
     };
     reader.onerror = () => {
-      setStatus('error');
-      setStatusMsg('That file could not be read. Nothing was changed.');
+      fail('That file could not be read. Nothing was changed.');
     };
     reader.readAsText(file);
+  };
+
+  const confirmRestore = () => {
+    if (!pendingRestore) return;
+    const { data } = pendingRestore;
+    setPendingRestore(null);
+    try {
+      // Finalise any undoable deletes first so a stale Undo cannot
+      // resurrect a record into the restored data set.
+      expireAllPendingDeletes();
+      const { restored, ignored } = restoreBackup(data);
+      const msg =
+        `Restored ${restored} Kaio data entr${restored !== 1 ? 'ies' : 'y'} successfully.` +
+        (ignored > 0 ? ` Ignored ${ignored} non-Kaio entr${ignored !== 1 ? 'ies' : 'y'}.` : '');
+      setStatus('success');
+      setStatusMsg(msg);
+      toast.success(msg);
+      setTimeout(() => window.location.reload(), 1500);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : 'Invalid backup file. Please select a valid Kaio backup JSON.');
+    }
   };
 
   return (
@@ -101,6 +142,45 @@ export default function GlobalExport({ recorder, onClose }: { recorder: string; 
           </button>
           <input ref={fileRef} type="file" accept=".json" onChange={handleRestore} className="hidden" aria-label="Select backup file" />
         </div>
+
+        {pendingRestore && (
+          <div
+            role="alertdialog"
+            aria-labelledby="global-restore-confirm-title"
+            aria-describedby="global-restore-confirm-body"
+            className="rounded-xl p-4 mb-4"
+            style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.35)' }}
+          >
+            <p id="global-restore-confirm-title" className="text-sm font-bold mb-1" style={{ color: 'var(--text)' }}>
+              Replace all current Kaio data?
+            </p>
+            <p id="global-restore-confirm-body" className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>
+              “{pendingRestore.fileName}” contains {pendingRestore.entryCount} Kaio data
+              entr{pendingRestore.entryCount !== 1 ? 'ies' : 'y'}
+              {pendingRestore.ignored > 0
+                ? ` (${pendingRestore.ignored} non-Kaio entr${pendingRestore.ignored !== 1 ? 'ies' : 'y'} will be ignored)`
+                : ''}
+              . Restoring overwrites everything currently on this device and reloads the app.
+              This cannot be undone — download a backup first if you might need the current data.
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setPendingRestore(null)}
+                autoFocus
+                className="flex-1 min-h-[44px] px-4 text-sm font-semibold rounded-xl btn-outline"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmRestore}
+                className="flex-1 min-h-[44px] px-4 text-sm font-bold rounded-xl text-white"
+                style={{ background: 'var(--kaio-red, #dc2626)' }}
+              >
+                Restore and overwrite
+              </button>
+            </div>
+          </div>
+        )}
 
         {status === 'success' && (
           <div className="flex items-center gap-2 p-3 rounded-xl mb-4" style={{ background: 'rgba(34,197,94,0.1)' }}>

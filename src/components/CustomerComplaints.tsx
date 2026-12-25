@@ -3,6 +3,10 @@ import { load, save } from '../lib/storage';
 import { Plus, ChevronDown, ChevronUp } from 'lucide-react';
 import { format } from 'date-fns';
 import { STORAGE_KEYS } from '../lib/storageKeys';
+import { deleteListItemWithUndo } from '../lib/undoDelete';
+import { appendAudit } from '../lib/auditTrail';
+import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
+import { FieldError, fieldA11yProps, invalidFieldStyle } from './FieldError';
 
 interface Complaint {
   id: string;
@@ -24,6 +28,7 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
   const [showSheet, setShowSheet] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm(recorder));
+  const [errors, setErrors] = useState<{ customerName?: string; complaint?: string }>({});
 
   function emptyForm(rec: string) {
     return {
@@ -40,11 +45,16 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
 
   const openSheet = () => {
     setForm(emptyForm(recorder));
+    setErrors({});
     setShowSheet(true);
   };
 
   const addComplaint = () => {
-    if (!form.customerName.trim() || !form.complaint.trim()) return;
+    const nextErrors: typeof errors = {};
+    if (!form.customerName.trim()) nextErrors.customerName = 'Customer name is required.';
+    if (!form.complaint.trim()) nextErrors.complaint = 'Complaint description is required.';
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     const entry: Complaint = {
       id: crypto.randomUUID(),
       ...form,
@@ -57,12 +67,26 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
   };
 
   const deleteComplaint = (id: string) => {
-    const updated = complaints.filter((c) => c.id !== id);
-    setComplaints(updated);
-    save(STORAGE_KEY, updated);
+    const name = complaints.find((c) => c.id === id)?.customerName ?? 'customer';
+    const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
+    deleteListItemWithUndo({
+      label: `Complaint from ${name}`,
+      id,
+      getItems: () => load<Complaint[]>(STORAGE_KEY, []),
+      persist: (next) => { setComplaints(next); save(STORAGE_KEY, next); },
+      onDelete: (removed) => appendAudit(signOff, 'complaints', removed.id, 'delete',
+        `Complaint deleted: ${removed.customerName} — ${removed.complaint}`),
+      onUndo: (removed) => appendAudit(signOff, 'complaints', removed.id, 'create',
+        `Complaint restored (undo delete): ${removed.customerName} — ${removed.complaint}`),
+    });
   };
 
-  const set = (field: string, value: string) => setForm((f) => ({ ...f, [field]: value }));
+  const set = (field: string, value: string) => {
+    setForm((f) => ({ ...f, [field]: value }));
+    if (field === 'customerName' || field === 'complaint') {
+      setErrors((e) => ({ ...e, [field]: undefined }));
+    }
+  };
 
   return (
     <div className="space-y-4 content-area px-4">
@@ -142,11 +166,11 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
             <div className="sheet-handle" />
             <div className="p-5 space-y-4">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>New Complaint</h3>
-              <InputField label="Customer Name" value={form.customerName} onChange={(v) => set('customerName', v)} />
+              <InputField label="Customer Name" id="complaint-customer-name" error={errors.customerName} value={form.customerName} onChange={(v) => set('customerName', v)} />
               <InputField label="Contact Details" value={form.contact} onChange={(v) => set('contact', v)} />
               <InputField label="Date/Time of Purchase" value={form.purchaseDate} onChange={(v) => set('purchaseDate', v)} type="datetime-local" />
               <InputField label="Affected Food (batch/lot)" value={form.affectedFood} onChange={(v) => set('affectedFood', v)} />
-              <AreaField label="Complaint Description" value={form.complaint} onChange={(v) => set('complaint', v)} />
+              <AreaField label="Complaint Description" id="complaint-description" error={errors.complaint} value={form.complaint} onChange={(v) => set('complaint', v)} />
               <AreaField label="Action Taken Immediately" value={form.actionTaken} onChange={(v) => set('actionTaken', v)} />
               <AreaField label="Steps to Prevent Recurrence" value={form.prevention} onChange={(v) => set('prevention', v)} />
               <InputField label="Recorded By" value={form.recordedBy} onChange={(v) => set('recordedBy', v)} />
@@ -166,24 +190,30 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
   );
 }
 
-function InputField({ label, value, onChange, type = 'text' }: {
-  label: string; value: string; onChange: (v: string) => void; type?: string;
+function InputField({ label, value, onChange, type = 'text', id, error }: {
+  label: string; value: string; onChange: (v: string) => void; type?: string; id?: string; error?: string;
 }) {
   return (
     <div>
-      <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>{label}</label>
-      <input type={type} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} className="glass-input w-full px-4 py-3 rounded-xl text-sm" />
+      <label htmlFor={id} className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>{label}</label>
+      <input id={id} type={type} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}
+        style={invalidFieldStyle(error)} {...(id ? fieldA11yProps(id, error) : {})}
+        className="glass-input w-full px-4 py-3 rounded-xl text-sm" />
+      {id && <FieldError fieldId={id}>{error}</FieldError>}
     </div>
   );
 }
 
-function AreaField({ label, value, onChange }: {
-  label: string; value: string; onChange: (v: string) => void;
+function AreaField({ label, value, onChange, id, error }: {
+  label: string; value: string; onChange: (v: string) => void; id?: string; error?: string;
 }) {
   return (
     <div>
-      <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>{label}</label>
-      <textarea value={value} onChange={(e) => onChange(e.target.value)} rows={3} aria-label={label} className="glass-input w-full px-4 py-3 rounded-xl text-sm resize-y" />
+      <label htmlFor={id} className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>{label}</label>
+      <textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} rows={3} aria-label={label}
+        style={invalidFieldStyle(error)} {...(id ? fieldA11yProps(id, error) : {})}
+        className="glass-input w-full px-4 py-3 rounded-xl text-sm resize-y" />
+      {id && <FieldError fieldId={id}>{error}</FieldError>}
     </div>
   );
 }
