@@ -20,7 +20,7 @@ function SummaryStat({ value, label, color }: { value: number; label: string; co
   );
 }
 
-export default function VerifyHome({ onOpen, readOnly = false }: { onOpen?: (tab: Tab) => void; readOnly?: boolean }) {
+export default function VerifyHome({ onOpen }: { onOpen?: (tab: Tab) => void }) {
   const [from, setFrom] = useState(format(subDays(new Date(), 28), 'yyyy-MM-dd'));
   const [to, setTo] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [pack, setPack] = useState<VerificationPack | null>(null);
@@ -43,11 +43,11 @@ export default function VerifyHome({ onOpen, readOnly = false }: { onOpen?: (tab
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-28 md:pb-10">
       <h1 className="text-xl font-semibold tracking-tight mb-1" style={{ color: 'var(--text)' }}>Verification pack</h1>
-      <p className="text-sm mb-5" style={{ color: 'var(--text-muted)' }}>{readOnly ? 'Read-only verification pack — records as the verifier sees them.' : 'Audit-ready export for an MPI or council verifier visit.'}</p>
+      <p className="text-sm mb-5" style={{ color: 'var(--text-muted)' }}>'Audit-ready export for an MPI or council verifier visit.'</p>
 
       <Reveal index={0}><VerifierScoreCard onOpen={onOpen} /></Reveal>
 
-      {!readOnly && <Reveal index={1}><CertificatesCard /></Reveal>}
+      <Reveal index={1}><CertificatesCard /></Reveal>
 
       <Reveal index={2}><AuditTrailCard /></Reveal>
 

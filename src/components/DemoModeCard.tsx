@@ -9,7 +9,7 @@ import { clearTodaysRecords, enterDemoMode, exitDemoMode, fullReset, isDemoVenue
 import { displayPhoto } from '../lib/kaioPhotos';
 
 /**
- * "Try demo / Reset for testing" card (Settings + Today).
+ * Demo venue / reset card — Settings only, for trials and training.
  * Demo snapshots real data and restores it exactly on exit; clear-today
  * only removes today's records; full reset requires a backup download
  * plus typing RESET. Every destructive path reloads so no screen keeps
@@ -106,13 +106,13 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
         </span>
         <div className="flex-1">
           <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-            Try demo / Reset for testing
+            Demo venue (for trials)
             {demoActive && <span className="status-badge badge-warn ml-2">DEMO</span>}
           </p>
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
             {demoActive
               ? 'You are in the demo venue. Your real data is snapshotted and will be restored exactly when you exit.'
-              : 'Test with a fresh demo venue — your real data is snapshotted first and restored exactly on exit.'}
+              : 'Try Kaio with a sample demo venue — your real data is snapshotted first and restored exactly on exit.'}
           </p>
         </div>
       </div>

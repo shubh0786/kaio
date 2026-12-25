@@ -14,7 +14,6 @@ import { backupStatus } from '../lib/backupStatus';
 import SearchBox from './SearchBox';
 import { TodayAlerts } from './Phase2Alerts';
 import { addClosedRange, isClosedDay, loadClosedRanges, reopenDate } from '../lib/closedDays';
-import DemoModeCard from './DemoModeCard';
 import { loadGuidedQueue } from '../lib/guidedQueue';
 import { GUIDED_PERIOD_LABELS } from '../lib/guidedFlow';
 import { ComplianceRing, GlowBackdrop, Sparkline } from './visuals';
@@ -79,7 +78,7 @@ export default function TodayHome({
   onGuided,
   onChillerGrid,
   onBackup,
-  onHQ,
+  onStaffMode,
 }: {
   recorder: string;
   onOpen: (tab: Tab) => void;
@@ -87,7 +86,7 @@ export default function TodayHome({
   onGuided: () => void;
   onChillerGrid: () => void;
   onBackup: () => void;
-  onHQ?: () => void;
+  onStaffMode?: () => void;
 }) {
   const now = new Date();
   const today = format(now, 'yyyy-MM-dd');
@@ -459,7 +458,7 @@ export default function TodayHome({
       </section>
 
       {/* ================= Existing actions below ================= */}
-      {onHQ && (<button onClick={onHQ} className="card w-full p-4 mb-4 flex items-center gap-3 text-left"><span className="task-card-icon" style={{background:'var(--mock-grad-soft)',color:'var(--navy)'}}><ListChecks size={20}/></span><span className="flex-1"><span className="block text-sm font-bold" style={{color:'var(--text)'}}>Franchise HQ</span><span className="block text-xs" style={{color:'var(--text-muted)'}}>Network overview, store scores & alerts (demo)</span></span><ArrowRight size={18} style={{color:'var(--navy)'}}/></button>)}
+      {onStaffMode && (<button onClick={onStaffMode} className="card w-full p-4 mb-4 flex items-center gap-3 text-left"><span className="task-card-icon" style={{background:'var(--mock-grad-soft)',color:'var(--navy)'}}><ListChecks size={20}/></span><span className="flex-1"><span className="block text-sm font-bold" style={{color:'var(--text)'}}>Staff mode</span><span className="block text-xs" style={{color:'var(--text-muted)'}}>Simple task cards for staff — hand over the tablet</span></span><ArrowRight size={18} style={{color:'var(--navy)'}}/></button>)}
       <SearchBox onHit={(h) => (h.id === 'chiller-grid' ? onChillerGrid() : onOpen(h.id))} />
 
       {(bk.never || bk.stale) && (
@@ -524,10 +523,6 @@ export default function TodayHome({
           />
         </div>
       )}
-
-      <div className="mt-6">
-        <DemoModeCard onGuided={onGuided} />
-      </div>
     </div>
   );
 }

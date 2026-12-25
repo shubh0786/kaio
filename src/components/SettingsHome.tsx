@@ -7,8 +7,7 @@ import { Button } from './ui/Button';
 import BackupStatusCard from './BackupStatusCard';
 import PinSettings from './PinSettings';
 import DemoModeCard from './DemoModeCard';
-import { RoleSwitcherCard } from './RoleSwitcher';
-import type { TestRole } from '../lib/testRole';
+import { StaffModeCard } from './StaffMode';
 import { ClosedDaysCard } from './Phase3Cards';
 import { Reveal } from './motion';
 
@@ -19,8 +18,7 @@ export default function SettingsHome({
   toggleTheme,
   onBackup,
   onAbout,
-  testRole,
-  onSwitchRole,
+  onEnterStaffMode,
 }: {
   recorder: string;
   updateRecorder: (v: string) => void;
@@ -28,8 +26,7 @@ export default function SettingsHome({
   toggleTheme: () => void;
   onBackup: () => void;
   onAbout: () => void;
-  testRole: TestRole;
-  onSwitchRole: (role: TestRole) => void;
+  onEnterStaffMode: () => void;
 }) {
   const [venue, setVenue] = useLocalState(STORAGE_KEYS.venueTitle, '');
 
@@ -60,7 +57,7 @@ export default function SettingsHome({
         </Card>
       </section>
 
-      <Reveal index={1}><RoleSwitcherCard role={testRole} onSwitch={onSwitchRole} /></Reveal>
+      <Reveal index={1}><StaffModeCard onEnterStaffMode={onEnterStaffMode} /></Reveal>
 
       <Reveal index={1}><PinSettings recorder={recorder} /></Reveal>
 
@@ -91,7 +88,7 @@ export default function SettingsHome({
       </section>
 
       <section className="mb-6 motion-reveal" style={{ '--i': 4 } as CSSProperties}>
-        <SectionTitle className="mb-3">Try demo / Reset for testing</SectionTitle>
+        <SectionTitle className="mb-3">Demo venue / Reset</SectionTitle>
         <DemoModeCard />
         <div className="mt-3">
           <Button block variant="secondary" icon={Info} onClick={onAbout}>About Kaio</Button>

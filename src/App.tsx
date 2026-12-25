@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, lazy, Suspense, type CSSProperties } from 'react';
-import { Moon, Sun, ArrowLeft, WifiOff } from 'lucide-react';
+import { Moon, Sun, ArrowLeft, WifiOff, Lock } from 'lucide-react';
 import { loadStr, saveStr, isDemoMode, ensureSchemaVersion, getLastStorageError, STORAGE_ERROR_EVENT, type StorageErrorDetail } from './lib/storage';
 import { STORAGE_KEYS, hasExistingKaioData } from './lib/storageKeys';
 import { AREA_NAV, MODULES, moduleMeta, type Tab } from './lib/nav';
@@ -16,15 +16,14 @@ import GuidedFlow from './components/GuidedFlow';
 import StaffHome, { type StaffEvent } from './components/StaffHome';
 import type { StaffGroupId } from './lib/staffGroups';
 import type { ChompKind } from './lib/chompRecords';
-import FranchiseHQ from './components/FranchiseHQ';
 import { exitDemoMode, isDemoVenueActive } from './lib/demoMode';
 import { loadGuidedQueue } from './lib/guidedQueue';
 import RecordsHome from './components/RecordsHome';
 import VerifyHome from './components/VerifyHome';
 import SettingsHome from './components/SettingsHome';
 import EmptyState from './components/EmptyState';
-import { RoleMenu } from './components/RoleSwitcher';
-import { loadTestRole, saveTestRole, canAccessView, roleMeta, DEFAULT_ROLE, type TestRole } from './lib/testRole';
+import { ManagerPinPrompt } from './components/StaffMode';
+import { loadStaffMode, saveStaffMode, canAccessStaffView, hasManagerPin } from './lib/staffMode';
 
 const TempLogApp = lazy(() => import('./temp-log/TempLogApp'));
 const DailyDiary = lazy(() => import('./components/DailyDiary'));
@@ -60,23 +59,21 @@ function TabLoader() {
 }
 
 function App() {
+  const [staffMode, setStaffMode] = useState<boolean>(() => loadStaffMode());
+  const [showManagerPin, setShowManagerPin] = useState(false);
   const [view, setView] = useState<string>(() => {
     const routeView = getRoute().view;
-    if (routeView && routeView !== 'today') return routeView;
+    if (loadStaffMode()) return canAccessStaffView(routeView) ? routeView : 'staff-home';
+    if (routeView && routeView !== 'today') return routeView === 'hq' ? 'today' : routeView;
     // Zero-nav auto-start: opening the app with checks due goes straight
     // into the guided queue (PIN first if enabled, no Start taps). Only on
     // first load — navigating back to Today never re-hijacks, and the
     // header Back arrow is the one-tap escape for managers.
     const setUp = loadStr(STORAGE_KEYS.setupComplete) === '1' || hasExistingKaioData();
-    const role = loadTestRole();
-    if (role === 'hq') return 'hq';
-    if (role === 'verifier') return 'verify';
-    if (role === 'staff') return 'staff-home';
     if (setUp && loadGuidedQueue().queue.items.length > 0) return 'guided';
     return routeView || 'today';
   });
   const [recorder, setRecorder] = useState(() => loadStr(STORAGE_KEYS.recorder));
-  const [testRole, setTestRole] = useState<TestRole>(() => loadTestRole());
   const [dark, setDark] = useState(() => loadStr(STORAGE_KEYS.theme) !== 'light'); // mock direction: deep-navy dark by default
   const [themeAnim, setThemeAnim] = useState(false);
   const [animTarget, setAnimTarget] = useState(false);
@@ -121,8 +118,8 @@ function App() {
   useEffect(() => {
     const onHash = () => {
       const v = getRoute().view || 'today';
-      const role = loadTestRole();
-      setView(canAccessView(role, v) ? v : roleMeta(role).homeView);
+      if (loadStaffMode()) setView(canAccessStaffView(v) ? v : 'staff-home');
+      else setView(v === 'hq' ? 'today' : v);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -147,17 +144,33 @@ function App() {
 
   const updateRecorder = (v: string) => { setRecorder(v); saveStr(STORAGE_KEYS.recorder, v); };
 
-  const switchRole = (next: TestRole) => {
-    saveTestRole(next);
-    setTestRole(next);
-    const home = roleMeta(next).homeView;
-    setView(home);
-    navigateToApp(home);
+  const enterStaffMode = () => {
+    saveStaffMode(true);
+    setStaffMode(true);
+    setStaffGroup(null);
+    setView('staff-home');
+    navigateToApp('staff-home');
     if (typeof window !== 'undefined') window.scrollTo(0, 0);
   };
 
+  const exitStaffMode = () => {
+    saveStaffMode(false);
+    setStaffMode(false);
+    setShowManagerPin(false);
+    setStaffGroup(null);
+    setView('today');
+    navigateToApp('today');
+    if (typeof window !== 'undefined') window.scrollTo(0, 0);
+  };
+
+  const requestExitStaffMode = () => {
+    if (hasManagerPin()) setShowManagerPin(true);
+    else exitStaffMode();
+  };
+
   const go = (v: string) => {
-    if (!canAccessView(testRole, v)) v = roleMeta(testRole).homeView;
+    if (staffMode && !canAccessStaffView(v)) v = 'staff-home';
+    if (!staffMode && v === 'hq') v = 'today';
     setView(v);
     navigateToApp(v);
     if (typeof window !== 'undefined') window.scrollTo(0, 0);
@@ -169,7 +182,7 @@ function App() {
     go(id);
   };
 
-  const isStaff = testRole === 'staff';
+  const isStaff = staffMode;
   const staffHome = () => { setStaffGroup(null); go('staff-home'); };
   const openStaffGroup = (g: StaffGroupId) => { setStaffGroup(g); go('guided'); };
   const openStaffEvent = (e: StaffEvent) => {
@@ -184,20 +197,19 @@ function App() {
   const isChillerGrid = view === 'chiller-grid';
   const isGuided = view === 'guided';
   const isStaffHome = view === 'staff-home';
-  const isHQ = view === 'hq';
-  const isDetail = isModule || isChecks || isQuickTemp || isChillerGrid || isGuided || isHQ || isStaffHome;
+  const isDetail = isModule || isChecks || isQuickTemp || isChillerGrid || isGuided || isStaffHome;
   const meta = isModule ? moduleMeta(view as Tab) : undefined;
-  const detailTitle = isStaffHome ? 'Tasks' : isChecks ? "Today's checks" : isQuickTemp ? 'Quick check' : isChillerGrid ? 'Chiller grid' : isGuided ? 'Guided checks' : isHQ ? 'Franchise HQ' : meta?.label;
-  const backTarget = isStaff ? 'staff-home' : isChecks || isQuickTemp || isChillerGrid || isGuided || isHQ ? 'today' : isModule && DAILY_MODULES.includes(view as Tab) ? 'today' : 'records';
+  const detailTitle = isStaffHome ? 'Tasks' : isChecks ? "Today's checks" : isQuickTemp ? 'Quick check' : isChillerGrid ? 'Chiller grid' : isGuided ? 'Guided checks' : meta?.label;
+  const backTarget = isStaff ? 'staff-home' : isChecks || isQuickTemp || isChillerGrid || isGuided ? 'today' : isModule && DAILY_MODULES.includes(view as Tab) ? 'today' : 'records';
 
   const renderArea = () => {
     switch (area) {
       case 'today':
-        return <TodayHome recorder={recorder} onOpen={openModule} onChecks={() => go('checks')} onGuided={() => go('guided')} onChillerGrid={() => go('chiller-grid')} onBackup={() => setShowExport(true)} onHQ={() => go('hq')} />;
+        return <TodayHome recorder={recorder} onOpen={openModule} onChecks={() => go('checks')} onGuided={() => go('guided')} onChillerGrid={() => go('chiller-grid')} onBackup={() => setShowExport(true)} onStaffMode={enterStaffMode} />;
       case 'records':
         return <RecordsHome onOpen={openModule} onChillerGrid={() => go('chiller-grid')} />;
       case 'verify':
-        return <VerifyHome onOpen={testRole === 'verifier' ? undefined : openModule} readOnly={testRole === 'verifier'} />;
+        return <VerifyHome onOpen={openModule} />;
       case 'settings':
         return (
           <SettingsHome
@@ -207,8 +219,7 @@ function App() {
             toggleTheme={toggleTheme}
             onBackup={() => setShowExport(true)}
             onAbout={() => setShowAbout(true)}
-            testRole={testRole}
-            onSwitchRole={switchRole}
+            onEnterStaffMode={enterStaffMode}
           />
         );
     }
@@ -291,7 +302,7 @@ function App() {
           <KaioLogo dark={dark} className="h-11 w-auto" />
         </div>
         <nav className="flex-1 overflow-y-auto py-2 px-2">
-          {!isStaff && AREA_NAV.filter((a) => roleMeta(testRole).areas.includes(a.id) || a.id === 'settings').map((a) => {
+          {!isStaff && AREA_NAV.map((a) => {
             const Icon = a.icon;
             const active = area === a.id;
             return (
@@ -307,7 +318,12 @@ function App() {
           })}
         </nav>
         <div className="px-4 py-3 space-y-2">
-          <RoleMenu role={testRole} onSwitch={switchRole} initials={(recorder || 'K').trim().slice(0, 2).toUpperCase()} />
+          {isStaff && (
+            <button onClick={requestExitStaffMode} className="motion-tap w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left" style={{ color: 'var(--text-muted)' }}>
+              <Lock size={16} />
+              <span className="text-[12px] font-medium">Exit Staff mode</span>
+            </button>
+          )}
           <button onClick={toggleTheme} className="motion-tap w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left" style={{ color: 'var(--text-muted)' }}>
             <span className="theme-icon inline-block">{dark ? <Sun size={16} /> : <Moon size={16} />}</span>
             <span className="text-[12px] font-medium">{dark ? 'Light mode' : 'Dark mode'}</span>
@@ -318,12 +334,12 @@ function App() {
       {/* Main */}
       <div className="flex-1 md:ml-60 min-h-screen flex flex-col">
         {demoBanner}
-        {testRole !== DEFAULT_ROLE && (
+        {isStaff && (
           <div className="px-4 pt-3">
-            <AlertBanner variant="info" title={`TESTING — viewing as ${roleMeta(testRole).label}`}>
-              Local role preview only, no account. {testRole === 'verifier' ? 'Read-only verification pack. ' : testRole === 'staff' ? 'Colour task cards only, manager tabs hidden. ' : testRole === 'hq' ? 'Network view across stores (sample data until cloud). ' : ''}
-              <button type="button" className="font-semibold underline" onClick={() => switchRole(DEFAULT_ROLE)}>
-                Switch back to Manager
+            <AlertBanner variant="info" title="Staff mode">
+              Task cards only. Manager view is locked away.{' '}
+              <button type="button" className="font-semibold underline" onClick={requestExitStaffMode}>
+                Exit Staff mode
               </button>
             </AlertBanner>
           </div>
@@ -352,7 +368,11 @@ function App() {
               )}
             </div>
             <div className="flex items-center gap-1.5">
-              <RoleMenu role={testRole} onSwitch={switchRole} initials={(recorder || 'K').trim().slice(0, 2).toUpperCase()} />
+              {isStaff && (
+                <button onClick={requestExitStaffMode} className="motion-tap motion-tap--sm flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold" style={{ color: 'var(--text-muted)' }} aria-label="Exit Staff mode">
+                  <Lock size={15} /> Exit
+                </button>
+              )}
               <button onClick={toggleTheme} className="motion-tap motion-tap--sm p-1.5 rounded-lg" style={{ color: 'var(--text-muted)' }} aria-label="Toggle theme">
                 <span className="theme-icon inline-block">{dark ? <Sun size={18} /> : <Moon size={18} />}</span>
               </button>
@@ -380,8 +400,6 @@ function App() {
             <QuickTempCheck recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} />
           ) : isChillerGrid ? (
             <ChillerGrid recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} />
-          ) : isHQ ? (
-            <FranchiseHQ />
           ) : isGuided ? (
             <GuidedFlow recorder={recorder} onDone={() => (isStaff ? staffHome() : go('today'))} onManageUnits={() => go('temps')} onOpenModule={openModule} groupFilter={isStaff ? staffGroup : null} />
           ) : isModule ? (
@@ -402,7 +420,7 @@ function App() {
           style={{ '--active-index': Math.max(0, AREA_NAV.findIndex((a) => a.id === area)), '--tab-count': AREA_NAV.length } as CSSProperties}
         >
           <span className="motion-tab-pill" aria-hidden="true" />
-          {AREA_NAV.filter((a) => roleMeta(testRole).areas.includes(a.id) || a.id === 'settings').map((a) => {
+          {AREA_NAV.map((a) => {
             const Icon = a.icon;
             const active = area === a.id;
             return (
@@ -416,6 +434,7 @@ function App() {
       </div>)}
 
       {themeAnim && <ThemeTransition animTarget={animTarget} />}
+      {showManagerPin && <ManagerPinPrompt onSuccess={exitStaffMode} onCancel={() => setShowManagerPin(false)} />}
 
       <Suspense fallback={null}>
         {showExport && <GlobalExport recorder={recorder} onClose={() => setShowExport(false)} />}
