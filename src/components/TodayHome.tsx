@@ -12,6 +12,7 @@ import SearchBox from './SearchBox';
 import { TodayAlerts } from './Phase2Alerts';
 import { VerifierScoreCard } from './Phase3Cards';
 import { addClosedRange, isClosedDay, loadClosedRanges, reopenDate } from '../lib/closedDays';
+import DemoModeCard from './DemoModeCard';
 import { loadGuidedQueue } from '../lib/guidedQueue';
 import { GUIDED_PERIOD_LABELS } from '../lib/guidedFlow';
 
@@ -186,6 +187,10 @@ export default function TodayHome({
           </div>
         </div>
       )}
+
+      <div className="mt-6">
+        <DemoModeCard onGuided={onGuided} />
+      </div>
     </div>
   );
 }

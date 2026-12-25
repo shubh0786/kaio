@@ -13,6 +13,7 @@ import TodayTasks from './components/TodayTasks';
 import QuickTempCheck from './components/QuickTempCheck';
 import ChillerGrid from './components/ChillerGrid';
 import GuidedFlow from './components/GuidedFlow';
+import { exitDemoMode, isDemoVenueActive } from './lib/demoMode';
 import { loadGuidedQueue } from './lib/guidedQueue';
 import RecordsHome from './components/RecordsHome';
 import VerifyHome from './components/VerifyHome';
@@ -56,7 +57,7 @@ function App() {
     // first load — navigating back to Today never re-hijacks, and the
     // header Back arrow is the one-tap escape for managers.
     const setUp = loadStr(STORAGE_KEYS.setupComplete) === '1' || hasExistingKaioData();
-    if (setUp && !isDemoMode() && loadGuidedQueue().queue.items.length > 0) return 'guided';
+    if (setUp && loadGuidedQueue().queue.items.length > 0) return 'guided';
     return routeView || 'today';
   });
   const [recorder, setRecorder] = useState(() => loadStr(STORAGE_KEYS.recorder));
@@ -187,6 +188,29 @@ function App() {
     }
   };
 
+  const demoBanner = isDemoVenueActive() && (
+    <div className="px-4 pt-3">
+      <AlertBanner variant="warning" title="DEMO venue — test data only">
+        Your real data is snapshotted and untouched.{' '}
+        <button
+          type="button"
+          className="font-semibold underline"
+          onClick={() => {
+            try {
+              exitDemoMode();
+              window.location.hash = '#/app/today';
+              window.location.reload();
+            } catch {
+              go('settings');
+            }
+          }}
+        >
+          Exit demo — restore my real data
+        </button>
+      </AlertBanner>
+    </div>
+  );
+
   const storageBanner = storageError && (
     <div className="px-4 pt-3">
       <AlertBanner variant="warning" title={storageError.quota ? 'Device storage is full' : "Couldn't save on this device"}>
@@ -246,6 +270,7 @@ function App() {
 
       {/* Main */}
       <div className="flex-1 md:ml-60 min-h-screen flex flex-col">
+        {demoBanner}
         {storageBanner}
         {!online && (
           <div className="px-4 pt-3">

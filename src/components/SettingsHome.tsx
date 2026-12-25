@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Moon, Sun, Info, Beaker, Store, User } from 'lucide-react';
-import { loadStr, saveStr, isDemoMode, setDemoMode } from '../lib/storage';
+import { Moon, Sun, Info, Store, User } from 'lucide-react';
+import { loadStr, saveStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { Card, SectionTitle } from './ui/Card';
 import { Button } from './ui/Button';
 import BackupStatusCard from './BackupStatusCard';
 import PinSettings from './PinSettings';
+import DemoModeCard from './DemoModeCard';
 import { ClosedDaysCard } from './Phase3Cards';
 
 export default function SettingsHome({
@@ -24,9 +25,6 @@ export default function SettingsHome({
   onAbout: () => void;
 }) {
   const [venue, setVenue] = useLocalState(STORAGE_KEYS.venueTitle, '');
-  const [demo, setDemo] = useState(() => isDemoMode());
-
-  const toggleDemo = (v: boolean) => { setDemo(v); setDemoMode(v); };
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-28 md:pb-10">
@@ -84,28 +82,13 @@ export default function SettingsHome({
       </section>
 
       <section className="mb-6">
-        <SectionTitle className="mb-3">Data & demo</SectionTitle>
-        <Card size="lg">
-          <div className="flex items-center gap-3 mb-4">
-            <span className="record-card-icon" style={{ background: 'rgba(139,92,246,0.12)', color: 'var(--kaio-purple)' }}>
-              <Beaker size={18} />
-            </span>
-            <div className="flex-1">
-              <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Demo mode</p>
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Show sample data (off in production)</p>
-            </div>
-            <Toggle on={demo} onChange={toggleDemo} />
-          </div>
+        <SectionTitle className="mb-3">Try demo / Reset for testing</SectionTitle>
+        <DemoModeCard />
+        <div className="mt-3">
           <Button block variant="secondary" icon={Info} onClick={onAbout}>About Kaio</Button>
-        </Card>
+        </div>
       </section>
     </div>
-  );
-}
-
-function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button type="button" onClick={() => onChange(!on)} className={`toggle ${on ? 'on' : ''}`} aria-pressed={on} aria-label="Toggle" />
   );
 }
 
