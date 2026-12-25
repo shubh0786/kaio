@@ -8,7 +8,10 @@
       // app shell. Hash routing handles the rest client-side (no deep-link 404s).
       (function () {
         var l = window.location;
-        var base = l.pathname.split('/').slice(0, 2).join('/') + '/';
+        var parts = l.pathname.split('/');
+        // Keep beta testers in beta: /kaio/beta/<unknown> -> /kaio/beta/
+        var depth = parts[2] === 'beta' ? 3 : 2;
+        var base = parts.slice(0, depth).join('/') + '/';
         l.replace(l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') + base + l.hash);
       })();
     </script>
