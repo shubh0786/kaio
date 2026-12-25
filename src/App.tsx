@@ -39,6 +39,8 @@ const GlobalExport = lazy(() => import('./components/GlobalExport'));
 const AboutPage = lazy(() => import('./components/AboutPage'));
 const ProvenMethodsAudit = lazy(() => import('./components/ProvenMethodsAudit'));
 const KitchenTaskManager = lazy(() => import('./components/KitchenTaskManager'));
+const ChompRecords = lazy(() => import('./components/ChompRecords'));
+const ChompAdmin = lazy(() => import('./components/ChompAdmin'));
 
 const DAILY_MODULES: Tab[] = ['temps', 'diary', 'cleaning', 'cooking', 'cooling'];
 const MODULE_IDS = MODULES.map((m) => m.id);
@@ -212,6 +214,8 @@ function App() {
       case 'complaints': return <CustomerComplaints recorder={recorder} />;
       case 'incidents': return <Incidents recorder={recorder} />;
       case 'review': return <FourWeekReview recorder={recorder} />;
+      case 'chomp': return <ChompRecords recorder={recorder} />;
+      case 'chomp-admin': return <ChompAdmin recorder={recorder} />;
       default: return <EmptyState title="Not found" description="This view doesn't exist." actionLabel="Back to Today" onAction={() => go('today')} />;
     }
   };

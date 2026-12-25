@@ -2,9 +2,11 @@ import { format } from 'date-fns';
 import { load, save } from './storage';
 import { STORAGE_KEYS } from './storageKeys';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
-import { isClosedDay, loadClosedRanges } from './closedDays';
+import { loadClosedRanges } from './closedDays';
 import { hasGeneratedTask, isOpeningDay, loadSetupConfig } from './setupConfig';
 import { expiryAlerts, loadCertificates } from './expiry';
+import { isClosedOn, loadWeeklyClosedRules } from './chompAdmin';
+import { MAJESTIC_GROUPS } from './chompTemplate';
 import {
   buildGuidedQueue, orderUnitsByWalk,
   type DueExtraInput, type GuidedQueue,
@@ -70,7 +72,7 @@ export function loadGuidedQueue(opts: { recheck?: boolean; now?: Date } = {}): L
   const today = format(now, 'yyyy-MM-dd');
   const setupConfig = loadSetupConfig();
   // Closed range, or a non-trading weekday from setup opening days.
-  const closed = isClosedDay(today, loadClosedRanges()) || !isOpeningDay(today, setupConfig);
+  const closed = isClosedOn(today, loadClosedRanges(), loadWeeklyClosedRules()) || !isOpeningDay(today, setupConfig);
 
   const units = load<Unit[]>(STORAGE_KEYS.tempUnits, []);
   const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
@@ -121,6 +123,18 @@ export function loadGuidedQueue(opts: { recheck?: boolean; now?: Date } = {}): L
       detail: 'Open the cleaning log to record this week’s deep clean.',
       tab: 'cleaning',
       due: !doneWithin(deep, today, 7),
+    });
+  }
+  // Chomp parity groups (Majestic template): Facility, Staffing, cleaning
+  // checklists join the guided queue as open/skip items.
+  for (const g of MAJESTIC_GROUPS.filter((x) => ['facility', 'staffing', 'daily-cleaning', 'weekly-cleaning'].includes(x.id))) {
+    const weekly = g.items.every((i) => i.frequency.startsWith('weekly'));
+    dueExtras.push({
+      id: `due-chomp-${g.id}`, dueKind: 'chomp-group',
+      label: `${g.label} checklist due`,
+      detail: g.items.map((i) => i.label).slice(0, 4).join(' · ') + (g.completeAll ? ' — Complete All available.' : ''),
+      tab: g.id.includes('cleaning') ? 'cleaning' : g.id === 'staffing' ? 'staff' : 'chomp',
+      due: weekly ? !doneWithin(cleaning, today, 7) : !cleaning.some((c) => c.date === today),
     });
   }
   // Certificate / training / registration expiry: one queue item per

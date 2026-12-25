@@ -38,6 +38,7 @@ const DUE_ICONS: Record<DueKind, typeof Flame> = {
   calibration: Thermometer,
   expiry: ShieldAlert,
   'cleaning-deep': SprayCan,
+  'chomp-group': ClipboardCheck,
 };
 
 // Summary confetti-lite: fixed burst vectors (no re-render randomness),

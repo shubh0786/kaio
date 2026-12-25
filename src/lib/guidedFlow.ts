@@ -45,7 +45,7 @@ export const GUIDED_PERIOD_LABELS: Record<GuidedPeriod, string> = {
 };
 
 /** Complex due items surfaced in the queue as open/skip (never auto-done). */
-export type DueKind = 'cooking' | 'cooling' | 'calibration' | 'expiry' | 'cleaning-deep';
+export type DueKind = 'cooking' | 'cooling' | 'calibration' | 'expiry' | 'cleaning-deep' | 'chomp-group';
 
 export interface DueExtraInput {
   id: string;

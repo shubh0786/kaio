@@ -56,7 +56,7 @@ export function canAccessView(role: TestRole, view: string): boolean {
     case 'hq':
       return ['hq', 'today', 'verify', 'checks'].includes(view);
     case 'staff':
-      return ['guided', 'quick-temp', 'chiller-grid', 'checks', 'temps', 'diary', 'cleaning', 'cooking', 'cooling'].includes(view);
+      return ['guided', 'quick-temp', 'chiller-grid', 'checks', 'temps', 'diary', 'cleaning', 'cooking', 'cooling', 'chomp'].includes(view);
     case 'verifier':
       return view === 'verify';
     case 'owner':

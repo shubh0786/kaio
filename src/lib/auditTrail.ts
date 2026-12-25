@@ -60,6 +60,7 @@ export const AUDIT_MODULE_LABELS: Record<string, string> = {
   corrective: 'Corrective actions',
   diary: 'Daily diary',
   cleaning: 'Cleaning & maintenance',
+  'chomp-records': 'Chomp records',
 };
 
 /** Known audit modules, in viewer-filter order (even before any entry exists). */

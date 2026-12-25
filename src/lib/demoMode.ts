@@ -2,6 +2,7 @@ import { format } from 'date-fns';
 import { KAIO_SCHEMA_VERSION, isDemoMode, save, saveStr } from './storage';
 import { STORAGE_KEYS, isKaioStorageKey } from './storageKeys';
 import { buildSetupConfig, saveSetupConfig } from './setupConfig';
+import { majesticUnits } from './chompTemplate';
 
 /**
  * Test / demo mode.
@@ -78,19 +79,16 @@ export function seedDemoVenue(now = new Date()): void {
   const today = format(now, 'yyyy-MM-dd');
   const yesterday = format(new Date(now.getTime() - 86400000), 'yyyy-MM-dd');
 
-  const units = [
-    { id: 'demo-fridge-1', name: 'Main Fridge', minTemp: 0, maxTemp: 5 },
-    { id: 'demo-fridge-2', name: 'Prep Fridge', minTemp: 0, maxTemp: 5 },
-    { id: 'demo-display-1', name: 'Display Cabinet', minTemp: 0, maxTemp: 5 },
-    { id: 'demo-freezer-1', name: 'Freezer', minTemp: -25, maxTemp: -18 },
-  ];
+  // Chomp-parity Majestic template: 5 named fridges + 3 freezers, in
+  // walk order (see chompTemplate.ts).
+  const units = majesticUnits();
   save(STORAGE_KEYS.tempUnits, units);
   save(STORAGE_KEYS.unitWalkOrder, units.map((u) => u.id));
   // Yesterday's readings only — today is fully due, guided queue ready.
   save(STORAGE_KEYS.tempRecords, units.map((u) => ({
     unitId: u.id,
     date: yesterday,
-    temperature: u.id === 'demo-freezer-1' ? '-19.5' : '3.5',
+    temperature: u.maxTemp < 0 ? '-19.5' : '3.5',
     recorder: 'Demo Staff',
   })));
   save(STORAGE_KEYS.staffList, [

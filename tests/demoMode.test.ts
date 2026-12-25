@@ -41,7 +41,7 @@ test('enter demo seeds due demo venue; exit restores real data exactly', () => {
   assert.equal(isDemoVenueActive(), true);
   assert.equal(stub.getItem(STORAGE_KEYS.venueTitle), DEMO_VENUE_NAME);
   const units = JSON.parse(stub.getItem(STORAGE_KEYS.tempUnits)!);
-  assert.equal(units.length, 4);
+  assert.equal(units.length, 8);
   // Guided queue ready: today's temps due.
   const { queue } = loadGuidedQueue({ now: NOW });
   assert.ok(queue.items.some((i) => i.kind === 'temp'), 'demo temps due in guided queue');
