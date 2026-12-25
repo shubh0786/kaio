@@ -21,15 +21,15 @@ input[type="number"]::-webkit-inner-spin-button,
 input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 input[type="number"] { -moz-appearance: textfield; }
 
-/* ========== LIGHT THEME — Kaio design system (white + slate, green primary) ========== */
+/* ========== LIGHT THEME — Kaio original branding (ocean blue/teal + yellow sun) ========== */
 :root {
   /* Legacy aliases (used by existing components) — aligned to brief */
-  --navy: #16A34A;
-  --navy-light: #22C55E;
-  --navy-bright: #4ADE80;
-  --gold: #16A34A;
-  --gold-light: #22C55E;
-  --accent-rgb: 22, 163, 74;
+  --navy: #0a5e5e;
+  --navy-light: #0d7a7a;
+  --navy-bright: #14b8a6;
+  --gold: #d97706;
+  --gold-light: #fbbf24;
+  --accent-rgb: 10, 94, 94;
   --secondary: #08244A;
   --secondary-rgb: 8, 36, 74;
 
@@ -42,22 +42,22 @@ input[type="number"] { -moz-appearance: textfield; }
   --bg-sheet: #FFFFFF;
   --bg-bar: #FFFFFF;
   --bg-check: #F1F5F9;
-  --bg-check-active: #DCFCE7;
+  --bg-check-active: #dceee8;
   --bg-hover: #F1F5F9;
 
   --border: #E2E8F0;
-  --border-check-active: #86EFAC;
+  --border-check-active: #6d9e8f;
 
   --text: #0F172A;
   --text-secondary: #334155;
   --text-muted: #64748B;
   --text-faint: #94A3B8;
   --text-nav: #475569;
-  --text-nav-active: #16A34A;
+  --text-nav-active: #0a5e5e;
 
   --shadow-card: 0 1px 2px rgba(15, 24, 42, 0.06), 0 8px 24px rgba(15, 24, 42, 0.06);
   --shadow-sheet: 0 -18px 48px rgba(15, 24, 42, 0.12);
-  --shadow-fab: 0 8px 24px rgba(22, 163, 74, 0.22);
+  --shadow-fab: 0 8px 24px rgba(10, 94, 94, 0.28);
 
   --overlay: rgba(15, 23, 42, 0.4);
   --toggle-off: #CBD5E1;
@@ -75,10 +75,10 @@ input[type="number"] { -moz-appearance: textfield; }
   --kaio-border: #E2E8F0;
   --kaio-text: #0F172A;
   --kaio-text-muted: #64748B;
-  --kaio-primary: #16A34A;
-  --kaio-primary-strong: #15803D;
-  --kaio-primary-soft: #DCFCE7;
-  --kaio-primary-text: #166534;
+  --kaio-primary: #0a5e5e;
+  --kaio-primary-strong: #084c4c;
+  --kaio-primary-soft: #dceee8;
+  --kaio-primary-text: #0a5e5e;
   --kaio-navy: #08244A;
   --kaio-blue: #0EA5E9;
   --kaio-orange: #F59E0B;
@@ -98,14 +98,14 @@ input[type="number"] { -moz-appearance: textfield; }
   --kaio-shadow-lg: 0 18px 48px rgba(15, 23, 42, 0.12);
 }
 
-/* ========== DARK THEME — Kaio design system (deep navy, green primary) ========== */
+/* ========== DARK THEME — Kaio original branding (deep ocean, teal primary) ========== */
 .dark {
-  --navy: #22C55E;
-  --navy-light: #4ADE80;
-  --navy-bright: #86EFAC;
-  --gold: #22C55E;
-  --gold-light: #16A34A;
-  --accent-rgb: 34, 197, 94;
+  --navy: #14b8a6;
+  --navy-light: #5eead4;
+  --navy-bright: #99f6e4;
+  --gold: #fbbf24;
+  --gold-light: #f59e0b;
+  --accent-rgb: 20, 184, 166;
   --secondary: #CFE3FF;
   --secondary-rgb: 207, 227, 255;
 
@@ -122,18 +122,18 @@ input[type="number"] { -moz-appearance: textfield; }
   --bg-hover: #132238;
 
   --border: #233449;
-  --border-check-active: #2C5A3A;
+  --border-check-active: #0d7a7a;
 
   --text: #F8FAFC;
   --text-secondary: #CBD5E1;
   --text-muted: #94A3B8;
   --text-faint: #64748B;
   --text-nav: #94A3B8;
-  --text-nav-active: #22C55E;
+  --text-nav-active: #5eead4;
 
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.22), 0 8px 24px rgba(0, 0, 0, 0.28);
   --shadow-sheet: 0 -18px 48px rgba(0, 0, 0, 0.34);
-  --shadow-fab: 0 8px 24px rgba(34, 197, 94, 0.22);
+  --shadow-fab: 0 8px 24px rgba(20, 184, 166, 0.28);
 
   --overlay: rgba(0, 0, 0, 0.6);
   --toggle-off: #334155;
@@ -151,10 +151,10 @@ input[type="number"] { -moz-appearance: textfield; }
   --kaio-border: #233449;
   --kaio-text: #F8FAFC;
   --kaio-text-muted: #94A3B8;
-  --kaio-primary: #22C55E;
-  --kaio-primary-strong: #16A34A;
-  --kaio-primary-soft: rgba(34, 197, 94, 0.14);
-  --kaio-primary-text: #86EFAC;
+  --kaio-primary: #14b8a6;
+  --kaio-primary-strong: #0d7a7a;
+  --kaio-primary-soft: rgba(20, 184, 166, 0.14);
+  --kaio-primary-text: #5eead4;
   --kaio-navy: #CFE3FF;
   --kaio-blue: #38BDF8;
   --kaio-orange: #FBBF24;

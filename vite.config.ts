@@ -18,7 +18,7 @@ export default defineConfig({
         name: 'Kaio — Food Safety, Sorted',
         short_name: 'Kaio',
         description: 'Free MPI food safety compliance app for NZ cafes and restaurants',
-        theme_color: '#16A34A',
+        theme_color: '#0a5e5e',
         background_color: '#F6F8FB',
         display: 'standalone',
         orientation: 'any',
@@ -26,13 +26,13 @@ export default defineConfig({
         scope: BASE,
         icons: [
           {
-            src: `${BASE}kaio-mark.svg`,
+            src: `${BASE}kaio-icon.svg`,
             sizes: '512x512',
             type: 'image/svg+xml',
             purpose: 'any',
           },
           {
-            src: `${BASE}kaio-mark.svg`,
+            src: `${BASE}kaio-icon.svg`,
             sizes: '512x512',
             type: 'image/svg+xml',
             purpose: 'maskable',
