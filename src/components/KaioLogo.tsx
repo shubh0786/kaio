@@ -16,7 +16,7 @@ export function KaioLogo({
       <img
         src={dark ? KAIO_ORIGINAL_LOGO_DARK : KAIO_ORIGINAL_LOGO}
         alt="Kaio"
-        className={`${className} object-contain`}
+        className={`kaio-logo-img ${className} object-contain`}
       />
       {showTagline && (
         <span className="text-xs font-bold text-[#0a5e5e] dark:text-[#5eead4]">

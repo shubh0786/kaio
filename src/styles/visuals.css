@@ -133,12 +133,9 @@
      animation support still shows the correct value. */
   stroke-dasharray: 100;
   stroke-dashoffset: var(--kv-ring-offset, 0);
-  filter: drop-shadow(0 0 5px rgba(34, 211, 238, 0.45));
   animation: kv-ring-draw 1.15s cubic-bezier(0.22, 1, 0.36, 1) both;
   transition: stroke-dashoffset 0.8s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.kv-ring[data-tone='good'] .kv-ring-arc { filter: drop-shadow(0 0 5px rgba(34, 197, 94, 0.45)); }
-.kv-ring[data-tone='warn'] .kv-ring-arc { filter: drop-shadow(0 0 5px rgba(245, 158, 11, 0.5)); }
 .kv-ring[data-tone='bad']  .kv-ring-arc { filter: drop-shadow(0 0 5px rgba(239, 68, 68, 0.5)); }
 @keyframes kv-ring-draw {
   from { stroke-dashoffset: 100; }
@@ -275,3 +272,7 @@
   .kv-glow-blob-a { width: 260px; height: 260px; }
   .kv-glow-blob-b { width: 240px; height: 240px; }
 }
+
+.kv-ring{background:transparent}
+.kv-ring svg{display:block;background:transparent;overflow:visible}
+.kv-ring-halo{display:none}

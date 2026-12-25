@@ -98,7 +98,7 @@ function FaqItem({ q, a }: { q: string; a: string }) {
 }
 
 export default function LandingPage({ onEnterApp }: LandingPageProps) {
-  const dark = loadStr(STORAGE_KEYS.theme) === 'dark';
+  const dark = loadStr(STORAGE_KEYS.theme) !== 'light';
 
   const scrollTo = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
@@ -112,12 +112,12 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
     <div className="min-h-dvh w-full min-w-0 overflow-x-clip" style={{ background: 'var(--bg)' }}>
       {/* Nav */}
       <header
-        className="sticky top-0 z-50 backdrop-blur-md"
-        style={{ background: dark ? 'rgba(15, 27, 45, 0.85)' : 'rgba(246, 248, 251, 0.85)', borderBottom: '1px solid var(--border)', paddingTop: 'env(safe-area-inset-top, 0px)' }}
+        className="sticky top-0 z-50"
+        style={{ background: 'var(--bg-bar)', borderBottom: '1px solid var(--border)', paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
         <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center min-w-0">
-            <KaioLogo dark={dark} className="h-11 w-auto max-w-[55vw] object-contain" />
+            <KaioLogo dark={dark} className="h-9 w-auto max-w-[132px] object-contain" />
           </div>
           <nav className="hidden sm:flex items-center gap-6">
             <button type="button" onClick={() => scrollTo('features')} className="text-sm" style={{ color: 'var(--text-muted)' }}>Features</button>
@@ -144,7 +144,6 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
           style={{ background: 'linear-gradient(180deg, color-mix(in srgb, var(--bg) 55%, transparent), var(--bg) 92%), radial-gradient(ellipse 80% 60% at 50% -10%, rgba(34, 197, 94, 0.12), transparent)' }}
         />
         <div className="max-w-5xl mx-auto px-4 pt-10 pb-14 sm:pt-16 sm:pb-20 md:pt-24 md:pb-28 text-center relative">
-          <div className="flex justify-center mb-6"><KaioLogo dark={dark} className="h-20 sm:h-24 w-auto max-w-full object-contain" /></div>
           <p className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: 'var(--gold)' }}>
             Free MPI compliance for NZ hospitality
           </p>
@@ -423,7 +422,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
         <div className="max-w-5xl mx-auto">
           <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-6 mb-6">
             <div>
-              <KaioLogo dark={dark} className="h-12 w-auto max-w-full object-contain mb-2" />
+              <KaioLogo dark={dark} className="h-10 w-auto max-w-[150px] object-contain mb-2" />
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Food safety, sorted.</p>
               <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>Built in Aotearoa New Zealand</p>
             </div>

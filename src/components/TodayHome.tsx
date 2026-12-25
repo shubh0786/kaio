@@ -17,7 +17,6 @@ import { addClosedRange, isClosedDay, loadClosedRanges, reopenDate } from '../li
 import { loadGuidedQueue } from '../lib/guidedQueue';
 import { GUIDED_PERIOD_LABELS } from '../lib/guidedFlow';
 import { ComplianceRing, GlowBackdrop, Sparkline } from './visuals';
-import { KaioLogo } from './KaioLogo';
 import { load, loadStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
@@ -169,17 +168,16 @@ export default function TodayHome({
         } as CSSProperties}
       >
         {/* Café photo backdrop strip behind the header */}
-        <div className="absolute inset-x-0 top-0 pointer-events-none" style={{ height: 230 }} aria-hidden="true">
+        <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
           <img src={cafeHero.src} alt="" loading="lazy" decoding="async"
             className="absolute inset-0 w-full h-full object-cover" style={{ opacity: 0.32 }} />
           <div className="absolute inset-0"
-            style={{ background: 'linear-gradient(180deg, rgba(6,42,60,0.55), rgba(6,42,60,0.92) 88%)' }} />
+            style={{ background: 'linear-gradient(180deg, rgba(6,42,60,0.50), rgba(6,42,60,0.94) 52%, #04222e 78%)' }} />
         </div>
 
         <div className="relative p-3.5 min-[400px]:p-4 sm:p-5 min-w-0">
           {/* Header: logo left, bell + avatar right */}
-          <div className="flex items-start justify-between gap-2 min-w-0">
-            <KaioLogo dark className="h-11 min-[400px]:h-12 w-auto max-w-[48vw] min-w-0 object-contain" />
+          <div className="flex items-start justify-end gap-2 min-w-0">
             <div className="flex items-center gap-2 min-[400px]:gap-3 pt-0.5 shrink-0">
               <button
                 type="button"

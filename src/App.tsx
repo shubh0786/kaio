@@ -340,7 +340,7 @@ function App() {
       {/* Desktop sidebar */}
       <aside className="hidden md:flex flex-col w-60 fixed top-0 left-0 bottom-0 z-40" style={{ background: 'var(--bg-sidebar)', borderRight: '1px solid var(--border)' }}>
         <div className="px-5 py-5 flex items-center">
-          <KaioLogo dark={dark} className="h-11 w-auto" />
+          <KaioLogo dark={dark} className="h-10 w-auto max-w-[150px]" />
         </div>
         <nav className="flex-1 overflow-y-auto py-2 px-2">
           {!isStaff && AREA_NAV.map((a) => {
@@ -375,16 +375,6 @@ function App() {
       {/* Main */}
       <div className="flex-1 min-w-0 w-full md:ml-60 min-h-screen flex flex-col">
         {demoBanner}
-        {isStaff && (
-          <div className="w-full min-w-0 px-3 min-[400px]:px-4 pt-3">
-            <AlertBanner variant="info" title="Staff mode">
-              Task cards only. Manager view is locked away.{' '}
-              <button type="button" className="font-semibold underline inline-flex min-h-11 items-center" onClick={requestExitStaffMode}>
-                Exit Staff mode
-              </button>
-            </AlertBanner>
-          </div>
-        )}
         {storageBanner}
         {!online && (
           <div className="w-full min-w-0 px-3 min-[400px]:px-4 pt-3">
@@ -395,7 +385,7 @@ function App() {
         )}
         {/* Mobile top header */}
         <div className="sticky top-0 z-30 md:hidden" style={{ background: 'var(--bg-bar)', borderBottom: '1px solid var(--border)', paddingTop: 'max(4px, env(safe-area-inset-top))', paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}>
-          <div className="px-2 min-[400px]:px-3 py-2 flex items-center justify-between gap-1.5 min-[400px]:gap-2 min-w-0">
+          <div className="px-2 min-[400px]:px-3 h-14 flex items-center justify-between gap-1.5 min-[400px]:gap-2 min-w-0 overflow-hidden">
             <div className="flex items-center gap-1.5 min-[400px]:gap-2 min-w-0 flex-1">
               {isDetail ? (
                 <button onClick={() => go(backTarget)} className="motion-tap motion-tap--sm grid place-items-center min-w-11 min-h-11 shrink-0 -ml-1 rounded-lg" style={{ color: 'var(--text-muted)' }} aria-label="Back">
@@ -405,7 +395,7 @@ function App() {
               {isDetail ? (
                 <span className="text-sm font-semibold truncate min-w-0" style={{ color: 'var(--text)' }}>{detailTitle}</span>
               ) : (
-                <KaioLogo dark={dark} className="h-10 w-auto max-w-[52vw] min-w-0 object-contain" />
+                <KaioLogo dark={dark} className="h-9 w-auto max-w-[132px] min-w-0 object-contain" />
               )}
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -466,7 +456,7 @@ function App() {
             const active = area === a.id;
             return (
               <button key={a.id} onClick={() => go(a.id)} aria-current={active ? 'page' : undefined} className="bottom-bar-item motion-tab-item motion-tap motion-tap--sm min-w-0 min-h-[56px] justify-center" style={active ? { color: 'var(--text-nav-active)' } : {}}>
-                <div className="bar-icon shrink-0"><Icon size={20} /></div>
+                <div className="bar-icon shrink-0" style={active ? { background: 'var(--mock-grad-soft)', border: '1px solid rgba(45,212,191,0.4)' } : undefined}><Icon size={20} /></div>
                 <span className="block max-w-full truncate leading-tight">{a.short}</span>
               </button>
             );

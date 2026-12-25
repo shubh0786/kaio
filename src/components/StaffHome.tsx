@@ -174,7 +174,7 @@ export default function StaffHome({
 
       {/* Two-tab staff nav: Shift (start only) | More checks */}
       <nav
-        className="mt-4 grid grid-cols-2 gap-1 rounded-full p-1"
+        className="mt-4 flex gap-1 rounded-full p-1"
         style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}
         aria-label="Staff"
       >
@@ -187,12 +187,12 @@ export default function StaffHome({
               type="button"
               onClick={() => setTab(t.id)}
               aria-pressed={active}
-              className="motion-tap flex items-center justify-center gap-1.5 min-[400px]:gap-2 min-w-0 min-h-12 rounded-full px-2 min-[400px]:px-4 py-2.5 font-extrabold text-[13px] min-[400px]:text-sm leading-tight"
-              style={active
+              className="motion-tap flex items-center justify-center gap-1.5 min-w-0 min-h-12 rounded-full px-2 py-2.5 font-extrabold text-[13px] leading-tight whitespace-nowrap"
+              style={{ flex: t.id === 'more' ? '1.45 1 0%' : '1 1 0%', ...(active
                 ? { background: 'linear-gradient(135deg,#0a5e5e,#14b8a6)', color: '#fff', boxShadow: '0 6px 16px rgba(10,94,94,0.35)' }
-                : { color: 'var(--text-muted)' }}
+                : { color: 'var(--text-muted)' }) }}
             >
-              <Icon size={17} className="shrink-0" /> <span className="truncate">{t.label}</span>
+              <Icon size={17} className="shrink-0 hidden min-[360px]:block" /> <span className="whitespace-nowrap">{t.label}</span>
               {t.id === 'more' && totalDue > 0 && (
                 <span
                   className="rounded-full px-2 py-0.5 text-[11px] font-extrabold shrink-0 whitespace-nowrap"

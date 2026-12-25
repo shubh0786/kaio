@@ -983,13 +983,15 @@ function AskScreen({
       <header className="min-w-0">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1
-              className="flex items-center gap-2 text-[22px] font-bold leading-tight tracking-tight min-[430px]:text-2xl"
-              style={{ color: 'var(--kaio-text)' }}
-            >
-              <Sparkles size={24} style={{ color: 'var(--kaio-primary-text)' }} aria-hidden />
-              {customerMode ? 'Ask about our menu' : 'Ask Kaio'}
-            </h1>
+            {customerMode && (
+              <h1
+                className="flex items-center gap-2 text-[22px] font-bold leading-tight tracking-tight min-[430px]:text-2xl"
+                style={{ color: 'var(--kaio-text)' }}
+              >
+                <Sparkles size={24} style={{ color: 'var(--kaio-primary-text)' }} aria-hidden />
+                Ask about our menu
+              </h1>
+            )}
             <p className="mt-1 text-sm" style={{ color: 'var(--kaio-text-muted)' }}>
               {customerMode
                 ? 'Ask about allergens, dietary options or a dish — answers come from our approved menu.'
@@ -1021,7 +1023,7 @@ function AskScreen({
       {/* Persistent severe-allergy warning */}
       <div
         role="alert"
-        className="sticky top-2 z-20 mt-4 flex items-start gap-3 rounded-2xl border p-3.5 shadow-sm"
+        className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px)+0.5rem)] md:top-2 z-20 mt-4 flex items-start gap-3 rounded-2xl border p-3.5 shadow-sm"
         style={{
           background: 'var(--kaio-warning-bg)',
           color: 'var(--kaio-warning-text)',
@@ -1194,7 +1196,7 @@ function AskScreen({
             {askedMatches !== null ? 'Matching items' : 'Approved menu'}
           </h2>
           <span className="text-xs font-semibold" style={{ color: 'var(--kaio-text-muted)' }}>
-            {displayItems.length} of {approved.length} approved
+            {`${displayItems.length} of ${approved.length} approved`}
           </span>
         </div>
 
