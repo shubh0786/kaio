@@ -117,7 +117,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
         <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <KaioMark size={32} className="rounded-lg" />
-            <KaioLogo dark={dark} className="h-7 w-auto" />
+            <KaioLogo dark={dark} className="h-11 w-auto" />
           </div>
           <nav className="hidden sm:flex items-center gap-6">
             <button type="button" onClick={() => scrollTo('features')} className="text-sm" style={{ color: 'var(--text-muted)' }}>Features</button>
@@ -413,7 +413,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
         <div className="max-w-5xl mx-auto">
           <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-6 mb-6">
             <div>
-              <KaioLogo dark={dark} className="h-7 w-auto mb-2" />
+              <KaioLogo dark={dark} className="h-12 w-auto mb-2" />
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Food safety, sorted.</p>
               <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>Built in Aotearoa New Zealand</p>
             </div>

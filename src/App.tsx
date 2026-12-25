@@ -172,7 +172,7 @@ function App() {
       <aside className="hidden md:flex flex-col w-60 fixed top-0 left-0 bottom-0 z-40" style={{ background: 'var(--bg-sidebar)', borderRight: '1px solid var(--border)' }}>
         <div className="px-5 py-5 flex items-center gap-3">
           <KaioMark size={34} className="rounded-xl" />
-          <KaioLogo dark={dark} className="h-7 w-auto" />
+          <KaioLogo dark={dark} className="h-11 w-auto" />
         </div>
         <nav className="flex-1 overflow-y-auto py-2 px-2">
           {AREA_NAV.map((a) => {
@@ -221,7 +221,7 @@ function App() {
               {isDetail ? (
                 <span className="text-sm font-semibold truncate" style={{ color: 'var(--text)' }}>{detailTitle}</span>
               ) : (
-                <KaioLogo dark={dark} className="h-6 w-auto" />
+                <KaioLogo dark={dark} className="h-10 w-auto" />
               )}
             </div>
             <button onClick={toggleTheme} className="p-1.5 rounded-lg" style={{ color: 'var(--text-muted)' }} aria-label="Toggle theme">
