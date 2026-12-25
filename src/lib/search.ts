@@ -47,8 +47,8 @@ const SYNONYMS: Record<string, string[]> = {
 const MODULE_KEYWORDS: Partial<Record<Tab, string>> = {
   temps: 'fridge chiller freezer refrigeration temperature temp cold storage',
   diary: 'opening closing daily checks',
-  cleaning: 'clean sanitising maintenance log schedule',
-  cooking: 'cook validation poultry mince reheating proven methods prove',
+  cleaning: 'clean sanitising maintenance schedule',
+  cooking: 'cook validation poultry mince reheating',
   cooling: 'cool chill blast cooling',
   kitchen: 'tasks jobs roster prep',
   suppliers: 'delivery deliveries receiving goods invoices',
@@ -59,8 +59,6 @@ const MODULE_KEYWORDS: Partial<Record<Tab, string>> = {
   complaints: 'complaint customer feedback',
   incidents: 'incident accident recall pest',
   review: '4-week review fcp verification',
-  chomp: 'receiving sending pest recall hot holding reheating diary topics',
-  'chomp-admin': 'documents admin supplier profiles team task templates schedule closed days',
 };
 
 export function normalize(text: string): string {

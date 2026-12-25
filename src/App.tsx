@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, lazy, Suspense, type CSSProperties } from 'react';
-import { ArrowLeft, WifiOff } from 'lucide-react';
+import { Moon, Sun, ArrowLeft, WifiOff } from 'lucide-react';
 import { loadStr, saveStr, isDemoMode, ensureSchemaVersion, getLastStorageError, STORAGE_ERROR_EVENT, type StorageErrorDetail } from './lib/storage';
 import { STORAGE_KEYS, hasExistingKaioData } from './lib/storageKeys';
 import { AREA_NAV, MODULES, moduleMeta, type Tab } from './lib/nav';
@@ -173,17 +173,13 @@ function App() {
   const isHQ = view === 'hq';
   const isDetail = isModule || isChecks || isQuickTemp || isChillerGrid || isGuided || isHQ;
   const meta = isModule ? moduleMeta(view as Tab) : undefined;
-  const detailTitle = isChecks || isGuided ? "Today's checks" : isQuickTemp ? 'Quick check' : isChillerGrid ? 'Chiller grid' : isHQ ? 'HQ mode' : meta?.label;
-  // Guided focus mode: no sidebar, role switcher, theme toggle or bottom
-  // nav — GuidedFlow renders its own single Exit (x) header.
-  const visibleAreas = AREA_NAV.filter((a) => roleMeta(testRole).areas.includes(a.id) || a.id === 'settings');
-  const navActiveId = isHQ || isGuided ? null : area;
+  const detailTitle = isChecks ? "Today's checks" : isQuickTemp ? 'Quick check' : isChillerGrid ? 'Chiller grid' : isGuided ? 'Guided checks' : isHQ ? 'Franchise HQ' : meta?.label;
   const backTarget = isChecks || isQuickTemp || isChillerGrid || isGuided || isHQ ? 'today' : isModule && DAILY_MODULES.includes(view as Tab) ? 'today' : 'records';
 
   const renderArea = () => {
     switch (area) {
       case 'today':
-        return <TodayHome recorder={recorder} onOpen={openModule} onChecks={() => go('checks')} onGuided={() => go('guided')} onChillerGrid={() => go('chiller-grid')} onHQ={() => go('hq')} />;
+        return <TodayHome recorder={recorder} onOpen={openModule} onChecks={() => go('checks')} onGuided={() => go('guided')} onChillerGrid={() => go('chiller-grid')} onBackup={() => setShowExport(true)} onHQ={() => go('hq')} />;
       case 'records':
         return <RecordsHome onOpen={openModule} onChillerGrid={() => go('chiller-grid')} />;
       case 'verify':
@@ -275,16 +271,15 @@ function App() {
 
   return (
     <div className="min-h-screen flex" style={{ background: 'var(--bg)' }}>
-      {/* Desktop sidebar (hidden in guided focus mode) */}
-      {!isGuided && (
+      {/* Desktop sidebar */}
       <aside className="hidden md:flex flex-col w-60 fixed top-0 left-0 bottom-0 z-40" style={{ background: 'var(--bg-sidebar)', borderRight: '1px solid var(--border)' }}>
         <div className="px-5 py-5 flex items-center">
           <KaioLogo dark={dark} className="h-11 w-auto" />
         </div>
         <nav className="flex-1 overflow-y-auto py-2 px-2">
-          {visibleAreas.map((a) => {
+          {AREA_NAV.filter((a) => roleMeta(testRole).areas.includes(a.id) || a.id === 'settings').map((a) => {
             const Icon = a.icon;
-            const active = navActiveId === a.id;
+            const active = area === a.id;
             return (
               <button key={a.id} onClick={() => go(a.id)} aria-current={active ? 'page' : undefined}
                 className={`motion-tap motion-nav-item ${active ? 'is-active' : ''} w-full flex items-center gap-3 px-3 py-2.5 rounded-lg mb-0.5 text-left transition-all`}
@@ -299,17 +294,23 @@ function App() {
         </nav>
         <div className="px-4 py-3 space-y-2">
           <RoleMenu role={testRole} onSwitch={switchRole} initials={(recorder || 'K').trim().slice(0, 2).toUpperCase()} />
+          <button onClick={toggleTheme} className="motion-tap w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left" style={{ color: 'var(--text-muted)' }}>
+            <span className="theme-icon inline-block">{dark ? <Sun size={16} /> : <Moon size={16} />}</span>
+            <span className="text-[12px] font-medium">{dark ? 'Light mode' : 'Dark mode'}</span>
+          </button>
         </div>
       </aside>
-      )}
 
       {/* Main */}
-      <div className={`flex-1 ${isGuided ? '' : 'md:ml-60'} min-h-screen flex flex-col`}>
-        {!isGuided && demoBanner}
-        {!isGuided && testRole !== DEFAULT_ROLE && (
+      <div className="flex-1 md:ml-60 min-h-screen flex flex-col">
+        {demoBanner}
+        {testRole !== DEFAULT_ROLE && (
           <div className="px-4 pt-3">
             <AlertBanner variant="info" title={`TESTING — viewing as ${roleMeta(testRole).label}`}>
-              Local preview only{testRole === 'hq' ? ' — sample stores, not your records' : ''}. Switch role from the header avatar.
+              Local role preview only, no account. {testRole === 'verifier' ? 'Read-only verification pack. ' : testRole === 'staff' ? 'Guided checks only, manager tabs hidden. ' : testRole === 'hq' ? 'Network view across stores (sample data until cloud). ' : ''}
+              <button type="button" className="font-semibold underline" onClick={() => switchRole(DEFAULT_ROLE)}>
+                Switch back to Manager
+              </button>
             </AlertBanner>
           </div>
         )}
@@ -321,8 +322,7 @@ function App() {
             </AlertBanner>
           </div>
         )}
-        {/* Mobile top header (hidden in guided focus mode) */}
-        {!isGuided && (
+        {/* Mobile top header */}
         <div className="sticky top-0 z-30 md:hidden" style={{ background: 'var(--bg-bar)', borderBottom: '1px solid var(--border)', paddingTop: 'max(4px, env(safe-area-inset-top))' }}>
           <div className="px-3 py-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -339,13 +339,15 @@ function App() {
             </div>
             <div className="flex items-center gap-1.5">
               <RoleMenu role={testRole} onSwitch={switchRole} initials={(recorder || 'K').trim().slice(0, 2).toUpperCase()} />
+              <button onClick={toggleTheme} className="motion-tap motion-tap--sm p-1.5 rounded-lg" style={{ color: 'var(--text-muted)' }} aria-label="Toggle theme">
+                <span className="theme-icon inline-block">{dark ? <Sun size={18} /> : <Moon size={18} />}</span>
+              </button>
             </div>
           </div>
         </div>
-        )}
 
-        {/* Desktop detail header (guided has its own Exit header) */}
-        {!isGuided && isDetail && detailTitle && (
+        {/* Desktop detail header */}
+        {isDetail && detailTitle && (
           <div className="hidden md:flex items-center px-6 lg:px-8 py-4" style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border)' }}>
             <button onClick={() => go(backTarget)} className="motion-tap flex items-center gap-1.5 text-sm font-medium mr-4" style={{ color: 'var(--text-muted)' }}>
               <ArrowLeft size={16} /> Back
@@ -354,8 +356,7 @@ function App() {
           </div>
         )}
 
-        {/* Clear the fixed bottom nav on every screen that shows it (not just detail views), so it never overlays content/headings. Guided focus mode has no bottom nav. */}
-        <div className={`flex-1 ${!isGuided ? 'content-area-mobile' : ''}`} style={{ background: 'var(--bg-content)' }}>
+        <div className={`flex-1 ${isDetail ? 'content-area-mobile' : ''}`} style={{ background: 'var(--bg-content)' }}>
           <div key={view} className="motion-page-enter">
           {isChecks ? (
             <TodayTasks onOpen={openModule} onQuickTemp={() => go('quick-temp')} />
@@ -364,7 +365,7 @@ function App() {
           ) : isChillerGrid ? (
             <ChillerGrid recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} />
           ) : isHQ ? (
-            <FranchiseHQ showDemoBanner={testRole === DEFAULT_ROLE} />
+            <FranchiseHQ />
           ) : isGuided ? (
             <GuidedFlow recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} onOpenModule={openModule} />
           ) : isModule ? (
@@ -378,17 +379,16 @@ function App() {
         </div>
       </div>
 
-      {/* Mobile bottom bar (hidden in guided focus mode) */}
-      {!isGuided && (
+      {/* Mobile bottom bar — 4 areas */}
       <div className="bottom-bar md:hidden no-print">
         <div
           className="motion-tabbar flex items-center justify-around"
-          style={{ '--active-index': Math.max(0, visibleAreas.findIndex((a) => a.id === navActiveId)), '--tab-count': visibleAreas.length } as CSSProperties}
+          style={{ '--active-index': Math.max(0, AREA_NAV.findIndex((a) => a.id === area)), '--tab-count': AREA_NAV.length } as CSSProperties}
         >
-          <span className="motion-tab-pill" aria-hidden="true" style={navActiveId ? undefined : { opacity: 0 }} />
-          {visibleAreas.map((a) => {
+          <span className="motion-tab-pill" aria-hidden="true" />
+          {AREA_NAV.filter((a) => roleMeta(testRole).areas.includes(a.id) || a.id === 'settings').map((a) => {
             const Icon = a.icon;
-            const active = navActiveId === a.id;
+            const active = area === a.id;
             return (
               <button key={a.id} onClick={() => go(a.id)} aria-current={active ? 'page' : undefined} className="bottom-bar-item motion-tab-item motion-tap motion-tap--sm" style={active ? { color: 'var(--text-nav-active)' } : {}}>
                 <div className="bar-icon"><Icon size={20} /></div>
@@ -398,7 +398,6 @@ function App() {
           })}
         </div>
       </div>
-      )}
 
       {themeAnim && <ThemeTransition animTarget={animTarget} />}
 

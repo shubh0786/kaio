@@ -19,7 +19,7 @@ export default function Root() {
 
   useEffect(() => {
     // Apply persisted theme before the app shell mounts so the landing is theme-correct.
-    document.documentElement.classList.toggle('dark', loadStr(STORAGE_KEYS.theme) !== 'light'); // deep-navy default, as in App
+    document.documentElement.classList.toggle('dark', loadStr(STORAGE_KEYS.theme) === 'dark');
     ensureSchemaVersion();
   }, []);
 

@@ -1,20 +1,21 @@
 import { useState } from 'react';
 import { Beaker, CalendarX2, Download, LogOut, Play, Trash2 } from 'lucide-react';
-import { Button } from './ui/Button';
 import { Card } from './ui/Card';
+import { Button } from './ui/Button';
 import { gatherBackupData } from '../lib/backup';
 import { KAIO_SCHEMA_VERSION, saveStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { clearTodaysRecords, enterDemoMode, exitDemoMode, fullReset, isDemoVenueActive } from '../lib/demoMode';
+import { displayPhoto } from '../lib/kaioPhotos';
 
 /**
- * "Try demo / Reset for testing" card (Settings only — not on Today).
+ * "Try demo / Reset for testing" card (Settings + Today).
  * Demo snapshots real data and restores it exactly on exit; clear-today
  * only removes today's records; full reset requires a backup download
  * plus typing RESET. Every destructive path reloads so no screen keeps
  * showing stale in-memory data.
  */
-export default function DemoModeCard({ onGuided, bare = false }: { onGuided?: () => void; /** Settings testing section already provides the card. */ bare?: boolean }) {
+export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
   const [demoActive] = useState(() => isDemoVenueActive());
   const [confirmClear, setConfirmClear] = useState(false);
   const [resetStep, setResetStep] = useState<0 | 1 | 2>(0);
@@ -91,21 +92,27 @@ export default function DemoModeCard({ onGuided, bare = false }: { onGuided?: ()
     window.location.reload();
   };
 
-  const body = (
-    <>
+  return (
+    <Card size="lg">
+      <div className="relative overflow-hidden rounded-2xl mb-3" style={{ aspectRatio: '21 / 9' }}>
+        <img src={displayPhoto.src} alt={displayPhoto.alt} loading="lazy" decoding="async"
+          className="absolute inset-0 w-full h-full object-cover" />
+        <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, transparent 50%, rgba(6, 42, 52, 0.55))' }} />
+        <span className="absolute bottom-2 left-3 text-[11px] font-bold tracking-[0.14em] uppercase text-white">Demo venue</span>
+      </div>
       <div className="flex items-center gap-3 mb-3">
         <span className="record-card-icon" style={{ background: 'rgba(139,92,246,0.12)', color: 'var(--kaio-purple)' }}>
           <Beaker size={18} />
         </span>
         <div className="flex-1">
           <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-            Demo venue
+            Try demo / Reset for testing
             {demoActive && <span className="status-badge badge-warn ml-2">DEMO</span>}
           </p>
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
             {demoActive
-              ? 'In demo — your real data is snapshotted and restored exactly on exit.'
-              : 'Your real data is snapshotted first and restored exactly on exit.'}
+              ? 'You are in the demo venue. Your real data is snapshotted and will be restored exactly when you exit.'
+              : 'Test with a fresh demo venue — your real data is snapshotted first and restored exactly on exit.'}
           </p>
         </div>
       </div>
@@ -181,7 +188,6 @@ export default function DemoModeCard({ onGuided, bare = false }: { onGuided?: ()
           </div>
         )}
       </div>
-    </>
+    </Card>
   );
-  return bare ? body : <Card size="lg">{body}</Card>;
 }

@@ -4,6 +4,7 @@ import {
   TEST_ROLES, roleMeta, roleHasPin, setRolePin, removeRolePin, verifyRolePin,
   type TestRole,
 } from '../lib/testRole';
+import { Card, SectionTitle } from './ui/Card';
 
 const ROLE_ICONS: Record<TestRole, typeof Store> = {
   hq: Building2,
@@ -92,7 +93,7 @@ export function RoleMenu({
         <div
           role="menu"
           aria-label="View as role (testing)"
-          className="absolute right-0 mt-2 w-[min(19rem,calc(100vw-2rem))] rounded-2xl p-2 z-50 motion-page-enter"
+          className="absolute right-0 mt-2 w-72 rounded-2xl p-2 z-50 motion-page-enter"
           style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-card)' }}
         >
           <p className="px-2 pt-1 pb-2 text-[11px] font-bold uppercase tracking-wide flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
@@ -145,7 +146,7 @@ export function RoleMenu({
                     <span className="block text-sm font-semibold" style={{ color: 'var(--text)' }}>
                       {r.label}{active ? ' · current' : ''}
                     </span>
-                    <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{r.desc}</span>
+                    <span className="block text-xs truncate" style={{ color: 'var(--text-muted)' }}>{r.desc}</span>
                   </span>
                   {roleHasPin(r.id) && <Lock size={13} style={{ color: 'var(--text-faint)' }} />}
                 </button>
@@ -153,7 +154,7 @@ export function RoleMenu({
             })
           )}
           <p className="px-2 pt-2 pb-1 text-[11px]" style={{ color: 'var(--text-faint)' }}>
-            Local preview only — no account.
+            Local preview only — real logins/roles arrive with Kaio Cloud.
           </p>
         </div>
       )}
@@ -161,22 +162,26 @@ export function RoleMenu({
   );
 }
 
-/** Settings card: optional demo PIN per role. Switching itself happens in
- *  one place only — the header avatar menu — so this card has no switch
- *  buttons. `onSwitch` stays in the props for call-site compatibility. */
+/** Settings card: same switcher + optional demo PIN per role. */
 export function RoleSwitcherCard({
   role,
+  onSwitch,
 }: {
   role: TestRole;
-  onSwitch?: (role: TestRole) => void;
+  onSwitch: (role: TestRole) => void;
 }) {
   const [, setTick] = useState(0);
   const [pinDraft, setPinDraft] = useState<Partial<Record<TestRole, string>>>({});
 
   return (
-    <div>
-        <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
-          Viewing as <strong>{roleMeta(role).label}</strong> — switch from the header avatar; optional demo PINs are asked for when switching.
+    <section className="mb-6">
+      <SectionTitle className="mb-3">View as — role testing</SectionTitle>
+      <Card size="lg">
+        <p className="text-sm mb-1" style={{ color: 'var(--text)' }}>
+          Preview Kaio as each franchise role. Local only, no accounts — switch back anytime from the header avatar.
+        </p>
+        <p className="text-xs mb-4" style={{ color: 'var(--text-muted)' }}>
+          Currently viewing as <strong>{roleMeta(role).label}</strong>. Optional demo PINs add realism when switching.
         </p>
         <div className="space-y-2">
           {TEST_ROLES.map((r) => {
@@ -193,9 +198,17 @@ export function RoleSwitcherCard({
                     <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{r.label}</p>
                     <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{r.desc}</p>
                   </div>
-                  {active && (
-                    <span className="text-xs font-bold shrink-0" style={{ color: '#2dd4bf' }}>Viewing</span>
-                  )}
+                  <button
+                    type="button"
+                    disabled={active}
+                    onClick={() => onSwitch(r.id)}
+                    className="motion-tap rounded-xl px-3 py-2 text-xs font-bold shrink-0"
+                    style={active
+                      ? { color: 'var(--text-faint)', border: '1px solid var(--border)' }
+                      : { color: '#fff', background: 'linear-gradient(135deg,#0d9488,#0891b2)' }}
+                  >
+                    {active ? 'Viewing' : 'View as'}
+                  </button>
                 </div>
                 <div className="flex items-center gap-2 mt-2 pl-12">
                   {hasPin ? (
@@ -236,6 +249,7 @@ export function RoleSwitcherCard({
             );
           })}
         </div>
-    </div>
+      </Card>
+    </section>
   );
 }

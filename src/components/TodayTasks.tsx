@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
 import { Check } from 'lucide-react';
-import { buildTodayTasks, isDueTask, type TodayTask, type TaskStatus } from '../lib/todayTasks';
+import { buildTodayTasks, type TodayTask, type TaskStatus } from '../lib/todayTasks';
 import type { Tab } from '../lib/nav';
 import StatusBadge from './StatusBadge';
 import EmptyState from './EmptyState';
@@ -35,7 +35,7 @@ export default function TodayTasks({ onOpen, onQuickTemp }: { onOpen: (tab: Tab)
 
   const visible = tasks.filter((t) => {
     if (filter === 'all') return true;
-    if (filter === 'due') return isDueTask(t);
+    if (filter === 'due') return t.status === 'due' || t.status === 'needs_action';
     if (filter === 'completed') return t.status === 'completed';
     if (filter === 'overdue') return t.status === 'overdue';
     return true;
@@ -52,7 +52,7 @@ export default function TodayTasks({ onOpen, onQuickTemp }: { onOpen: (tab: Tab)
         {FILTERS.map((f) => {
           const count = tasks.filter((t) =>
             f.id === 'all' ? true :
-            f.id === 'due' ? isDueTask(t) :
+            f.id === 'due' ? (t.status === 'due' || t.status === 'needs_action') :
             f.id === 'completed' ? t.status === 'completed' :
             t.status === 'overdue',
           ).length;

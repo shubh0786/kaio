@@ -9,19 +9,13 @@ export default function SearchBox({ onHit }: { onHit: (hit: SearchHit) => void }
 
   return (
     <div className="mb-5">
-      <div className="relative">
-        <Search
-          size={18}
-          aria-hidden="true"
-          className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-          style={{ color: 'var(--text-faint)' }}
-        />
+      <div className="flex items-center gap-2">
+        <Search size={18} style={{ color: 'var(--text-faint)', flexShrink: 0 }} />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search checks — try “chiller” or “diary”"
           className="kinput"
-          style={{ paddingLeft: 42 }}
           aria-label="Search checks and records"
         />
       </div>

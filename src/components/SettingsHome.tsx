@@ -1,8 +1,8 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
-import { Moon, Sun, Info, Store, User, ChevronDown, FlaskConical } from 'lucide-react';
+import { useState, type CSSProperties } from 'react';
+import { Moon, Sun, Info, Store, User } from 'lucide-react';
 import { loadStr, saveStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
-import { Card } from './ui/Card';
+import { Card, SectionTitle } from './ui/Card';
 import { Button } from './ui/Button';
 import BackupStatusCard from './BackupStatusCard';
 import PinSettings from './PinSettings';
@@ -10,26 +10,7 @@ import DemoModeCard from './DemoModeCard';
 import { RoleSwitcherCard } from './RoleSwitcher';
 import type { TestRole } from '../lib/testRole';
 import { ClosedDaysCard } from './Phase3Cards';
-import { OverdueReminderBanner } from './OverdueReminders';
-
-function Section({ title, index, children }: { title: string; index: number; children: ReactNode }) {
-  return (
-    <section className="mb-6 motion-reveal" style={{ '--i': index } as CSSProperties}>
-      <h2 className="text-base font-semibold tracking-tight mb-3" style={{ color: 'var(--text)' }}>
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-function SubHead({ children }: { children: ReactNode }) {
-  return (
-    <h3 className="text-sm font-semibold mt-5 mb-2 first:mt-0" style={{ color: 'var(--text)' }}>
-      {children}
-    </h3>
-  );
-}
+import { Reveal } from './motion';
 
 export default function SettingsHome({
   recorder,
@@ -51,118 +32,70 @@ export default function SettingsHome({
   onSwitchRole: (role: TestRole) => void;
 }) {
   const [venue, setVenue] = useLocalState(STORAGE_KEYS.venueTitle, '');
-  const [testingOpen, setTestingOpen] = useState(false);
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-10">
-      <h1 className="text-xl font-semibold tracking-tight mb-5" style={{ color: 'var(--text)' }}>Settings</h1>
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-28 md:pb-10">
+      <h1 className="text-xl font-semibold tracking-tight mb-1" style={{ color: 'var(--text)' }}>Settings</h1>
+      <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }}>Business details, data safety, and preferences.</p>
 
-      <Section title="Venue" index={0}>
+      <section className="mb-6 motion-reveal" style={{ '--i': 0 } as CSSProperties}>
+        <SectionTitle className="mb-3">Business profile</SectionTitle>
         <Card size="lg">
           <div className="space-y-4">
             <div>
-              <label className="kfield-label" htmlFor="settings-venue">Business name</label>
+              <label className="kfield-label">Business name</label>
               <div className="flex items-center gap-2">
                 <Store size={18} style={{ color: 'var(--text-faint)' }} />
-                <input id="settings-venue" value={venue} onChange={(e) => setVenue(e.target.value)} placeholder="e.g. Majestic Cafe" className="kinput" />
+                <input value={venue} onChange={(e) => setVenue(e.target.value)} placeholder="e.g. Majestic Cafe" className="kinput" />
               </div>
             </div>
             <div>
-              <label className="kfield-label" htmlFor="settings-recorder">Your name (recorder)</label>
+              <label className="kfield-label">Your name (recorder)</label>
               <div className="flex items-center gap-2">
                 <User size={18} style={{ color: 'var(--text-faint)' }} />
-                <input id="settings-recorder" value={recorder} onChange={(e) => updateRecorder(e.target.value)} placeholder="Who's recording today?" className="kinput" />
+                <input value={recorder} onChange={(e) => updateRecorder(e.target.value)} placeholder="Who's recording today?" className="kinput" />
               </div>
             </div>
           </div>
         </Card>
-      </Section>
+      </section>
 
-      <Section title="Checks & reminders" index={1}>
-        <Card size="lg">
-          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-            Optional reminders on this device when checks are overdue.
-          </p>
-          <OverdueReminderBanner alwaysShow />
-        </Card>
-      </Section>
+      <Reveal index={1}><RoleSwitcherCard role={testRole} onSwitch={onSwitchRole} /></Reveal>
 
-      <Section title="Backup & export" index={2}>
+      <Reveal index={1}><PinSettings recorder={recorder} /></Reveal>
+
+      <section className="mb-6 motion-reveal" style={{ '--i': 1 } as CSSProperties}>
+        <SectionTitle className="mb-3">Closed days</SectionTitle>
+        <ClosedDaysCard />
+      </section>
+
+      <section className="mb-6 motion-reveal" style={{ '--i': 2 } as CSSProperties}>
+        <SectionTitle className="mb-3">Backup & restore</SectionTitle>
         <BackupStatusCard onBackup={onBackup} onRestore={onBackup} />
-      </Section>
+      </section>
 
-      <Section title="Appearance" index={3}>
+      <section className="mb-6 motion-reveal" style={{ '--i': 3 } as CSSProperties}>
+        <SectionTitle className="mb-3">App appearance</SectionTitle>
         <Card size="lg">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-pressed={dark}
-            className="motion-tap motion-tap--lg w-full flex items-center gap-3 text-left min-h-[44px]"
-          >
-            <span className="record-card-icon" style={{ background: 'rgba(20,184,166,0.14)', color: 'var(--navy)' }}>
+          <button onClick={toggleTheme} className="motion-tap motion-tap--lg w-full flex items-center gap-3 text-left">
+            <span className="record-card-icon" style={{ background: 'rgba(22,163,74,0.12)', color: 'var(--navy)' }}>
               {dark ? <Sun size={18} /> : <Moon size={18} />}
             </span>
-            <span className="flex-1 text-sm font-semibold" style={{ color: 'var(--text)' }}>
-              {dark ? 'Light mode' : 'Dark mode'}
-            </span>
+            <div className="flex-1">
+              <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{dark ? 'Light mode' : 'Dark mode'}</p>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Switch theme</p>
+            </div>
             <span className="status-badge badge-neutral">{dark ? 'Dark' : 'Light'}</span>
           </button>
         </Card>
-      </Section>
+      </section>
 
-      <Section title="Closed days" index={4}>
-        <ClosedDaysCard />
-      </Section>
-
-      <div className="mb-6">
-        <Button block variant="secondary" icon={Info} onClick={onAbout}>About Kaio</Button>
-      </div>
-
-      {/* Testing / danger zone — collapsed, last. The header avatar remains
-          the quick role switch; everything destructive lives in here. */}
-      <section className="motion-reveal" style={{ '--i': 5 } as CSSProperties}>
-        <Card size="lg" padded={false} className="overflow-hidden">
-          <button
-            type="button"
-            aria-expanded={testingOpen}
-            onClick={() => setTestingOpen((o) => !o)}
-            className="motion-tap w-full flex items-center gap-3 px-5 py-4 text-left min-h-[56px]"
-          >
-            <span
-              className="record-card-icon"
-              style={{ background: 'rgba(139,92,246,0.14)', color: 'var(--kaio-purple)' }}
-            >
-              <FlaskConical size={18} />
-            </span>
-            <span className="flex-1 min-w-0">
-              <span className="block text-sm font-semibold" style={{ color: 'var(--text)' }}>
-                Roles, PINs & testing tools
-              </span>
-              <span className="block text-xs truncate" style={{ color: 'var(--text-muted)' }}>
-                View-as roles, PIN sign-off, demo venue, clear today, full reset
-              </span>
-            </span>
-            <ChevronDown
-              size={18}
-              aria-hidden="true"
-              className="transition-transform duration-200 motion-reduce:transition-none shrink-0"
-              style={{ color: 'var(--text-faint)', transform: testingOpen ? 'rotate(180deg)' : undefined }}
-            />
-          </button>
-
-          {testingOpen && (
-            <div className="px-5 pb-5" style={{ borderTop: '1px solid var(--border)' }}>
-              <SubHead>Role PINs — switch roles from the header avatar</SubHead>
-              <RoleSwitcherCard role={testRole} onSwitch={onSwitchRole} />
-
-              <SubHead>PIN sign-off</SubHead>
-              <PinSettings recorder={recorder} />
-
-              <SubHead>Demo & reset</SubHead>
-              <DemoModeCard bare />
-            </div>
-          )}
-        </Card>
+      <section className="mb-6 motion-reveal" style={{ '--i': 4 } as CSSProperties}>
+        <SectionTitle className="mb-3">Try demo / Reset for testing</SectionTitle>
+        <DemoModeCard />
+        <div className="mt-3">
+          <Button block variant="secondary" icon={Info} onClick={onAbout}>About Kaio</Button>
+        </div>
       </section>
     </div>
   );

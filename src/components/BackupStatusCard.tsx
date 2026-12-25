@@ -21,7 +21,8 @@ export default function BackupStatusCard({
           <CloudUpload size={20} />
         </span>
         <div className="flex-1">
-          <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+          <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Backup & data safety</p>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
             {st.never
               ? 'Never backed up'
               : st.lastAt

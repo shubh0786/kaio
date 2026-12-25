@@ -23,11 +23,11 @@ export interface TestRoleMeta {
 }
 
 export const TEST_ROLES: TestRoleMeta[] = [
-  { id: 'hq', label: 'Master Franchisor', short: 'HQ', desc: 'All stores & alerts', homeView: 'hq', areas: ['today', 'verify', 'settings'] },
-  { id: 'owner', label: 'Franchise Owner', short: 'Owner', desc: 'Own store & records', homeView: 'today', areas: ['today', 'records', 'verify', 'settings'] },
-  { id: 'manager', label: 'Manager', short: 'Manager', desc: 'Dashboard & due checks', homeView: 'today', areas: ['today', 'records', 'verify', 'settings'] },
-  { id: 'staff', label: 'Staff', short: 'Staff', desc: "Today's checks only", homeView: 'guided', areas: ['today'] },
-  { id: 'verifier', label: 'Verifier', short: 'Verifier', desc: 'Read-only pack', homeView: 'verify', areas: ['verify'] },
+  { id: 'hq', label: 'Master Franchisor', short: 'HQ', desc: 'All stores, network compliance, alerts', homeView: 'hq', areas: ['today', 'verify', 'settings'] },
+  { id: 'owner', label: 'Franchise Owner', short: 'Owner', desc: 'Own store dashboard, records, verification', homeView: 'today', areas: ['today', 'records', 'verify', 'settings'] },
+  { id: 'manager', label: 'Manager', short: 'Manager', desc: 'Manager dashboard, due checks, team', homeView: 'today', areas: ['today', 'records', 'verify', 'settings'] },
+  { id: 'staff', label: 'Staff', short: 'Staff', desc: 'Guided checks only — no manager tabs', homeView: 'guided', areas: ['today'] },
+  { id: 'verifier', label: 'Verifier', short: 'Verifier', desc: 'Read-only verification pack', homeView: 'verify', areas: ['verify'] },
 ];
 
 export const DEFAULT_ROLE: TestRole = 'manager';

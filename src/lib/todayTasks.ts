@@ -3,15 +3,12 @@ import { Thermometer, ClipboardCheck, SprayCan, CalendarCheck, Flame, Snowflake,
 import { load } from './storage';
 import { STORAGE_KEYS } from './storageKeys';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
+import type { DiaryEntry } from '../components/DailyDiary';
 import type { Tab } from './nav';
 import { isClosedDay, loadClosedRanges } from './closedDays';
 import { hasGeneratedTask, isOpeningDay, loadSetupConfig } from './setupConfig';
-import type { TaskStatus } from './compliance';
 
-// Due/compliance counting lives in ./compliance (pure + unit-tested);
-// re-exported here so existing imports keep working.
-export { computeCompliance, dueTodayTasks, isDueTask } from './compliance';
-export type { ComplianceSummary, TaskStatus } from './compliance';
+export type TaskStatus = 'completed' | 'due' | 'overdue' | 'needs_action';
 
 export interface TodayTask {
   id: string;
@@ -21,6 +18,17 @@ export interface TodayTask {
   status: TaskStatus;
   tab: Tab;
   icon: LucideIcon;
+}
+
+export interface ComplianceSummary {
+  pct: number;
+  completed: number;
+  missing: number;
+  overdue: number;
+  total: number;
+  insideLabel: string;
+  statusLabel: string;
+  statusTone: 'good' | 'warn' | 'bad';
 }
 
 /** True when any dated entry falls within `days` before (and incl.) `today`. */
@@ -61,7 +69,7 @@ export function buildTodayTasks(today = format(new Date(), 'yyyy-MM-dd')): Today
 
   // Daily diary (unless the generated configuration excludes it)
   if (!config || hasGeneratedTask(config, 'diary')) {
-    const diary = load<Record<string, { openingChecks?: boolean[]; closingChecks?: boolean[] }>>(STORAGE_KEYS.diaryChecks, {});
+    const diary = load<Record<string, DiaryEntry>>(STORAGE_KEYS.diaryChecks, {});
     const t = diary[today];
     const diaryDone = t ? (t.openingChecks?.some(Boolean) || t.closingChecks?.some(Boolean)) : false;
     tasks.push({
@@ -171,3 +179,26 @@ export function buildTodayTasks(today = format(new Date(), 'yyyy-MM-dd')): Today
   return tasks;
 }
 
+export function computeCompliance(tasks: TodayTask[]): ComplianceSummary {
+  const total = tasks.length;
+  const completed = tasks.filter((t) => t.status === 'completed').length;
+  const overdue = tasks.filter((t) => t.status === 'overdue').length;
+  const missing = tasks.filter((t) => t.status === 'due' || t.status === 'needs_action').length;
+  const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+  let insideLabel = 'Start';
+  if (total === 0) insideLabel = 'Set up';
+  else if (pct >= 100) insideLabel = 'All done';
+  else if (pct >= 50) insideLabel = 'Good';
+  else if (pct > 0) insideLabel = 'In progress';
+
+  let statusLabel = 'No tasks set up yet';
+  let statusTone: 'good' | 'warn' | 'bad' = 'warn';
+  if (total > 0) {
+    if (overdue > 0) { statusLabel = `${overdue} task${overdue > 1 ? 's' : ''} overdue`; statusTone = 'bad'; }
+    else if (missing > 0) { statusLabel = `${missing} check${missing > 1 ? 's' : ''} left today`; statusTone = 'warn'; }
+    else { statusLabel = "You're doing great!"; statusTone = 'good'; }
+  }
+
+  return { pct, completed, missing, overdue, total, insideLabel, statusLabel, statusTone };
+}

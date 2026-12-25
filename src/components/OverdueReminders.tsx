@@ -16,9 +16,7 @@ import {
 /**
  * Overdue escalation banner + local-reminder opt-in.
  *
- * The overdue escalation renders on Today (via TodayAlerts, alert only)
- * and at the top of Missed Tasks; the notification opt-in + explanation
- * live in Settings (`alwaysShow`), not on Today.
+ * Renders on Today (via TodayAlerts) and at the top of Missed Tasks.
  * Pass `summary` to drive it from a screen's own data (Missed Tasks, so
  * moving a task to the diary updates the banner immediately); otherwise it
  * computes the current picture itself and re-checks every minute and when
@@ -26,19 +24,7 @@ import {
  * opted in. Reminders only work while Kaio is open — there is no backend
  * push — and the copy says so.
  */
-export function OverdueReminderBanner({
-  summary: given,
-  onDark = false,
-  showOptIn = true,
-  alwaysShow = false,
-}: {
-  summary?: OverdueSummary;
-  onDark?: boolean;
-  /** Notification opt-in + explanation row (Settings / Missed Tasks, not Today). */
-  showOptIn?: boolean;
-  /** Settings entry point: show the opt-in/state row even when nothing is overdue. */
-  alwaysShow?: boolean;
-}) {
+export function OverdueReminderBanner({ summary: given, onDark = false }: { summary?: OverdueSummary; onDark?: boolean }) {
   const [, setTick] = useState(0);
   const [permission, setPermission] = useState<ReminderPermission>(notificationPermission);
   const [enabled, setEnabled] = useState<boolean>(remindersEnabled);
@@ -133,12 +119,10 @@ export function OverdueReminderBanner({
   );
 
   if (count === 0) {
-    if (!showOptIn) return null;
     // Nothing overdue: still offer the opt-in (quietly), unless already on
     // or it can't be used here — no point nagging about blocked/unsupported.
-    // In Settings (alwaysShow) the current state always stays visible.
-    if (!alwaysShow && ((enabled && permission === 'granted') || permission === 'unsupported' || permission === 'denied')) return null;
-    return <div className={alwaysShow ? '' : 'mb-4'}>{optInRow}</div>;
+    if ((enabled && permission === 'granted') || permission === 'unsupported' || permission === 'denied') return null;
+    return <div className="mb-4">{optInRow}</div>;
   }
 
   return (
@@ -150,7 +134,7 @@ export function OverdueReminderBanner({
       >
         {summary.message}
       </AlertBanner>
-      {showOptIn && optInRow}
+      {optInRow}
     </div>
   );
 }

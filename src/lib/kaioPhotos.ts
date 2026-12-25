@@ -39,4 +39,4 @@ export function photoForUnitName(name: string): KaioPhoto {
   return fridgePhoto;
 }
 
-export const storePhotos: KaioPhoto[] = [cafeHero, displayPhoto, fridgePhoto, freezerPhoto];
+export const storePhotos: KaioPhoto[] = [cafeHero, displayPhoto, fridgePhoto];
