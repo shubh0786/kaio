@@ -10,7 +10,7 @@ import {
 test('five roles with distinct homes', () => {
   assert.equal(TEST_ROLES.length, 5);
   assert.equal(roleMeta('hq').homeView, 'hq');
-  assert.equal(roleMeta('staff').homeView, 'guided');
+  assert.equal(roleMeta('staff').homeView, 'staff-home');
   assert.equal(roleMeta('verifier').homeView, 'verify');
   assert.equal(roleMeta('owner').homeView, 'today');
   assert.equal(roleMeta('manager').homeView, 'today');

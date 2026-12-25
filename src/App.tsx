@@ -13,6 +13,9 @@ import TodayTasks from './components/TodayTasks';
 import QuickTempCheck from './components/QuickTempCheck';
 import ChillerGrid from './components/ChillerGrid';
 import GuidedFlow from './components/GuidedFlow';
+import StaffHome, { type StaffEvent } from './components/StaffHome';
+import type { StaffGroupId } from './lib/staffGroups';
+import type { ChompKind } from './lib/chompRecords';
 import FranchiseHQ from './components/FranchiseHQ';
 import { exitDemoMode, isDemoVenueActive } from './lib/demoMode';
 import { loadGuidedQueue } from './lib/guidedQueue';
@@ -68,7 +71,7 @@ function App() {
     const role = loadTestRole();
     if (role === 'hq') return 'hq';
     if (role === 'verifier') return 'verify';
-    if (role === 'staff') return 'guided';
+    if (role === 'staff') return 'staff-home';
     if (setUp && loadGuidedQueue().queue.items.length > 0) return 'guided';
     return routeView || 'today';
   });
@@ -80,6 +83,8 @@ function App() {
   const [showExport, setShowExport] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [overlay, setOverlay] = useState<null | 'proven' | 'kitchen'>(null);
+  const [staffGroup, setStaffGroup] = useState<StaffGroupId | null>(null);
+  const [chompKind, setChompKind] = useState<ChompKind>('receivingSending');
   const [online, setOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [storageError, setStorageError] = useState<StorageErrorDetail | null>(() => getLastStorageError());
   const [setupDone, setSetupDone] = useState(() => {
@@ -164,17 +169,26 @@ function App() {
     go(id);
   };
 
+  const isStaff = testRole === 'staff';
+  const staffHome = () => { setStaffGroup(null); go('staff-home'); };
+  const openStaffGroup = (g: StaffGroupId) => { setStaffGroup(g); go('guided'); };
+  const openStaffEvent = (e: StaffEvent) => {
+    if (e.type === 'chomp') { setChompKind(e.kind); go('chomp'); }
+    else go(e.id);
+  };
+
   const area = areaOfView(view);
   const isModule = MODULE_IDS.includes(view as Tab) && !['today', 'records', 'verify', 'settings', 'checks', 'quick-temp'].includes(view);
   const isChecks = view === 'checks';
   const isQuickTemp = view === 'quick-temp';
   const isChillerGrid = view === 'chiller-grid';
   const isGuided = view === 'guided';
+  const isStaffHome = view === 'staff-home';
   const isHQ = view === 'hq';
-  const isDetail = isModule || isChecks || isQuickTemp || isChillerGrid || isGuided || isHQ;
+  const isDetail = isModule || isChecks || isQuickTemp || isChillerGrid || isGuided || isHQ || isStaffHome;
   const meta = isModule ? moduleMeta(view as Tab) : undefined;
-  const detailTitle = isChecks ? "Today's checks" : isQuickTemp ? 'Quick check' : isChillerGrid ? 'Chiller grid' : isGuided ? 'Guided checks' : isHQ ? 'Franchise HQ' : meta?.label;
-  const backTarget = isChecks || isQuickTemp || isChillerGrid || isGuided || isHQ ? 'today' : isModule && DAILY_MODULES.includes(view as Tab) ? 'today' : 'records';
+  const detailTitle = isStaffHome ? 'Tasks' : isChecks ? "Today's checks" : isQuickTemp ? 'Quick check' : isChillerGrid ? 'Chiller grid' : isGuided ? 'Guided checks' : isHQ ? 'Franchise HQ' : meta?.label;
+  const backTarget = isStaff ? 'staff-home' : isChecks || isQuickTemp || isChillerGrid || isGuided || isHQ ? 'today' : isModule && DAILY_MODULES.includes(view as Tab) ? 'today' : 'records';
 
   const renderArea = () => {
     switch (area) {
@@ -214,7 +228,7 @@ function App() {
       case 'complaints': return <CustomerComplaints recorder={recorder} />;
       case 'incidents': return <Incidents recorder={recorder} />;
       case 'review': return <FourWeekReview recorder={recorder} />;
-      case 'chomp': return <ChompRecords recorder={recorder} />;
+      case 'chomp': return <ChompRecords key={chompKind} recorder={recorder} initialKind={chompKind} />;
       case 'chomp-admin': return <ChompAdmin recorder={recorder} />;
       default: return <EmptyState title="Not found" description="This view doesn't exist." actionLabel="Back to Today" onAction={() => go('today')} />;
     }
@@ -277,7 +291,7 @@ function App() {
           <KaioLogo dark={dark} className="h-11 w-auto" />
         </div>
         <nav className="flex-1 overflow-y-auto py-2 px-2">
-          {AREA_NAV.filter((a) => roleMeta(testRole).areas.includes(a.id) || a.id === 'settings').map((a) => {
+          {!isStaff && AREA_NAV.filter((a) => roleMeta(testRole).areas.includes(a.id) || a.id === 'settings').map((a) => {
             const Icon = a.icon;
             const active = area === a.id;
             return (
@@ -307,7 +321,7 @@ function App() {
         {testRole !== DEFAULT_ROLE && (
           <div className="px-4 pt-3">
             <AlertBanner variant="info" title={`TESTING — viewing as ${roleMeta(testRole).label}`}>
-              Local role preview only, no account. {testRole === 'verifier' ? 'Read-only verification pack. ' : testRole === 'staff' ? 'Guided checks only, manager tabs hidden. ' : testRole === 'hq' ? 'Network view across stores (sample data until cloud). ' : ''}
+              Local role preview only, no account. {testRole === 'verifier' ? 'Read-only verification pack. ' : testRole === 'staff' ? 'Colour task cards only, manager tabs hidden. ' : testRole === 'hq' ? 'Network view across stores (sample data until cloud). ' : ''}
               <button type="button" className="font-semibold underline" onClick={() => switchRole(DEFAULT_ROLE)}>
                 Switch back to Manager
               </button>
@@ -358,7 +372,9 @@ function App() {
 
         <div className={`flex-1 ${isDetail ? 'content-area-mobile' : ''}`} style={{ background: 'var(--bg-content)' }}>
           <div key={view} className="motion-page-enter">
-          {isChecks ? (
+          {isStaffHome ? (
+            <StaffHome onGroup={openStaffGroup} onEvent={openStaffEvent} />
+          ) : isChecks ? (
             <TodayTasks onOpen={openModule} onQuickTemp={() => go('quick-temp')} />
           ) : isQuickTemp ? (
             <QuickTempCheck recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} />
@@ -367,7 +383,7 @@ function App() {
           ) : isHQ ? (
             <FranchiseHQ />
           ) : isGuided ? (
-            <GuidedFlow recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} onOpenModule={openModule} />
+            <GuidedFlow recorder={recorder} onDone={() => (isStaff ? staffHome() : go('today'))} onManageUnits={() => go('temps')} onOpenModule={openModule} groupFilter={isStaff ? staffGroup : null} />
           ) : isModule ? (
             <Suspense fallback={<TabLoader />}>
               <div className="max-w-4xl mx-auto">{renderModule()}</div>
@@ -379,8 +395,8 @@ function App() {
         </div>
       </div>
 
-      {/* Mobile bottom bar — 4 areas */}
-      <div className="bottom-bar md:hidden no-print">
+      {/* Mobile bottom bar — 4 areas (hidden for Staff: cards only) */}
+      {!isStaff && (<div className="bottom-bar md:hidden no-print">
         <div
           className="motion-tabbar flex items-center justify-around"
           style={{ '--active-index': Math.max(0, AREA_NAV.findIndex((a) => a.id === area)), '--tab-count': AREA_NAV.length } as CSSProperties}
@@ -397,7 +413,7 @@ function App() {
             );
           })}
         </div>
-      </div>
+      </div>)}
 
       {themeAnim && <ThemeTransition animTarget={animTarget} />}
 

@@ -26,7 +26,7 @@ export const TEST_ROLES: TestRoleMeta[] = [
   { id: 'hq', label: 'Master Franchisor', short: 'HQ', desc: 'All stores, network compliance, alerts', homeView: 'hq', areas: ['today', 'verify', 'settings'] },
   { id: 'owner', label: 'Franchise Owner', short: 'Owner', desc: 'Own store dashboard, records, verification', homeView: 'today', areas: ['today', 'records', 'verify', 'settings'] },
   { id: 'manager', label: 'Manager', short: 'Manager', desc: 'Manager dashboard, due checks, team', homeView: 'today', areas: ['today', 'records', 'verify', 'settings'] },
-  { id: 'staff', label: 'Staff', short: 'Staff', desc: 'Guided checks only — no manager tabs', homeView: 'guided', areas: ['today'] },
+  { id: 'staff', label: 'Staff', short: 'Staff', desc: 'Colour task cards only — no manager tabs', homeView: 'staff-home', areas: [] },
   { id: 'verifier', label: 'Verifier', short: 'Verifier', desc: 'Read-only verification pack', homeView: 'verify', areas: ['verify'] },
 ];
 
@@ -56,7 +56,7 @@ export function canAccessView(role: TestRole, view: string): boolean {
     case 'hq':
       return ['hq', 'today', 'verify', 'checks'].includes(view);
     case 'staff':
-      return ['guided', 'quick-temp', 'chiller-grid', 'checks', 'temps', 'diary', 'cleaning', 'cooking', 'cooling', 'chomp'].includes(view);
+      return ['staff-home', 'guided', 'quick-temp', 'chiller-grid', 'checks', 'temps', 'diary', 'cleaning', 'cooking', 'cooling', 'chomp', 'complaints', 'incidents', 'staff'].includes(view);
     case 'verifier':
       return view === 'verify';
     case 'owner':

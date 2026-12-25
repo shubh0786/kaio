@@ -18,6 +18,7 @@ import {
   type DueKind, type GuidedItem, type GuidedResult,
 } from '../lib/guidedFlow';
 import { loadGuidedQueue, saveWalkOrder, snoozeGuidedItem, type LoadedGuidedQueue } from '../lib/guidedQueue';
+import { filterStaffGroup, type StaffGroupId } from '../lib/staffGroups';
 import type { Tab } from '../lib/nav';
 import { Card } from './ui/Card';
 import { Button } from './ui/Button';
@@ -73,12 +74,17 @@ export default function GuidedFlow({
   onDone,
   onManageUnits,
   onOpenModule,
+  groupFilter = null,
 }: {
   recorder: string;
   onDone: () => void;
   onManageUnits: () => void;
   onOpenModule: (tab: Tab) => void;
+  /** Staff card run: only this group's items (null = full queue). */
+  groupFilter?: StaffGroupId | null;
 }) {
+  const scoped = (lq: LoadedGuidedQueue): GuidedItem[] =>
+    groupFilter ? filterStaffGroup(lq.queue.items, groupFilter) : lq.queue.items;
   const [recheck, setRecheck] = useState(false);
   const [queueTick, setQueueTick] = useState(0);
 
@@ -144,22 +150,23 @@ export default function GuidedFlow({
    * re-check in the same visit) is reused without re-asking.
    */
   const beginQueue = (lq: LoadedGuidedQueue, existing?: SignOff | null) => {
-    if (!lq.queue.items.length) {
+    const queueItems = scoped(lq);
+    if (!queueItems.length) {
       setItems([]);
       setIndex(0);
       setStay(false);
       setPhase('summary');
       return;
     }
-    if (existing) { begin(existing, lq.queue.items); return; }
+    if (existing) { begin(existing, queueItems); return; }
     if (pinsEnabled()) {
       const session = pinSessionSignOff();
-      if (session) { begin(session, lq.queue.items); return; }
-      pendingItems.current = lq.queue.items;
+      if (session) { begin(session, queueItems); return; }
+      pendingItems.current = queueItems;
       setPhase('pin');
       return;
     }
-    begin(unsignedSignOff(recorder), lq.queue.items);
+    begin(unsignedSignOff(recorder), queueItems);
   };
 
   const restart = (nextRecheck: boolean) => {
