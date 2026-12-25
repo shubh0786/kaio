@@ -80,3 +80,15 @@ export function shiftProgressPct(done: number, remaining: number): number {
   if (total <= 0) return 100;
   return Math.round((done / total) * 100);
 }
+
+/**
+ * Staff home has exactly two tabs: "Shift" (greeting, progress and
+ * the single Start my shift hero — nothing else) and "More checks"
+ * (group cards + event chips). Keeps the first page one-tap simple.
+ */
+export type StaffTab = 'shift' | 'more';
+
+export const STAFF_TABS: { id: StaffTab; label: string }[] = [
+  { id: 'shift', label: 'Shift' },
+  { id: 'more', label: 'More checks' },
+];

@@ -3,13 +3,13 @@ import {
   Sunrise, Thermometer, Building2, Users, SprayCan, Sparkles, Flame,
   Snowflake, Gauge, MoonStar, Truck, NotebookPen, Bug, Wrench,
   Undo2, Soup, MessageSquareWarning, HeartPulse, CalendarOff,
-  Play, Flame as StreakFlame, PartyPopper, ChevronRight,
+  Play, Flame as StreakFlame, PartyPopper, LayoutGrid,
 } from 'lucide-react';
 import { loadGuidedQueue } from '../lib/guidedQueue';
 import { buildStaffCards, type StaffGroupId } from '../lib/staffGroups';
 import {
   orderStaffCards, recordStreak, shiftGreeting, shiftPhase,
-  shiftProgressPct, shiftSubline, sunArcT,
+  shiftProgressPct, shiftSubline, sunArcT, STAFF_TABS, type StaffTab,
 } from '../lib/staffShift';
 import type { ChompKind } from '../lib/chompRecords';
 import { load, loadStr } from '../lib/storage';
@@ -105,9 +105,9 @@ function SunArc({ t }: { t: number }) {
 
 /**
  * Staff home — Kaio's own take, not a task-list replica.
- * One smart "next up" hero (Start my shift runs the whole guided
- * queue), the rest of the day as photo cards ordered by time of day,
- * events as a horizontal chip rail. Sun/ocean identity throughout;
+ * Two tabs only: "Shift" keeps the first page to greeting, progress
+ * and the single Start my shift hero; "More checks" holds the group
+ * photo cards and event chips. Sun/ocean identity throughout;
  * no dashboards or manager tabs.
  */
 export default function StaffHome({
@@ -133,7 +133,8 @@ export default function StaffHome({
     return recordStreak(records.map((r) => r.date ?? r.timestamp ?? ''), loaded.date);
   }, [loaded.date]);
   const dateLabel = now.toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long' });
-  const [hero, ...rest] = cards;
+  const [tab, setTab] = useState<StaffTab>('shift');
+  const hero = cards[0];
   const HeroIcon = hero ? GROUP_ICONS[hero.id] : Sunrise;
 
   return (
@@ -170,7 +171,43 @@ export default function StaffHome({
         {loaded.closed ? 'Closed today — enjoy the break.' : shiftSubline(phase, totalDue)}
       </p>
 
-      {loaded.closed ? (
+      {/* Two-tab staff nav: Shift (start only) | More checks */}
+      <nav
+        className="mt-4 grid grid-cols-2 gap-1 rounded-full p-1"
+        style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}
+        aria-label="Staff"
+      >
+        {STAFF_TABS.map((t) => {
+          const Icon = t.id === 'shift' ? Sunrise : LayoutGrid;
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              aria-pressed={active}
+              className="motion-tap flex items-center justify-center gap-2 rounded-full px-4 py-2.5 font-extrabold text-sm"
+              style={active
+                ? { background: 'linear-gradient(135deg,#0a5e5e,#14b8a6)', color: '#fff', boxShadow: '0 6px 16px rgba(10,94,94,0.35)' }
+                : { color: 'var(--text-muted)' }}
+            >
+              <Icon size={17} /> {t.label}
+              {t.id === 'more' && totalDue > 0 && (
+                <span
+                  className="rounded-full px-2 py-0.5 text-[11px] font-extrabold"
+                  style={active
+                    ? { background: 'rgba(255,255,255,0.25)', color: '#fff' }
+                    : { background: 'rgba(245,158,11,0.18)', color: '#d97706' }}
+                >
+                  {totalDue} due
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {tab === 'shift' && (loaded.closed ? (
         <div className="mt-6 rounded-[28px] p-8 text-center" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
           <CalendarOff size={36} className="mx-auto" style={{ color: 'var(--text-muted)' }} />
           <p className="mt-3 font-semibold" style={{ color: 'var(--text)' }}>Closed today</p>
@@ -222,14 +259,6 @@ export default function StaffHome({
                   >
                     <Play size={18} fill="currentColor" /> Start my shift
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onGroup(hero.id)}
-                    className="motion-tap flex items-center gap-1 rounded-full font-bold px-4 py-3"
-                    style={{ background: 'rgba(255,255,255,0.16)', backdropFilter: 'blur(6px)' }}
-                  >
-                    Just {hero.label.toLowerCase()} <ChevronRight size={16} />
-                  </button>
                 </div>
                 <p className="text-xs opacity-80 mt-3">
                   Start my shift walks you through all {totalDue} checks, one tap at a time.
@@ -238,51 +267,54 @@ export default function StaffHome({
             </section>
           </Reveal>
 
-          {/* Rest of the day — photo cards, smart-ordered */}
-          {rest.length > 0 && (
-            <>
-              <h2 className="mt-7 mb-3 text-sm font-extrabold uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>
-                Later in your shift
-              </h2>
-              <div className="grid grid-cols-2 gap-3">
-                {rest.map((card, i) => {
-                  const Icon = GROUP_ICONS[card.id];
-                  const share = totalDue > 0 ? Math.round((card.due / totalDue) * 100) : 0;
-                  return (
-                    <Reveal key={card.id} index={i + 1}>
-                      <button
-                        type="button"
-                        onClick={() => onGroup(card.id)}
-                        className="motion-tap relative w-full text-left rounded-[24px] overflow-hidden min-h-[150px] flex shadow-lg text-white"
-                        aria-label={`${card.label}, ${card.due} due`}
-                      >
-                        <img
-                          src={GROUP_PHOTOS[card.id].src} alt="" loading="lazy"
-                          className="absolute inset-0 w-full h-full object-cover"
-                        />
-                        <span className="absolute inset-0" style={{ background: 'linear-gradient(165deg,rgba(4,47,46,0.25),rgba(4,47,46,0.88) 78%)' }} />
-                        <span className="relative flex flex-col justify-between w-full p-4">
-                          <span className="flex items-start justify-between">
-                            <span className="grid place-items-center w-10 h-10 rounded-2xl" style={{ background: 'rgba(255,255,255,0.18)', backdropFilter: 'blur(6px)' }}>
-                              <Icon size={20} />
-                            </span>
-                            <SunRing pct={share} size={44} stroke={5} centre={String(card.due)} label={`${card.due} of ${totalDue} checks`} />
-                          </span>
-                          <span>
-                            <span className="block text-base font-extrabold leading-tight">{card.label}</span>
-                            <span className="block text-xs opacity-90 mt-0.5">{card.due} due · {card.sub}</span>
-                          </span>
-                        </span>
-                      </button>
-                    </Reveal>
-                  );
-                })}
-              </div>
-            </>
-          )}
         </>
-      )}
+      ))}
 
+      {tab === 'more' && (
+        <>
+          <h2 className="mt-6 mb-3 text-sm font-extrabold uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>
+            Checks by group
+          </h2>
+          {cards.length === 0 ? (
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+              {loaded.closed ? 'Closed today — no checks due.' : 'Nothing due right now. Ka pai!'}
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              {cards.map((card, i) => {
+                const Icon = GROUP_ICONS[card.id];
+                const share = totalDue > 0 ? Math.round((card.due / totalDue) * 100) : 0;
+                return (
+                  <Reveal key={card.id} index={i}>
+                    <button
+                      type="button"
+                      onClick={() => onGroup(card.id)}
+                      className="motion-tap relative w-full text-left rounded-[24px] overflow-hidden min-h-[150px] flex shadow-lg text-white"
+                      aria-label={`${card.label}, ${card.due} due`}
+                    >
+                      <img
+                        src={GROUP_PHOTOS[card.id].src} alt="" loading="lazy"
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
+                      <span className="absolute inset-0" style={{ background: 'linear-gradient(165deg,rgba(4,47,46,0.25),rgba(4,47,46,0.88) 78%)' }} />
+                      <span className="relative flex flex-col justify-between w-full p-4">
+                        <span className="flex items-start justify-between">
+                          <span className="grid place-items-center w-10 h-10 rounded-2xl" style={{ background: 'rgba(255,255,255,0.18)', backdropFilter: 'blur(6px)' }}>
+                            <Icon size={20} />
+                          </span>
+                          <SunRing pct={share} size={44} stroke={5} centre={String(card.due)} label={`${card.due} of ${totalDue} checks`} />
+                        </span>
+                        <span>
+                          <span className="block text-base font-extrabold leading-tight">{card.label}</span>
+                          <span className="block text-xs opacity-90 mt-0.5">{card.due} due · {card.sub}</span>
+                        </span>
+                      </span>
+                    </button>
+                  </Reveal>
+                );
+              })}
+            </div>
+          )}
       {/* Events — horizontal chip rail, not a card grid */}
       <h2 className="mt-8 mb-3 text-sm font-extrabold uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>
         Something happened?
@@ -306,6 +338,8 @@ export default function StaffHome({
           );
         })}
       </div>
+        </>
+      )}
     </div>
   );
 }

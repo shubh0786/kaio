@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   orderStaffCards, recordStreak, shiftGreeting, shiftPhase,
-  shiftProgressPct, shiftSubline, sunArcT,
+  shiftProgressPct, shiftSubline, sunArcT, STAFF_TABS,
 } from '../src/lib/staffShift';
 import { buildStaffCards, filterStaffShift } from '../src/lib/staffGroups';
 import type { GuidedItem } from '../src/lib/guidedFlow';
@@ -50,4 +50,9 @@ test('streak counts consecutive record days, progress pct', () => {
   assert.equal(recordStreak([], '2026-12-25'), 0);
   assert.equal(shiftProgressPct(3, 1), 75);
   assert.equal(shiftProgressPct(0, 0), 100);
+});
+
+test('staff home has exactly two tabs: Shift first, More checks second', () => {
+  assert.deepEqual(STAFF_TABS.map((t) => t.id), ['shift', 'more']);
+  assert.deepEqual(STAFF_TABS.map((t) => t.label), ['Shift', 'More checks']);
 });
