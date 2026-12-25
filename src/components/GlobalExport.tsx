@@ -1,36 +1,22 @@
 import { useState, useRef } from 'react';
 import { Download, Upload, X, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { format } from 'date-fns';
-import { isKaioStorageKey, STORAGE_KEYS } from '../lib/storageKeys';
-import { saveStr } from '../lib/storage';
+import { KAIO_SCHEMA_VERSION, saveStr } from '../lib/storage';
+import { STORAGE_KEYS } from '../lib/storageKeys';
+import { gatherBackupData, restoreBackup } from '../lib/backup';
 
 export default function GlobalExport({ recorder, onClose }: { recorder: string; onClose: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [statusMsg, setStatusMsg] = useState('');
 
-  const gatherBackupData = (): Record<string, unknown> => {
-    const backup: Record<string, unknown> = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && isKaioStorageKey(key)) {
-        try {
-          backup[key] = JSON.parse(localStorage.getItem(key)!);
-        } catch {
-          backup[key] = localStorage.getItem(key);
-        }
-      }
-    }
-    return backup;
-  };
-
   const downloadBackup = () => {
-    saveStr(STORAGE_KEYS.lastBackupAt, new Date().toISOString());
     const data = gatherBackupData();
     const meta = {
       _backup: {
         app: 'Kaio',
         version: '1.0.0',
+        schemaVersion: KAIO_SCHEMA_VERSION,
         exportedAt: new Date().toISOString(),
         exportedBy: recorder || 'Unknown',
         keyCount: Object.keys(data).length,
@@ -44,49 +30,39 @@ export default function GlobalExport({ recorder, onClose }: { recorder: string; 
     a.download = `kaio-full-backup-${format(new Date(), 'yyyy-MM-dd-HHmm')}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    saveStr(STORAGE_KEYS.lastBackupAt, new Date().toISOString());
   };
 
   const handleRestore = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-selecting the same file after an error
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
-        const raw = ev.target?.result as string;
-        const data = JSON.parse(raw);
-        if (typeof data !== 'object' || data === null || Array.isArray(data)) {
-          throw new Error('Invalid format');
+        const raw = ev.target?.result;
+        if (typeof raw !== 'string') throw new Error('Invalid backup file: it could not be read. Nothing was changed.');
+        let data: unknown;
+        try {
+          data = JSON.parse(raw);
+        } catch {
+          throw new Error('Invalid backup file: it is not a valid Kaio backup JSON. Nothing was changed.');
         }
-        // Safe restore: only Kaio keys, validated shapes, old keys cleared first
-        // so stale records cannot survive a restore and foreign keys are ignored.
-        const entries = Object.entries(data).filter(([key]) => key !== '_backup');
-        const kaioEntries = entries.filter(([key]) => isKaioStorageKey(key));
-        if (kaioEntries.length === 0) throw new Error('No Kaio data in backup');
-        for (const [key, value] of kaioEntries) {
-          const ok = typeof value === 'string' || Array.isArray(value) ||
-            (typeof value === 'object' && value !== null) ||
-            typeof value === 'number' || typeof value === 'boolean';
-          if (!ok) throw new Error(`Invalid value for ${key}`);
-        }
-        const oldKeys: string[] = [];
-        for (let i = 0; i < localStorage.length; i++) {
-          const key = localStorage.key(i);
-          if (key && isKaioStorageKey(key)) oldKeys.push(key);
-        }
-        oldKeys.forEach((key) => localStorage.removeItem(key));
-        let restored = 0;
-        for (const [key, value] of kaioEntries) {
-          localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
-          restored++;
-        }
-
+        const { restored, ignored } = restoreBackup(data);
         setStatus('success');
-        setStatusMsg(`Restored ${restored} record${restored !== 1 ? 's' : ''} successfully.`);
+        setStatusMsg(
+          `Restored ${restored} Kaio data entr${restored !== 1 ? 'ies' : 'y'} successfully.` +
+          (ignored > 0 ? ` Ignored ${ignored} non-Kaio entr${ignored !== 1 ? 'ies' : 'y'}.` : ''),
+        );
         setTimeout(() => window.location.reload(), 1500);
-      } catch {
+      } catch (error) {
         setStatus('error');
-        setStatusMsg('Invalid backup file. Please select a valid Kaio backup JSON.');
+        setStatusMsg(error instanceof Error ? error.message : 'Invalid backup file. Please select a valid Kaio backup JSON.');
       }
+    };
+    reader.onerror = () => {
+      setStatus('error');
+      setStatusMsg('That file could not be read. Nothing was changed.');
     };
     reader.readAsText(file);
   };

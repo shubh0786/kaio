@@ -1,8 +1,8 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { format, addDays, subDays, isToday } from 'date-fns';
 import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from 'lucide-react';
 import { load, save } from '../lib/storage';
-import { appendAudit } from '../lib/auditTrail';
+import { appendAudit, type AuditEntry } from '../lib/auditTrail';
 import { unsignedSignOff } from '../lib/pinAuth';
 
 const STORAGE_KEY = 'cafe-diary-checks';
@@ -88,19 +88,57 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
     setEntry(getEntry(dateKey));
   }, [dateKey, getEntry]);
 
+  /**
+   * Save a diary change. Discrete changes (checks/toggles) pass an audit
+   * detail and are logged straight away — 'create' for the first entry on
+   * a date, 'edit' after that, or the caller's explicit action (e.g.
+   * 'complete' when a whole section is done). Free-text notes pass no
+   * detail here; they are audited once on blur (see auditNotesBlur) so
+   * typing doesn't flood the trail with an entry per keystroke.
+   */
   const updateEntry = useCallback(
-    (updates: Partial<DiaryEntry>) => {
+    (updates: Partial<DiaryEntry>, auditDetail?: string, auditAction?: AuditEntry['action']) => {
       const entries = getEntries();
+      const existed = Boolean(entries[dateKey]);
       const current = getEntry(dateKey);
       const next = { ...current, ...updates };
       entries[dateKey] = next;
       save(STORAGE_KEY, entries);
-      appendAudit(unsignedSignOff(recorder), 'diary', dateKey, 'edit',
-        `Diary ${dateKey} updated: ${Object.keys(updates).join(', ')}`);
       setEntry(next);
+      if (auditDetail) {
+        appendAudit(
+          unsignedSignOff(recorder),
+          'diary',
+          dateKey,
+          auditAction ?? (existed ? 'edit' : 'create'),
+          auditDetail,
+        );
+      }
     },
     [dateKey, getEntries, getEntry, recorder]
   );
+
+  // Value + whether the day already had an entry when a notes field was
+  // focused, so blur can log one create/edit for the whole typing session.
+  const notesFocus = useRef<{ value: string; existed: boolean } | null>(null);
+  const pestNotesFocus = useRef<{ value: string; existed: boolean } | null>(null);
+
+  const auditNotesBlur = (
+    focus: { value: string; existed: boolean } | null,
+    value: string,
+    fieldLabel: string,
+  ) => {
+    if (!focus || focus.value === value) return;
+    appendAudit(
+      unsignedSignOff(recorder),
+      'diary',
+      dateKey,
+      focus.existed ? 'edit' : 'create',
+      value
+        ? `Daily diary ${dateKey}: ${fieldLabel} updated (${value.length} characters)`
+        : `Daily diary ${dateKey}: ${fieldLabel} cleared`,
+    );
+  };
 
   const goToDate = useCallback(
     (d: Date) => {
@@ -110,17 +148,34 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
     [getEntry]
   );
 
-  const setOpeningCheck = (index: number, checked: boolean) => {
-    const next = [...entry.openingChecks];
+  const setCheck = (
+    phase: 'opening' | 'closing',
+    labels: string[],
+    checks: boolean[],
+    index: number,
+    checked: boolean,
+  ) => {
+    const next = [...checks];
     next[index] = checked;
-    updateEntry({ openingChecks: next });
+    const sectionComplete = checked && next.every(Boolean);
+    const otherComplete = (phase === 'opening' ? entry.closingChecks : entry.openingChecks).every(Boolean);
+    updateEntry(
+      phase === 'opening' ? { openingChecks: next } : { closingChecks: next },
+      `Daily diary ${dateKey}: ${phase} check ${checked ? 'completed' : 'unchecked'} — "${labels[index]}"` +
+        (sectionComplete
+          ? otherComplete
+            ? ' (all opening and closing checks complete)'
+            : ` (all ${phase} checks complete)`
+          : ''),
+      sectionComplete ? 'complete' : undefined,
+    );
   };
 
-  const setClosingCheck = (index: number, checked: boolean) => {
-    const next = [...entry.closingChecks];
-    next[index] = checked;
-    updateEntry({ closingChecks: next });
-  };
+  const setOpeningCheck = (index: number, checked: boolean) =>
+    setCheck('opening', OPENING_LABELS, entry.openingChecks, index, checked);
+
+  const setClosingCheck = (index: number, checked: boolean) =>
+    setCheck('closing', CLOSING_LABELS, entry.closingChecks, index, checked);
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-4 pb-24 min-h-screen" style={{ background: 'var(--bg-alt)' }}>
@@ -215,6 +270,8 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
           <textarea
             value={entry.notes}
             onChange={(e) => updateEntry({ notes: e.target.value })}
+            onFocus={() => { notesFocus.current = { value: entry.notes, existed: Boolean(getEntries()[dateKey]) }; }}
+            onBlur={() => { auditNotesBlur(notesFocus.current, entry.notes, 'daily notes'); notesFocus.current = null; }}
             className="glass-input w-full rounded-xl px-4 py-3 min-h-[100px] resize-y"
             style={{ color: 'var(--text)' }}
             placeholder="Any problems or changes – what were they and what did you do?"
@@ -243,7 +300,11 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
                   role="switch"
                   aria-checked={entry.weeklyCleaningDone ? 'true' : 'false'}
                   aria-label="Cleaning tasks completed"
-                  onClick={() => updateEntry({ weeklyCleaningDone: !entry.weeklyCleaningDone })}
+                  onClick={() => updateEntry(
+                    { weeklyCleaningDone: !entry.weeklyCleaningDone },
+                    `Daily diary ${dateKey}: weekly cleaning tasks marked ${entry.weeklyCleaningDone ? 'not completed' : 'completed'}`,
+                    entry.weeklyCleaningDone ? undefined : 'complete',
+                  )}
                   className={`toggle ${entry.weeklyCleaningDone ? 'on' : ''}`}
                 />
               </div>
@@ -254,7 +315,11 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
                   role="switch"
                   aria-checked={entry.weeklyMaintenanceDone ? 'true' : 'false'}
                   aria-label="Maintenance tasks completed"
-                  onClick={() => updateEntry({ weeklyMaintenanceDone: !entry.weeklyMaintenanceDone })}
+                  onClick={() => updateEntry(
+                    { weeklyMaintenanceDone: !entry.weeklyMaintenanceDone },
+                    `Daily diary ${dateKey}: weekly maintenance tasks marked ${entry.weeklyMaintenanceDone ? 'not completed' : 'completed'}`,
+                    entry.weeklyMaintenanceDone ? undefined : 'complete',
+                  )}
                   className={`toggle ${entry.weeklyMaintenanceDone ? 'on' : ''}`}
                 />
               </div>
@@ -266,7 +331,11 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
                     role="switch"
                     aria-checked={entry.pestActivity ? 'true' : 'false'}
                     aria-label="Signs of pest activity"
-                    onClick={() => updateEntry({ pestActivity: !entry.pestActivity, pestNotes: entry.pestActivity ? '' : entry.pestNotes })}
+                    onClick={() => updateEntry(
+                      { pestActivity: !entry.pestActivity, pestNotes: entry.pestActivity ? '' : entry.pestNotes },
+                      `Daily diary ${dateKey}: signs of pest activity marked ${entry.pestActivity ? 'no' : 'yes'}` +
+                        (entry.pestActivity && entry.pestNotes ? ' (pest notes cleared)' : ''),
+                    )}
                     className={`toggle ${entry.pestActivity ? 'on' : ''}`}
                   />
                 </div>
@@ -274,6 +343,8 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
                   <textarea
                     value={entry.pestNotes}
                     onChange={(e) => updateEntry({ pestNotes: e.target.value })}
+                    onFocus={() => { pestNotesFocus.current = { value: entry.pestNotes, existed: Boolean(getEntries()[dateKey]) }; }}
+                    onBlur={() => { auditNotesBlur(pestNotesFocus.current, entry.pestNotes, 'pest notes'); pestNotesFocus.current = null; }}
                     placeholder="Describe pest activity and actions taken..."
                     className="glass-input w-full rounded-xl px-4 py-3 mt-2 min-h-[80px] resize-y"
                     style={{ color: 'var(--text)' }}

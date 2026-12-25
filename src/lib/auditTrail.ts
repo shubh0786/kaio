@@ -2,8 +2,9 @@ import { load, save } from './storage';
 import type { SignOff } from './pinAuth';
 
 /**
- * Append-only local audit trail. Edits to existing records add an entry
- * (who / when / what changed) instead of silently overwriting history.
+ * Append-only local audit trail. Creates, edits, completions and deletions
+ * add an entry (who / when / what changed) instead of silently overwriting
+ * or removing history.
  */
 
 export interface AuditEntry {
@@ -11,9 +12,9 @@ export interface AuditEntry {
   at: string; // ISO
   who: string;
   signed: boolean;
-  module: string; // 'temps' | 'corrective' | ...
+  module: string; // 'temps' | 'corrective' | 'diary' | 'cleaning' | ...
   refId: string;
-  action: 'create' | 'edit';
+  action: 'create' | 'edit' | 'complete' | 'delete';
   detail: string;
 }
 
@@ -22,7 +23,11 @@ const MAX_ENTRIES = 2000;
 
 export function listAuditTrail(refId?: string): AuditEntry[] {
   const all = load<AuditEntry[]>(AUDIT_KEY, []);
-  const entries = Array.isArray(all) ? all.filter((e) => e && e.at) : [];
+  // typeof check matters: a stray string entry has a truthy `.at`
+  // (String.prototype.at) and would otherwise slip through.
+  const entries = Array.isArray(all)
+    ? all.filter((e) => e && typeof e === 'object' && typeof e.at === 'string')
+    : [];
   return refId ? entries.filter((e) => e.refId === refId) : entries;
 }
 
@@ -53,7 +58,12 @@ export function filterAuditTrail(entries: AuditEntry[], filter: AuditFilter = {}
 export const AUDIT_MODULE_LABELS: Record<string, string> = {
   temps: 'Temperatures',
   corrective: 'Corrective actions',
+  diary: 'Daily diary',
+  cleaning: 'Cleaning & maintenance',
 };
+
+/** Known audit modules, in viewer-filter order (even before any entry exists). */
+export const AUDIT_MODULES: string[] = Object.keys(AUDIT_MODULE_LABELS);
 
 export function auditModuleLabel(module: string): string {
   return AUDIT_MODULE_LABELS[module] || module;

@@ -1,11 +1,12 @@
 import { format } from 'date-fns';
-import { Thermometer, ClipboardCheck, SprayCan, CalendarCheck, type LucideIcon } from 'lucide-react';
+import { Thermometer, ClipboardCheck, SprayCan, CalendarCheck, Flame, Snowflake, type LucideIcon } from 'lucide-react';
 import { load } from './storage';
 import { STORAGE_KEYS } from './storageKeys';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
 import type { DiaryEntry } from '../components/DailyDiary';
 import type { Tab } from './nav';
 import { isClosedDay, loadClosedRanges } from './closedDays';
+import { hasGeneratedTask, isOpeningDay, loadSetupConfig } from './setupConfig';
 
 export type TaskStatus = 'completed' | 'due' | 'overdue' | 'needs_action';
 
@@ -30,9 +31,24 @@ export interface ComplianceSummary {
   statusTone: 'good' | 'warn' | 'bad';
 }
 
+/** True when any dated entry falls within `days` before (and incl.) `today`. */
+function doneWithin(entries: { date?: string }[], today: string, days: number): boolean {
+  const start = new Date(`${today}T12:00:00`).getTime() - (days - 1) * 86400000;
+  return entries.some((e) => {
+    if (!e.date) return false;
+    const t = new Date(`${e.date.slice(0, 10)}T12:00:00`).getTime();
+    return t >= start && t <= new Date(`${today}T12:00:00`).getTime();
+  });
+}
+
 export function buildTodayTasks(today = format(new Date(), 'yyyy-MM-dd')): TodayTask[] {
   // Closed today: tasks are paused, not missed.
   if (isClosedDay(today, loadClosedRanges())) return [];
+  // Setup-generated configuration (null for pre-wizard venues: legacy
+  // behaviour below is unchanged for them). Non-trading weekdays from
+  // the wizard's opening days pause tasks the same way closed days do.
+  const config = loadSetupConfig();
+  if (!isOpeningDay(today, config)) return [];
   const tasks: TodayTask[] = [];
 
   // Temperature checks — one per unit
@@ -51,38 +67,102 @@ export function buildTodayTasks(today = format(new Date(), 'yyyy-MM-dd')): Today
     });
   }
 
-  // Daily diary
-  const diary = load<Record<string, DiaryEntry>>(STORAGE_KEYS.diaryChecks, {});
-  const t = diary[today];
-  const diaryDone = t ? (t.openingChecks?.some(Boolean) || t.closingChecks?.some(Boolean)) : false;
-  tasks.push({
-    id: 'diary',
-    label: 'Daily diary',
-    location: 'Opening & closing',
-    due: 'Daily',
-    status: diaryDone ? 'completed' : 'due',
-    tab: 'diary',
-    icon: ClipboardCheck,
-  });
+  // Daily diary (unless the generated configuration excludes it)
+  if (!config || hasGeneratedTask(config, 'diary')) {
+    const diary = load<Record<string, DiaryEntry>>(STORAGE_KEYS.diaryChecks, {});
+    const t = diary[today];
+    const diaryDone = t ? (t.openingChecks?.some(Boolean) || t.closingChecks?.some(Boolean)) : false;
+    tasks.push({
+      id: 'diary',
+      label: 'Daily diary',
+      location: 'Opening & closing',
+      due: 'Daily',
+      status: diaryDone ? 'completed' : 'due',
+      tab: 'diary',
+      icon: ClipboardCheck,
+    });
+  }
 
-  // Cleaning
-  const cleaning = load<{ date: string }[]>(STORAGE_KEYS.cleaningLog, []);
-  const cleaningToday = cleaning.filter((c) => c.date === today).length;
-  tasks.push({
-    id: 'cleaning',
-    label: 'Cleaning log',
-    location: 'Daily tasks',
-    due: 'Daily',
-    status: cleaningToday > 0 ? 'completed' : 'due',
-    tab: 'cleaning',
-    icon: SprayCan,
-  });
+  // Cleaning, at the cadence setup generated (high risk adds a weekly deep clean)
+  const cleaning = load<{ date: string; task?: string }[]>(STORAGE_KEYS.cleaningLog, []);
+  if (!config || hasGeneratedTask(config, 'cleaning')) {
+    const cleaningToday = cleaning.filter((c) => c.date === today).length;
+    tasks.push({
+      id: 'cleaning',
+      label: 'Cleaning log',
+      location: 'Daily tasks',
+      due: 'Daily',
+      status: cleaningToday > 0 ? 'completed' : 'due',
+      tab: 'cleaning',
+      icon: SprayCan,
+    });
+  }
+  if (hasGeneratedTask(config, 'cleaning-deep')) {
+    const deep = cleaning.filter((c) => /deep/i.test(c.task ?? ''));
+    tasks.push({
+      id: 'cleaning-deep',
+      label: 'Weekly deep clean',
+      location: 'Log a "deep clean" entry',
+      due: 'Weekly',
+      status: doneWithin(deep, today, 7) ? 'completed' : 'due',
+      tab: 'cleaning',
+      icon: SprayCan,
+    });
+  }
 
-  // 4-week review (overdue only)
+  // Weekly process validation generated from the wizard's process answers.
+  // Cooking + reheating share the weekly cooking checks, so they surface
+  // as one Today task; cooling has its own weekly checks.
+  if (hasGeneratedTask(config, 'cooking') || hasGeneratedTask(config, 'reheating')) {
+    const checks = load<{ date: string }[]>(STORAGE_KEYS.weeklyCookingChecks, []);
+    const both = hasGeneratedTask(config, 'cooking') && hasGeneratedTask(config, 'reheating');
+    tasks.push({
+      id: 'cooking',
+      label: both ? 'Cooking & reheating validation' : hasGeneratedTask(config, 'cooking') ? 'Cooking validation' : 'Reheating validation',
+      location: 'Weekly check',
+      due: 'Weekly',
+      status: doneWithin(checks, today, 7) ? 'completed' : 'due',
+      tab: 'cooking',
+      icon: Flame,
+    });
+  }
+  if (hasGeneratedTask(config, 'cooling')) {
+    const checks = load<{ date: string }[]>(STORAGE_KEYS.weeklyCoolingChecks, []);
+    tasks.push({
+      id: 'cooling',
+      label: 'Cooling validation',
+      location: 'Weekly check',
+      due: 'Weekly',
+      status: doneWithin(checks, today, 7) ? 'completed' : 'due',
+      tab: 'cooling',
+      icon: Snowflake,
+    });
+  }
+  if (hasGeneratedTask(config, 'calibration')) {
+    const calibrations = load<{ date: string }[]>(STORAGE_KEYS.calibrations, []);
+    tasks.push({
+      id: 'calibration',
+      label: 'Thermometer calibration',
+      location: 'Monthly check',
+      due: 'Monthly',
+      status: doneWithin(calibrations, today, 30) ? 'completed' : 'due',
+      tab: 'calibration',
+      icon: Thermometer,
+    });
+  }
+  // As-needed / keep-up-to-date required records (allergens, suppliers,
+  // staff, complaints, incidents) live in the generated configuration but
+  // are not daily Today tasks.
+
+  // 4-week review (overdue only). With a generated configuration and no
+  // review yet, the clock starts at setup so a new venue is prompted
+  // 4 weeks after "Generate my tasks", not immediately.
   const reviews = load<{ periodEnd?: string; date?: string }[]>(STORAGE_KEYS.reviews, []);
-  if (reviews.length > 0) {
-    const last = reviews[reviews.length - 1];
-    const days = Math.floor((Date.now() - new Date(last.periodEnd || last.date || today).getTime()) / 86400000);
+  const reviewAnchor = reviews.length > 0
+    ? reviews[reviews.length - 1].periodEnd || reviews[reviews.length - 1].date
+    : hasGeneratedTask(config, 'review') ? config!.generatedAt.slice(0, 10) : undefined;
+  if (reviewAnchor) {
+    const days = Math.floor((new Date(`${today}T12:00:00`).getTime() - new Date(`${reviewAnchor.slice(0, 10)}T12:00:00`).getTime()) / 86400000);
     if (days > 28) {
       tasks.push({
         id: 'review',

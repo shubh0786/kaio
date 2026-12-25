@@ -25,3 +25,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Design asset extracts (not source)
+.design-assets/
+
+# Compiled test output
+.test-dist/

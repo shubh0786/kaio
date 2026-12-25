@@ -1,92 +1,561 @@
+import { format, parseISO, isValid } from 'date-fns';
 import { load, loadStr } from './storage';
 import { STORAGE_KEYS } from './storageKeys';
+import { loadPdfTools, lastAutoTableY, addDetailTable, type PdfDoc } from './exportPdf';
+import { filterAuditTrail, listAuditTrail, auditModuleLabel, type AuditEntry } from './auditTrail';
+import { closedDatesBetween, isClosedDay, loadClosedRanges } from './closedDays';
+import { listCorrectiveActions } from './correctiveActions';
+import { loadCertificates, CATEGORY_LABELS, expiryInfo } from './expiry';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
-import { listAuditTrail } from './auditTrail';
-import { loadCertificates, CATEGORY_LABELS } from './expiry';
-import { loadClosedRanges } from './closedDays';
-import { KAIO_LOGO_TRANSPARENT } from './kaioLogo';
 
-/** Verification pack PDF with FULL record detail tables per section (not counts only). */
-export async function downloadVerificationPack(): Promise<void> {
-  const { default: JsPDF } = await import('jspdf');
-  const autoTable = (await import('jspdf-autotable')).default;
-  const doc = new JsPDF();
-  const venue = loadStr(STORAGE_KEYS.venueTitle) || 'Kaio venue';
-  const setup = load('kaio-venue-setup-v1', { businessType: '', openingDays: '', processes: '' });
-  const today = new Date().toISOString().slice(0, 10);
+export interface PackSection {
+  id: string;
+  label: string;
+  count: number;
+  detail?: string;
+}
 
-  try { doc.addImage(KAIO_LOGO_TRANSPARENT, 'PNG', 14, 10, 42, 24); } catch { /* logo optional */ }
-  doc.setFontSize(16);
-  doc.text(`${venue} — Verification Pack`, 14, 42);
-  doc.setFontSize(10);
-  doc.text(`Generated ${today} from records on this device. Full detail per section below.`, 14, 48);
-  const setupLines = [
-    setup.businessType && `Business type: ${setup.businessType}`,
-    setup.openingDays && `Opening days: ${setup.openingDays}`,
-    setup.processes && `Processes: ${setup.processes}`,
-  ].filter(Boolean) as string[];
-  setupLines.forEach((line, i) => doc.text(line, 14, 54 + i * 5));
+/** One full-detail record table for the PDF (rows already capped). */
+export interface PackDetailTable {
+  id: string;
+  title: string;
+  head: string[];
+  rows: string[][];
+  /** Records in range before the row cap — > rows.length means truncated. */
+  total: number;
+}
 
-  let y = 54 + setupLines.length * 5 + 4;
-  const section = (title: string, head: string[], body: string[][]) => {
-    if (y > 250) { doc.addPage(); y = 16; }
-    doc.setFontSize(12);
-    doc.text(title, 14, y);
-    y += 3;
-    autoTable(doc, {
-      startY: y,
-      head: [head],
-      body: body.length ? body : [['No records']],
-      styles: { fontSize: 8 },
-      headStyles: { fillColor: [10, 94, 94] },
-    });
-    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
-  };
+export interface VerificationPack {
+  business: string;
+  from: string;
+  to: string;
+  sections: PackSection[];
+  /** Per-section record detail, in display order; empty sections omitted. */
+  details: PackDetailTable[];
+  missingDays: string[];
+  closedDays: string[];
+  auditEntries: AuditEntry[];
+  correctiveActions: number;
+  reviewsOverdue: number;
+  totalRecords: number;
+}
 
+/**
+ * Per-section row caps for the PDF detail tables. Sized so a normal
+ * 4-week verification period fits in full; longer ranges show the most
+ * recent rows with a truncation note (see addDetailTable).
+ */
+export const PACK_ROW_CAPS = {
+  temps: 500,
+  diary: 200,
+  cleaning: 300,
+  maintenance: 200,
+  corrective: 200,
+  certificates: 100,
+  suppliers: 100,
+  deliveries: 300,
+  training: 200,
+  complaints: 100,
+  incidents: 100,
+  calibration: 200,
+  reviews: 60,
+  allergens: 200,
+  audit: 200,
+} as const;
+
+/** Local calendar date (yyyy-MM-dd) for a date or datetime string. */
+function datePart(dateStr: string | undefined): string {
+  if (!dateStr) return '';
+  if (dateStr.length <= 10) return dateStr;
+  const d = parseISO(dateStr);
+  return isValid(d) ? format(d, 'yyyy-MM-dd') : dateStr.slice(0, 10);
+}
+
+function inRange(dateStr: string | undefined, from: string, to: string): boolean {
+  const d = datePart(dateStr);
+  return d !== '' && d >= from && d <= to;
+}
+
+function fmtDate(dateStr: string | undefined): string {
+  const d = parseISO(datePart(dateStr));
+  return isValid(d) ? format(d, 'd MMM yyyy') : dateStr || '—';
+}
+
+function fmtDateTime(dateStr: string | undefined): string {
+  if (!dateStr) return '—';
+  const d = parseISO(dateStr);
+  if (!isValid(d)) return dateStr;
+  return dateStr.length > 10 ? format(d, 'd MMM yyyy HH:mm') : format(d, 'd MMM yyyy');
+}
+
+/** Keep one runaway note from producing a page-long table cell. */
+function clip(text: string | undefined, max = 400): string {
+  const t = (text || '').trim();
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+}
+
+const yesNo = (v: boolean | undefined): string => (v ? 'Yes' : 'No');
+
+/**
+ * Build a capped detail table from chronologically-sorted rows, keeping the
+ * most recent `cap` rows. Returns null when there is nothing to show, so
+ * empty sections stay out of the PDF (the summary still reports their 0).
+ */
+function detailTable(
+  id: keyof typeof PACK_ROW_CAPS,
+  title: string,
+  head: string[],
+  rows: string[][],
+): PackDetailTable | null {
+  if (rows.length === 0) return null;
+  const cap = PACK_ROW_CAPS[id];
+  return { id, title, head, rows: rows.slice(-cap), total: rows.length };
+}
+
+const byDate = <T,>(get: (item: T) => string | undefined) =>
+  (a: T, b: T) => datePart(get(a)).localeCompare(datePart(get(b)));
+
+// Local record shapes (mirrors of the component-level interfaces).
+interface CleaningEntry { date: string; task: string; cleanedBy: string }
+interface MaintenanceEntry { date: string; task: string; completedBy: string }
+interface DiaryEntry {
+  openingChecks?: boolean[];
+  closingChecks?: boolean[];
+  notes?: string;
+  weeklyCleaningDone?: boolean;
+  weeklyMaintenanceDone?: boolean;
+  pestActivity?: boolean;
+  pestNotes?: string;
+  recorder?: string;
+}
+interface TrainingRecord {
+  staffName: string; topic: string; date: string; competent: boolean;
+  employeeSigned?: string; supervisorSigned?: string;
+}
+interface Supplier {
+  id: string; name: string; contactPerson?: string; phone?: string; email?: string;
+  productsSupplied?: string; approved?: boolean;
+  registrationNumber?: string; registrationType?: string; registrationVerified?: boolean;
+}
+interface DeliveryRecord {
+  date: string; supplierId: string; itemsReceived?: string;
+  tempRequired?: boolean; temperature?: string; tempOk?: boolean;
+  conditionOk?: boolean; packagingIntact?: boolean; useByDateOk?: boolean;
+  accepted?: boolean; correctiveAction?: string; recordedBy?: string;
+}
+interface Complaint {
+  customerName?: string; purchaseDate?: string; affectedFood?: string;
+  complaint?: string; actionTaken?: string; prevention?: string;
+  recordedBy?: string; createdAt?: string; date?: string;
+}
+interface Incident {
+  date: string; whatWentWrong?: string; fixAction?: string;
+  preventionAction?: string; foodSafety?: string; recordedBy?: string;
+}
+interface CalibrationRecord {
+  date: string; thermometerId?: string; icePointReading?: string;
+  boilingPointReading?: string; isAccurate?: boolean;
+  actionTaken?: string; recorder?: string;
+}
+interface Review {
+  periodStart?: string; periodEnd?: string; date?: string;
+  answers?: Record<string, boolean>; details?: Record<string, string>;
+  councilApproval?: boolean; councilNotes?: string; signedBy?: string;
+}
+interface MenuItem { name: string; category?: string; allergens?: string[]; notes?: string }
+
+export function gatherPack(from: string, to: string): VerificationPack {
+  // Venue title is stored as a plain string (saveStr), not JSON.
+  const rawTitle = loadStr(STORAGE_KEYS.venueTitle).trim();
+  const business = (rawTitle.startsWith('"') ? load<string>(STORAGE_KEYS.venueTitle, rawTitle) : rawTitle) || 'Kaio venue';
+
+  const tempRecords = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
+  const tempIn = tempRecords.filter((r) => inRange(r.date, from, to)).sort(byDate((r) => r.date));
   const units = load<Unit[]>(STORAGE_KEYS.tempUnits, []);
-  const unitName = (id: string) => units.find((u) => u.id === id)?.name ?? id;
-  const records = [...load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, [])]
-    .sort((a, b) => b.date.localeCompare(a.date));
+  const unitById = new Map(units.map((u) => [u.id, u]));
 
-  section('Temperature records (full detail)',
-    ['Date', 'Unit', 'Temp °C', 'Range', 'Recorder', 'Signed', 'Corrective action'],
-    records.slice(0, 500).map((r) => {
-      const u = units.find((x) => x.id === r.unitId);
-      return [r.date, unitName(r.unitId), r.temperature || '—',
-        u ? `${u.minTemp} to ${u.maxTemp}` : '—', r.recorder || '—',
-        r.signed ? 'PIN' : '—', r.correctiveAction || '—'];
-    }));
+  const cleaning = load<CleaningEntry[]>(STORAGE_KEYS.cleaningLog, []);
+  const cleaningIn = cleaning.filter((c) => inRange(c.date, from, to)).sort(byDate((c) => c.date));
+  const maintenance = load<MaintenanceEntry[]>(STORAGE_KEYS.maintenanceLog, []);
+  const maintenanceIn = maintenance.filter((m) => inRange(m.date, from, to)).sort(byDate((m) => m.date));
 
-  const diary = load<Record<string, {
-    openingChecks?: boolean[]; closingChecks?: boolean[]; notes?: string; recorder?: string;
-  }>>(STORAGE_KEYS.diaryChecks, {});
-  section('Daily diary (full detail)',
-    ['Date', 'Opening', 'Closing', 'Recorder', 'Notes'],
-    Object.entries(diary).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 200).map(([date, e]) => [
+  const diary = load<Record<string, DiaryEntry>>(STORAGE_KEYS.diaryChecks, {});
+  const diaryDays = Object.keys(diary).filter((d) => inRange(d, from, to)).sort();
+
+  const training = load<TrainingRecord[]>(STORAGE_KEYS.trainingRecords, []);
+  const trainingIn = training.filter((t) => inRange(t.date, from, to)).sort(byDate((t) => t.date));
+
+  const deliveries = load<DeliveryRecord[]>(STORAGE_KEYS.deliveries, []);
+  const deliveriesIn = deliveries.filter((d) => inRange(d.date, from, to)).sort(byDate((d) => d.date));
+  const suppliers = load<Supplier[]>(STORAGE_KEYS.suppliers, []);
+  const supplierById = new Map(suppliers.map((s) => [s.id, s]));
+
+  const menuItems = load<MenuItem[]>(STORAGE_KEYS.menuItems, []);
+
+  const incidents = load<Incident[]>(STORAGE_KEYS.incidents, []);
+  const incidentsIn = incidents.filter((i) => inRange(i.date, from, to)).sort(byDate((i) => i.date));
+
+  const complaints = load<Complaint[]>(STORAGE_KEYS.complaints, []);
+  const complaintsIn = complaints
+    .filter((c) => inRange(c.createdAt || c.date, from, to))
+    .sort(byDate((c) => c.createdAt || c.date));
+
+  const calibrations = load<CalibrationRecord[]>(STORAGE_KEYS.calibrations, []);
+  const calIn = calibrations.filter((c) => inRange(c.date, from, to)).sort(byDate((c) => c.date));
+
+  const reviews = load<Review[]>(STORAGE_KEYS.reviews, []);
+  const reviewsIn = reviews
+    .filter((r) => inRange(r.periodEnd || r.date, from, to))
+    .sort(byDate((r) => r.periodEnd || r.date));
+  const reviewsOverdue = reviews.filter((r) => {
+    const days = Math.floor((Date.now() - new Date(r.periodEnd || r.date || '').getTime()) / 86400000);
+    return days > 28;
+  }).length;
+
+  const certificates = [...loadCertificates()].sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
+
+  // --- Corrective actions: dedicated records plus actions embedded in
+  // other records. A temperature record's embedded text is a copy of the
+  // dedicated record (same refId), so skip it when that record exists.
+  const dedicated = listCorrectiveActions().filter((a) => inRange(a.date, from, to));
+  const dedicatedRefs = new Set(dedicated.map((a) => a.refId));
+  interface CorrectiveRow { date: string; cells: string[] }
+  const correctiveRows: CorrectiveRow[] = dedicated.map((a) => ({
+    date: a.date,
+    cells: [
+      fmtDate(a.date),
+      auditModuleLabel(a.module),
+      clip(a.whatHappened),
+      clip(a.actionTaken),
+      a.foodAtRisk ? (a.foodDiscarded ? 'Yes — discarded' : 'At risk, not discarded') : 'No',
+      yesNo(a.followUpNeeded),
+      `${a.handledBy || '—'}${a.signed ? ' (PIN)' : ''}`,
+    ],
+  }));
+  const embedded = (
+    date: string, source: string, what: string, action: string | undefined, who: string,
+  ) => {
+    if (!action?.trim()) return;
+    correctiveRows.push({
       date,
-      `${(e.openingChecks ?? []).filter(Boolean).length}/${(e.openingChecks ?? []).length}`,
-      `${(e.closingChecks ?? []).filter(Boolean).length}/${(e.closingChecks ?? []).length}`,
-      e.recorder || '—', e.notes || '—',
-    ]));
+      cells: [fmtDate(date), source, clip(what), clip(action), '—', '—', who || '—'],
+    });
+  };
+  for (const r of tempIn) {
+    if (dedicatedRefs.has(`${r.unitId}-${r.date}`)) continue;
+    embedded(r.date, 'Temperatures', `${unitById.get(r.unitId)?.name || r.unitId} at ${r.temperature || '—'}°C`, r.correctiveAction, r.recorder || '');
+  }
+  for (const d of deliveriesIn) {
+    embedded(d.date, 'Deliveries', d.itemsReceived || 'Delivery', d.correctiveAction, d.recordedBy || '');
+  }
+  for (const c of calIn) {
+    embedded(c.date, 'Calibration', `Thermometer ${c.thermometerId || '—'}`, c.actionTaken, c.recorder || '');
+  }
+  for (const c of complaintsIn) {
+    embedded(datePart(c.createdAt || c.date), 'Complaints', c.complaint || c.affectedFood || 'Complaint', c.actionTaken, c.recordedBy || '');
+  }
+  for (const i of incidentsIn) {
+    embedded(i.date, 'Incidents', i.whatWentWrong || 'Incident', i.fixAction, i.recordedBy || '');
+  }
+  correctiveRows.sort((a, b) => a.date.localeCompare(b.date));
+  const correctiveActions = correctiveRows.length;
 
-  const cleaning = load<{ date: string; task: string; cleanedBy: string }[]>(STORAGE_KEYS.cleaningLog, []);
-  section('Cleaning records (full detail)', ['Date', 'Task', 'Cleaned by'],
-    cleaning.slice(0, 300).map((c) => [c.date, c.task, c.cleanedBy || '—']));
+  const auditIn = filterAuditTrail(listAuditTrail(), {}).filter((e) => inRange(e.at, from, to));
+  const closedRanges = loadClosedRanges();
+  const closedDays = closedDatesBetween(from, to, closedRanges).map((d) => format(parseISO(d), 'd MMM yyyy'));
 
-  const corrective = records.filter((r) => r.correctiveAction);
-  section('Corrective actions (full detail)', ['Date', 'Unit', 'Temp °C', 'Action'],
-    corrective.slice(0, 300).map((r) => [r.date, unitName(r.unitId), r.temperature || '—', r.correctiveAction || '—']));
+  const sections: PackSection[] = [
+    { id: 'temps', label: 'Temperature logs', count: tempIn.length, detail: `${units.length} equipment units` },
+    { id: 'cleaning', label: 'Cleaning records', count: cleaningIn.length },
+    { id: 'maintenance', label: 'Maintenance records', count: maintenanceIn.length },
+    { id: 'diary', label: 'Daily diary', count: diaryDays.length, detail: 'days with checks' },
+    { id: 'staff', label: 'Staff training', count: trainingIn.length },
+    { id: 'suppliers', label: 'Suppliers & deliveries', count: deliveriesIn.length, detail: `${suppliers.length} suppliers` },
+    { id: 'certificates', label: 'Certificates', count: certificates.length, detail: 'current, by expiry' },
+    { id: 'allergens', label: 'Allergen records', count: menuItems.length, detail: 'menu items' },
+    { id: 'incidents', label: 'Incidents', count: incidentsIn.length },
+    { id: 'complaints', label: 'Complaints', count: complaintsIn.length },
+    { id: 'corrective', label: 'Corrective actions', count: correctiveActions },
+    { id: 'calibration', label: 'Calibration', count: calIn.length },
+    { id: 'reviews', label: '4-week reviews', count: reviewsIn.length },
+    { id: 'audit', label: 'Audit trail entries', count: auditIn.length, detail: 'edits & corrective actions' },
+  ];
 
-  section('Certificates & expiry', ['Name', 'Category', 'Holder', 'Expiry'],
-    loadCertificates().map((c) => [c.name, CATEGORY_LABELS[c.category], c.holder || '—', c.expiryDate]));
+  // --- Detail tables -------------------------------------------------------
+  const today = format(new Date(), 'yyyy-MM-dd');
+  const checkCount = (checks: boolean[] | undefined, fallbackTotal: number) =>
+    `${(checks || []).filter(Boolean).length}/${checks?.length || fallbackTotal}`;
 
-  section('Closed days (excluded from missed checks)', ['From', 'To', 'Note'],
-    loadClosedRanges().map((r) => [r.from, r.to, r.note || '—']));
+  const details = [
+    detailTable('temps', 'Temperature logs',
+      ['Date', 'Unit', 'Target', 'Recorded', 'Status', 'Recorder', 'Corrective action'],
+      tempIn.map((r) => {
+        const unit = unitById.get(r.unitId);
+        const value = parseFloat(r.temperature);
+        const status = !r.temperature || Number.isNaN(value)
+          ? 'Not recorded'
+          : unit
+            ? (value >= unit.minTemp && value <= unit.maxTemp ? 'In range' : 'OUT OF RANGE')
+            : '—';
+        return [
+          fmtDate(r.date),
+          unit?.name || r.unitId || '—',
+          unit ? `${unit.minTemp} to ${unit.maxTemp}°C` : '—',
+          r.temperature ? `${r.temperature}°C` : '—',
+          status,
+          `${r.recorder || '—'}${r.signed ? ' (PIN)' : ''}`,
+          clip(r.correctiveAction),
+        ];
+      })),
+    detailTable('diary', 'Daily diary',
+      ['Date', 'Opening', 'Closing', 'Weekly clean / maint.', 'Pest activity', 'Notes', 'Recorder'],
+      diaryDays.map((d) => {
+        const e = diary[d] || {};
+        const notes = [e.notes, e.pestNotes ? `Pest: ${e.pestNotes}` : ''].filter(Boolean).join(' ');
+        return [
+          fmtDate(d),
+          checkCount(e.openingChecks, 3),
+          checkCount(e.closingChecks, 5),
+          `${yesNo(e.weeklyCleaningDone)} / ${yesNo(e.weeklyMaintenanceDone)}`,
+          yesNo(e.pestActivity),
+          clip(notes),
+          e.recorder || '—',
+        ];
+      })),
+    detailTable('cleaning', 'Cleaning records',
+      ['Date', 'Task', 'Cleaned by'],
+      cleaningIn.map((c) => [fmtDate(c.date), clip(c.task), c.cleanedBy || '—'])),
+    detailTable('maintenance', 'Maintenance records',
+      ['Date', 'Task', 'Completed by'],
+      maintenanceIn.map((m) => [fmtDate(m.date), clip(m.task), m.completedBy || '—'])),
+    detailTable('corrective', 'Corrective actions',
+      ['Date', 'Source', 'What happened', 'Action taken', 'Food at risk', 'Follow-up', 'Handled by'],
+      correctiveRows.map((r) => r.cells)),
+    detailTable('certificates', 'Certificates',
+      ['Certificate', 'Category', 'Holder', 'Expiry', 'Status'],
+      certificates.map((c) => {
+        const info = expiryInfo(c, today);
+        return [
+          c.name,
+          CATEGORY_LABELS[c.category] || c.category,
+          c.holder || '—',
+          fmtDate(c.expiryDate),
+          info.state === 'expired' ? 'EXPIRED' : info.state === 'due-soon' ? `Due in ${info.daysLeft}d` : 'Valid',
+        ];
+      })),
+    detailTable('suppliers', 'Suppliers',
+      ['Supplier', 'Products supplied', 'Approved', 'Registration', 'Contact'],
+      [...suppliers]
+        .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+        .map((s) => [
+          s.name || '—',
+          clip(s.productsSupplied),
+          yesNo(s.approved),
+          [s.registrationType, s.registrationNumber].filter(Boolean).join(' ') +
+            (s.registrationNumber ? (s.registrationVerified ? ' (verified)' : ' (not verified)') : '') || '—',
+          [s.contactPerson, s.phone, s.email].filter(Boolean).join(' · ') || '—',
+        ])),
+    detailTable('deliveries', 'Deliveries',
+      ['Date', 'Supplier', 'Items received', 'Temp', 'Checks', 'Accepted', 'Corrective action', 'Recorded by'],
+      deliveriesIn.map((d) => {
+        const failed = [
+          d.conditionOk === false && 'condition',
+          d.packagingIntact === false && 'packaging',
+          d.useByDateOk === false && 'use-by',
+          d.tempRequired && d.tempOk === false && 'temperature',
+        ].filter(Boolean);
+        return [
+          fmtDate(d.date),
+          supplierById.get(d.supplierId)?.name || '—',
+          clip(d.itemsReceived),
+          d.tempRequired ? (d.temperature ? `${d.temperature}°C` : 'required, not recorded') : 'Not required',
+          failed.length ? `Failed: ${failed.join(', ')}` : 'All OK',
+          yesNo(d.accepted),
+          clip(d.correctiveAction),
+          d.recordedBy || '—',
+        ];
+      })),
+    detailTable('training', 'Staff training',
+      ['Date', 'Staff member', 'Topic', 'Competent', 'Signed (staff / supervisor)'],
+      trainingIn.map((t) => [
+        fmtDate(t.date),
+        t.staffName || '—',
+        clip(t.topic),
+        yesNo(t.competent),
+        [t.employeeSigned, t.supervisorSigned].filter(Boolean).join(' / ') || '—',
+      ])),
+    detailTable('complaints', 'Customer complaints',
+      ['Date', 'Customer', 'Food', 'Complaint', 'Action taken', 'Prevention', 'Recorded by'],
+      complaintsIn.map((c) => [
+        fmtDateTime(c.purchaseDate || c.createdAt || c.date),
+        c.customerName || '—',
+        clip(c.affectedFood),
+        clip(c.complaint),
+        clip(c.actionTaken),
+        clip(c.prevention),
+        c.recordedBy || '—',
+      ])),
+    detailTable('incidents', 'Incidents',
+      ['Date', 'What went wrong', 'Fix action', 'Prevention', 'Food safety', 'Recorded by'],
+      incidentsIn.map((i) => [
+        fmtDate(i.date),
+        clip(i.whatWentWrong),
+        clip(i.fixAction),
+        clip(i.preventionAction),
+        clip(i.foodSafety),
+        i.recordedBy || '—',
+      ])),
+    detailTable('calibration', 'Thermometer calibration',
+      ['Date', 'Thermometer', 'Ice point', 'Boiling point', 'Accurate', 'Action taken', 'Recorder'],
+      calIn.map((c) => [
+        fmtDate(c.date),
+        c.thermometerId || '—',
+        c.icePointReading ? `${c.icePointReading}°C` : '—',
+        c.boilingPointReading ? `${c.boilingPointReading}°C` : '—',
+        yesNo(c.isAccurate),
+        clip(c.actionTaken),
+        c.recorder || '—',
+      ])),
+    detailTable('reviews', '4-week reviews',
+      ['Period', 'Signed by', 'Date', 'Issues flagged', 'Details', 'Council approval'],
+      reviewsIn.map((r) => [
+        `${fmtDate(r.periodStart)} – ${fmtDate(r.periodEnd)}`,
+        r.signedBy || '—',
+        fmtDate(r.date),
+        String(Object.values(r.answers || {}).filter(Boolean).length),
+        clip([...Object.values(r.details || {}), r.councilNotes || ''].filter(Boolean).join(' ')),
+        yesNo(r.councilApproval),
+      ])),
+    detailTable('allergens', 'Allergen register (menu items)',
+      ['Menu item', 'Category', 'Allergens', 'Notes'],
+      [...menuItems]
+        .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+        .map((m) => [m.name || '—', m.category || '—', (m.allergens || []).join(', ') || 'None recorded', clip(m.notes)])),
+    // Audit trail is newest-first; reverse to chronological so the shared
+    // cap keeps the most recent entries, then present newest first again.
+    (() => {
+      const table = detailTable('audit', 'Audit trail',
+        ['When', 'Who', 'Signed', 'Module', 'Action', 'Detail'],
+        [...auditIn].reverse().map((e) => [
+          fmtDateTime(e.at),
+          e.who,
+          e.signed ? 'PIN' : 'No',
+          auditModuleLabel(e.module),
+          e.action,
+          clip(e.detail),
+        ]));
+      if (table) table.rows.reverse();
+      return table;
+    })(),
+  ].filter((t): t is PackDetailTable => t !== null);
 
-  section('Audit trail (full detail)', ['When', 'Module', 'Who', 'Signed', 'Detail'],
-    listAuditTrail().slice(0, 500).map((e) => [
-      e.at.slice(0, 16).replace('T', ' '), e.module, e.who, e.signed ? 'PIN' : '—', e.detail,
-    ]));
+  // Missing days: days in range with no temp record AND no diary entry
+  const allDays: string[] = [];
+  let cur = parseISO(from);
+  const end = parseISO(to);
+  while (cur <= end) {
+    const ds = format(cur, 'yyyy-MM-dd');
+    const hasTemp = tempIn.some((r) => r.date === ds);
+    const hasDiary = diaryDays.includes(ds);
+    if (!hasTemp && !hasDiary && !isClosedDay(ds, closedRanges)) allDays.push(format(cur, 'd MMM yyyy'));
+    cur = new Date(cur.getTime() + 86400000);
+  }
+  const missingDays = allDays.slice(0, 60);
 
-  doc.save(`kaio-verification-pack-${today}.pdf`);
+  const totalRecords = sections.reduce((s, x) => s + x.count, 0);
+
+  return {
+    business, from, to, sections, details, missingDays, closedDays,
+    auditEntries: auditIn, correctiveActions, reviewsOverdue, totalRecords,
+  };
+}
+
+export async function exportVerificationPdf(pack: VerificationPack): Promise<void> {
+  const { jsPDF, autoTable } = await loadPdfTools();
+  const doc: PdfDoc = new jsPDF();
+
+  doc.setFontSize(18);
+  doc.text('Kaio Verification Pack', 14, 20);
+  doc.setFontSize(10);
+  doc.setTextColor(100);
+  doc.text(`${pack.business}`, 14, 27);
+  doc.text(`Period: ${format(parseISO(pack.from), 'd MMM yyyy')} - ${format(parseISO(pack.to), 'd MMM yyyy')}`, 14, 33);
+  doc.text(`Generated: ${format(new Date(), 'dd MMM yyyy HH:mm')}`, 14, 39);
+  doc.setTextColor(0);
+
+  autoTable(doc, {
+    startY: 46,
+    head: [['Summary', 'Count']],
+    body: [
+      ['Total records', String(pack.totalRecords)],
+      ['Corrective actions', String(pack.correctiveActions)],
+      ['Reviews overdue', String(pack.reviewsOverdue)],
+      ['Missing days', String(pack.missingDays.length)],
+      ['Closed days (excluded)', String(pack.closedDays.length)],
+      ['Audit trail entries', String(pack.auditEntries.length)],
+    ],
+    headStyles: { fillColor: [22, 163, 74] },
+    styles: { fontSize: 10 },
+  });
+
+  let y = lastAutoTableY(doc, 80) + 10;
+  doc.setFontSize(13);
+  doc.text('Included records', 14, y);
+  y += 4;
+
+  autoTable(doc, {
+    startY: y,
+    head: [['Record category', 'Count', 'Detail']],
+    body: pack.sections.map((s) => [s.label, String(s.count), s.detail || '']),
+    headStyles: { fillColor: [30, 41, 59] },
+    styles: { fontSize: 10 },
+  });
+
+  y = lastAutoTableY(doc, y) + 12;
+  if (pack.missingDays.length > 0) {
+    if (y > doc.internal.pageSize.getHeight() - 40) {
+      doc.addPage();
+      y = 16;
+    }
+    doc.setFontSize(13);
+    doc.text('Missing record days', 14, y);
+    y += 6;
+    doc.setFontSize(10);
+    doc.setTextColor(180, 30, 30);
+    const cols = 3;
+    const shown = pack.missingDays.slice(0, 30);
+    shown.forEach((d, i) => {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      doc.text(d, 14 + col * 62, y + row * 6);
+    });
+    y += Math.ceil(shown.length / cols) * 6;
+    if (pack.missingDays.length > 30) {
+      doc.text(`...and ${pack.missingDays.length - 30} more`, 14, y + 2);
+      y += 8;
+    }
+    doc.setTextColor(0);
+    y += 6;
+  }
+
+  // Full record detail, one table per section that has records.
+  if (pack.details.length > 0) {
+    if (y > doc.internal.pageSize.getHeight() - 50) {
+      doc.addPage();
+      y = 16;
+    }
+    doc.setFontSize(15);
+    doc.text('Record details', 14, y);
+    y += 8;
+    for (const table of pack.details) {
+      y = addDetailTable(doc, autoTable, y, {
+        title: table.title,
+        head: table.head,
+        body: table.rows,
+        total: table.total,
+      });
+    }
+  }
+
+  doc.save(`kaio-verification-pack-${format(new Date(), 'yyyy-MM-dd')}.pdf`);
 }

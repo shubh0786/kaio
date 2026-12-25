@@ -111,10 +111,11 @@ export function BackupRestoreModal({ onClose }: { onClose: () => void }) {
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (ev) => {
-      const ok = importBackup(ev.target?.result as string);
+      const ok = typeof ev.target?.result === 'string' && importBackup(ev.target.result);
       setStatus(ok ? 'success' : 'error');
       if (ok) setTimeout(onClose, 1200);
     };
@@ -132,7 +133,7 @@ export function BackupRestoreModal({ onClose }: { onClose: () => void }) {
         </button>
         <input ref={fileRef} type="file" accept=".json" onChange={handleFile} className="hidden" />
         {status === 'success' && <p className="text-center text-sm font-bold text-green-500">Restored successfully!</p>}
-        {status === 'error' && <p className="text-center text-sm font-bold text-red-400">Invalid backup file</p>}
+        {status === 'error' && <p className="text-center text-sm font-bold text-red-400">Invalid backup file — nothing was changed.</p>}
       </div>
       <p className="text-xs text-center mb-4" style={{ color: 'var(--text-muted)' }}>Backup includes all units, temperatures, and notes. Restoring will replace current data.</p>
       <button onClick={onClose} className="w-full min-h-[44px] px-4 text-sm font-semibold rounded-xl" style={{ color: 'var(--text-muted)' }}>Close</button>

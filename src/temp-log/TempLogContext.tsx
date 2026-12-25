@@ -6,6 +6,7 @@ import {
 import { saveAs } from 'file-saver';
 import { useLocalStorage } from './useLocalStorage';
 import { lastAutoTableY } from '../lib/exportPdf';
+import { isDemoMode } from '../lib/storage';
 import type { Unit, TemperatureRecord, DailyNote, TempScreen } from './types';
 
 function migrateUnits(raw: unknown[]): Unit[] {
@@ -48,10 +49,14 @@ interface Props {
 }
 
 export function TempLogProvider({ recorder, children }: Props) {
-  const [units, setUnits] = useLocalStorage<Unit[]>('cafe-tl-units', migrateUnits([
-    { id: '1', name: 'Fridge 1', minTemp: 0, maxTemp: 5 },
-    { id: '2', name: 'Fridge 2', minTemp: 0, maxTemp: 5 },
-  ]));
+  const [units, setUnits] = useLocalStorage<Unit[]>('cafe-tl-units', migrateUnits(
+    isDemoMode()
+      ? [
+          { id: '1', name: 'Fridge 1', minTemp: 0, maxTemp: 5 },
+          { id: '2', name: 'Fridge 2', minTemp: 0, maxTemp: 5 },
+        ]
+      : [],
+  ));
   const [records, setRecords] = useLocalStorage<TemperatureRecord[]>('cafe-tl-records', []);
   const [notes, setNotes] = useLocalStorage<DailyNote[]>('cafe-tl-notes', []);
   const [screen, setScreen] = useLocalStorage<TempScreen>('cafe-tl-screen', 'landing');
@@ -139,10 +144,24 @@ export function TempLogProvider({ recorder, children }: Props) {
 
   const importBackup = useCallback((json: string): boolean => {
     try {
-      const data = JSON.parse(json);
-      if (data.units) setUnits(migrateUnits(data.units));
-      if (data.records) setRecords(data.records);
-      if (data.notes) setNotes(data.notes);
+      const data: unknown = JSON.parse(json);
+      if (typeof data !== 'object' || data === null || Array.isArray(data)) return false;
+      const { units: rawUnits, records: rawRecords, notes: rawNotes } =
+        data as { units?: unknown; records?: unknown; notes?: unknown };
+      if (rawUnits === undefined && rawRecords === undefined && rawNotes === undefined) return false;
+      const isRecordList = (v: unknown): v is Record<string, unknown>[] =>
+        Array.isArray(v) && v.every((item) => typeof item === 'object' && item !== null && !Array.isArray(item));
+      // Validate everything before changing anything, so a damaged file
+      // can't half-restore over current data.
+      if (rawUnits !== undefined &&
+          (!isRecordList(rawUnits) || !rawUnits.every((u) => typeof u.id === 'string' && typeof u.name === 'string'))) return false;
+      if (rawRecords !== undefined &&
+          (!isRecordList(rawRecords) || !rawRecords.every((r) => typeof r.unitId === 'string' && typeof r.date === 'string'))) return false;
+      if (rawNotes !== undefined &&
+          (!isRecordList(rawNotes) || !rawNotes.every((n) => typeof n.date === 'string'))) return false;
+      if (rawUnits !== undefined) setUnits(migrateUnits(rawUnits));
+      if (rawRecords !== undefined) setRecords(rawRecords as unknown as TemperatureRecord[]);
+      if (rawNotes !== undefined) setNotes(rawNotes as unknown as DailyNote[]);
       return true;
     } catch { return false; }
   }, [setUnits, setRecords, setNotes]);

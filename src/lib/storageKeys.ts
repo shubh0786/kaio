@@ -32,11 +32,72 @@ export const STORAGE_KEYS = {
   kitchenTasks: 'kaio-kitchen-tasks-v1',
   missedTasks: 'kaio-missed-tasks-v1',
   diaryMoves: 'kaio-diary-moves-v1',
+  demoMode: 'kaio-demo-mode',
+  setupComplete: 'kaio-setup-complete',
+  lastBackupAt: 'kaio-last-backup-at',
+  correctiveActions: 'kaio-corrective-actions-v1',
   certificates: 'kaio-certificates-v1',
   closedDays: 'kaio-closed-days-v1',
-  lastBackupAt: 'kaio-last-backup-at',
+  schemaVersion: 'kaio-schema-version',
+  staffPins: 'kaio-staff-pins-v1',
+  pinEnabled: 'kaio-pin-enabled',
+  auditTrail: 'kaio-audit-trail-v1',
+  businessType: 'kaio-business-type',
+  openingDays: 'kaio-opening-days-v1',
+  setupProcesses: 'kaio-setup-processes-v1',
+  riskCategory: 'kaio-risk-category',
+  setupConfig: 'kaio-setup-config-v1',
+  taskConfig: 'kaio-task-config-v1',
 } as const;
 
 export function isKaioStorageKey(key: string): boolean {
   return STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
+
+/**
+ * Keys whose values are stored as plain strings (via saveStr/loadStr), not
+ * JSON. Everything else Kaio stores is JSON (via save/load). Backup/restore
+ * relies on this split to round-trip values without corrupting either kind —
+ * e.g. the business name in `kaio-venue-title` is a plain string, so reading
+ * it with the JSON loader returns the fallback instead of the name.
+ */
+export const RAW_STRING_STORAGE_KEYS: ReadonlySet<string> = new Set([
+  STORAGE_KEYS.recorder,
+  STORAGE_KEYS.theme,
+  STORAGE_KEYS.homeMode,
+  STORAGE_KEYS.venueTitle,
+  STORAGE_KEYS.demoMode,
+  STORAGE_KEYS.setupComplete,
+  STORAGE_KEYS.lastBackupAt,
+  STORAGE_KEYS.schemaVersion,
+  STORAGE_KEYS.pinEnabled,
+  STORAGE_KEYS.businessType,
+  STORAGE_KEYS.riskCategory,
+]);
+
+// Keys that can exist without the user having any real records yet.
+const NON_DATA_KEYS: ReadonlySet<string> = new Set([
+  STORAGE_KEYS.theme,
+  STORAGE_KEYS.demoMode,
+  STORAGE_KEYS.setupComplete,
+  STORAGE_KEYS.schemaVersion,
+]);
+
+/**
+ * True when this device already holds Kaio data (e.g. from before the setup
+ * wizard existed). Such users must never be forced through setup, whose
+ * defaults would overwrite their equipment, staff and records.
+ */
+export function hasExistingKaioData(): boolean {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !isKaioStorageKey(key) || NON_DATA_KEYS.has(key)) continue;
+      const value = localStorage.getItem(key);
+      if (value && !['[]', '{}', 'null', '""'].includes(value.trim())) return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
