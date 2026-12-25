@@ -1,32 +1,42 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { format } from 'date-fns';
 import {
-  Check, ChevronLeft, ClipboardCheck, PartyPopper, Play, RotateCcw,
+  Check, ChevronLeft, ClipboardCheck, PartyPopper, RotateCcw,
   SkipForward, SprayCan, Thermometer, CalendarCheck, CalendarOff,
+  Flame, Snowflake, ShieldAlert, ArrowUp, ArrowDown,
 } from 'lucide-react';
 import { load, save } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
-import { carouselValues, isInRange, saveGridEntries } from '../lib/chillerGrid';
+import { saveGridEntries } from '../lib/chillerGrid';
 import { correctiveSummary } from '../lib/correctiveActions';
-import { pinsEnabled, unsignedSignOff, type SignOff } from '../lib/pinAuth';
+import { pinsEnabled, pinSessionSignOff, unsignedSignOff, type SignOff } from '../lib/pinAuth';
 import { appendAudit } from '../lib/auditTrail';
-import { isClosedDay, loadClosedRanges } from '../lib/closedDays';
-import { hasGeneratedTask, isOpeningDay, loadSetupConfig } from '../lib/setupConfig';
 import { buildTodayTasks, computeCompliance } from '../lib/todayTasks';
 import {
-  buildGuidedQueue, guidedProgress, nextGuidedIndex, summariseGuided,
-  type GuidedItem, type GuidedResult,
+  guidedProgress, nextGuidedIndex, summariseGuided, moveWalkOrder,
+  orderUnitsByWalk, GUIDED_PERIOD_LABELS,
+  type DueKind, type GuidedItem, type GuidedResult,
 } from '../lib/guidedFlow';
+import { loadGuidedQueue, saveWalkOrder, snoozeGuidedItem, type LoadedGuidedQueue } from '../lib/guidedQueue';
+import type { Tab } from '../lib/nav';
 import { Card } from './ui/Card';
 import { Button } from './ui/Button';
 import { AlertBanner } from './ui/AlertBanner';
 import CorrectiveActionScreen from './CorrectiveActionScreen';
 import PinSignOff from './PinSignOff';
 import VoiceTempButton from './VoiceTempButton';
+import TempChips from './TempChips';
 import EmptyState from './EmptyState';
 
-type Phase = 'start' | 'pin' | 'flow' | 'corrective' | 'summary';
+type Phase = 'boot' | 'pin' | 'flow' | 'corrective' | 'summary';
+
+const DUE_ICONS: Record<DueKind, typeof Flame> = {
+  cooking: Flame,
+  cooling: Snowflake,
+  calibration: Thermometer,
+  expiry: ShieldAlert,
+  'cleaning-deep': SprayCan,
+};
 
 interface CleaningEntry { id: string; date: string; task: string; cleanedBy: string }
 interface DiaryEntryShape {
@@ -36,61 +46,51 @@ interface DiaryEntryShape {
 }
 
 /**
- * Guided checks: one due item per screen, tap and it saves and the next
- * item comes up automatically. No manual navigation, no Save buttons on
- * temperature steps. Out-of-range pauses for corrective action, then the
- * queue resumes by itself.
+ * Guided checks: zero-nav auto-start — opening this screen goes straight
+ * into the due queue (PIN first only if enabled and no live PIN session),
+ * one due item per screen, tap and it saves and the next item comes up
+ * automatically. No Start screen, no manual navigation. Out-of-range
+ * pauses for corrective action, then the queue resumes by itself. The
+ * summary auto-returns to Today after 5s unless staff tap "Stay here".
+ * Complex due items (cooking/cooling/calibration/expiry/review) are
+ * open-the-full-form or skip — never auto-completed here.
  */
 export default function GuidedFlow({
   recorder,
   onDone,
   onManageUnits,
-  onOpenReview,
+  onOpenModule,
 }: {
   recorder: string;
   onDone: () => void;
   onManageUnits: () => void;
-  onOpenReview: () => void;
+  onOpenModule: (tab: Tab) => void;
 }) {
-  const today = format(new Date(), 'yyyy-MM-dd');
   const [recheck, setRecheck] = useState(false);
   const [queueTick, setQueueTick] = useState(0);
 
-  const setupConfig = loadSetupConfig();
-  // Closed range, or a non-trading weekday from setup opening days.
-  const closed = isClosedDay(today, loadClosedRanges()) || !isOpeningDay(today, setupConfig);
-  const units = useMemo(() => load<Unit[]>(STORAGE_KEYS.tempUnits, []), [queueTick]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const queue = useMemo(() => {
+  const loaded = useMemo(() => {
     void queueTick;
-    const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
-    const diaryAll = load<Record<string, DiaryEntryShape>>(STORAGE_KEYS.diaryChecks, {});
-    const cleaning = load<CleaningEntry[]>(STORAGE_KEYS.cleaningLog, []);
-    const reviews = load<{ periodEnd?: string; date?: string }[]>(STORAGE_KEYS.reviews, []);
-    let reviewDaysOverdue: number | undefined;
-    const reviewAnchor = reviews.length > 0
-      ? reviews[reviews.length - 1].periodEnd || reviews[reviews.length - 1].date
-      : hasGeneratedTask(setupConfig, 'review') ? setupConfig!.generatedAt.slice(0, 10) : undefined;
-    if (reviewAnchor) {
-      reviewDaysOverdue = Math.floor((new Date(today).getTime() - new Date(reviewAnchor.slice(0, 10)).getTime()) / 86400000);
+    return loadGuidedQueue({ recheck });
+  }, [recheck, queueTick]);
+  const { queue, units, closed } = loaded;
+  const today = loaded.date;
+  const [walkUnits, setWalkUnits] = useState<Unit[]>(loaded.walkUnits);
+  useEffect(() => { setWalkUnits(loaded.walkUnits); }, [loaded]);
+  const lastTemps = useMemo(() => {
+    const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, [])
+      .filter((r) => r.date < today && r.temperature)
+      .sort((a, b) => b.date.localeCompare(a.date));
+    const map: Record<string, number | null> = {};
+    for (const u of units) {
+      const rec = records.find((r) => r.unitId === u.id);
+      map[u.id] = rec ? parseFloat(rec.temperature) : null;
     }
-    return buildGuidedQueue({
-      units,
-      records,
-      diary: diaryAll[today],
-      cleaningToday: cleaning.filter((c) => c.date === today).length,
-      reviewDaysOverdue,
-      date: today,
-      hour: new Date().getHours(),
-      closed,
-      recheck,
-      includeDiary: !setupConfig || hasGeneratedTask(setupConfig, 'diary'),
-      includeCleaning: !setupConfig || hasGeneratedTask(setupConfig, 'cleaning'),
-    });
+    return map;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [units, today, closed, recheck, queueTick]);
+  }, [units, today, queueTick]);
 
-  const [phase, setPhase] = useState<Phase>('start');
+  const [phase, setPhase] = useState<Phase>('boot');
   const [items, setItems] = useState<GuidedItem[]>([]);
   const [index, setIndex] = useState(0);
   const [results, setResults] = useState<GuidedResult[]>([]);
@@ -99,28 +99,89 @@ export default function GuidedFlow({
   const [exact, setExact] = useState('');
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const [stay, setStay] = useState(false);
+  const [countdown, setCountdown] = useState(5);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingItems = useRef<GuidedItem[]>([]);
+  const booted = useRef(false);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
 
   useEffect(() => () => { if (flashTimer.current) clearTimeout(flashTimer.current); }, []);
 
   const current: GuidedItem | undefined = items[index];
   const progress = guidedProgress(index, items.length);
 
-  const begin = (so: SignOff) => {
+  const begin = (so: SignOff, queueItems: GuidedItem[]) => {
     setSignOff(so);
-    setItems(queue.items);
+    setItems(queueItems);
     setIndex(0);
     setResults([]);
     setExact('');
+    setStay(false);
     setStartedAt(Date.now());
-    setPhase(queue.items.length ? 'flow' : 'summary');
+    setPhase(queueItems.length ? 'flow' : 'summary');
   };
 
-  const start = () => {
-    if (!queue.items.length) { begin(unsignedSignOff(recorder)); return; }
-    if (pinsEnabled()) setPhase('pin');
-    else begin(unsignedSignOff(recorder));
+  /**
+   * Zero-nav entry: straight into the queue. PIN only when enabled and
+   * there is no live PIN session; an existing sign-off (run-again /
+   * re-check in the same visit) is reused without re-asking.
+   */
+  const beginQueue = (lq: LoadedGuidedQueue, existing?: SignOff | null) => {
+    if (!lq.queue.items.length) {
+      setItems([]);
+      setIndex(0);
+      setStay(false);
+      setPhase('summary');
+      return;
+    }
+    if (existing) { begin(existing, lq.queue.items); return; }
+    if (pinsEnabled()) {
+      const session = pinSessionSignOff();
+      if (session) { begin(session, lq.queue.items); return; }
+      pendingItems.current = lq.queue.items;
+      setPhase('pin');
+      return;
+    }
+    begin(unsignedSignOff(recorder), lq.queue.items);
   };
+
+  const restart = (nextRecheck: boolean) => {
+    setRecheck(nextRecheck);
+    setQueueTick((t) => t + 1);
+    beginQueue(loadGuidedQueue({ recheck: nextRecheck }), signOff);
+  };
+
+  // Auto-start on open: no Start tap, no double Start.
+  useEffect(() => {
+    if (booted.current) return;
+    booted.current = true;
+    if (closed) return;
+    if (!units.length && !queue.items.length) return; // setup prompt below
+    beginQueue(loaded);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Summary auto-return: no Back tap needed (Stay here cancels).
+  useEffect(() => {
+    if (phase !== 'summary' || stay) return;
+    setCountdown(5);
+    const iv = setInterval(() => setCountdown((c) => Math.max(0, c - 1)), 1000);
+    const to = setTimeout(() => onDoneRef.current(), 5000);
+    return () => { clearInterval(iv); clearTimeout(to); };
+  }, [phase, stay]);
+
+  // Last-value default, shown: pre-fill the exact field with the unit's
+  // last recorded temperature. Staff still tap Save & next to confirm it,
+  // and can type over it — nothing is saved by the pre-fill itself.
+  const currentId = items[index]?.id;
+  useEffect(() => {
+    if (phase !== 'flow') return;
+    const item = items[index];
+    if (item?.kind === 'temp') setExact(item.lastValue?.temperature ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentId, phase]);
 
   const advance = (result: GuidedResult, flashText?: string) => {
     const nextResults = [...results.filter((r) => r.itemId !== result.itemId), result];
@@ -190,10 +251,14 @@ export default function GuidedFlow({
 
   const skip = () => {
     if (!current || flash) return;
+    // "Skip for today" on complex due items really means today: snooze
+    // them so auto-start doesn't re-queue them on the next app open.
+    if (current.kind === 'due' || current.kind === 'review') snoozeGuidedItem(current.id, today);
     const label =
       current.kind === 'temp' ? current.unit.name
       : current.kind === 'diary' ? current.label
       : current.kind === 'cleaning' ? 'Cleaning'
+      : current.kind === 'due' ? current.label
       : '4-week review';
     advance({ itemId: current.id, kind: current.kind, label, outcome: 'skipped' });
   };
@@ -275,7 +340,7 @@ export default function GuidedFlow({
     );
   }
 
-  if (!units.length && phase === 'start') {
+  if (!units.length && !queue.items.length && phase !== 'summary') {
     return wrap(
       <EmptyState
         icon={Thermometer}
@@ -287,9 +352,23 @@ export default function GuidedFlow({
     );
   }
 
-  // ---- PIN once at session start ----
+  // ---- PIN once at session start (skipped with a live PIN session) ----
   if (phase === 'pin') {
-    return wrap(<PinSignOff title="Sign in for guided checks" onSigned={begin} onCancel={() => setPhase('start')} />);
+    return wrap(
+      <PinSignOff
+        title="Sign in for guided checks"
+        onSigned={(so) => begin(so, pendingItems.current)}
+        onCancel={onDone}
+      />,
+    );
+  }
+
+  if (phase === 'boot') {
+    return wrap(
+      <p className="text-sm text-center py-10" style={{ color: 'var(--text-muted)' }}>
+        Loading {GUIDED_PERIOD_LABELS[queue.period].toLowerCase()}…
+      </p>,
+    );
   }
 
   // ---- Corrective pause ----
@@ -304,6 +383,9 @@ export default function GuidedFlow({
         refId={`${current.unit.id}-${today}`}
         handledBy={signOff?.staffName || recorder}
         signOff={signOff ?? undefined}
+        temperature={rec ? parseFloat(rec.temperature) : undefined}
+        minTemp={current.unit.minTemp}
+        maxTemp={current.unit.maxTemp}
         onDone={handleCorrectiveDone}
       />
     );
@@ -322,8 +404,11 @@ export default function GuidedFlow({
             <PartyPopper size={28} color="#fff" />
           </span>
           <h2 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>
-            {s.skipped === 0 ? 'All done!' : 'Guided checks finished'}
+            {results.length === 0 ? 'All done today' : s.skipped === 0 ? 'All done!' : 'Guided checks finished'}
           </h2>
+          {queue.nextDueLabel && (
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Next due: {queue.nextDueLabel}</p>
+          )}
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
             {s.tempsLogged} fridge{s.tempsLogged === 1 ? '' : 's'} logged
             {s.tempsLogged > 0 ? ` · ${s.tempsPass} in range` : ''}
@@ -336,6 +421,16 @@ export default function GuidedFlow({
           <p className="text-sm font-semibold" style={{ color: 'var(--navy)' }}>
             Today's compliance: {compliance.pct}% — {compliance.statusLabel}
           </p>
+          {queue.doneUnits.length > 0 && (
+            <div className="w-full text-left">
+              <p className="text-xs font-semibold uppercase tracking-wide mb-1" style={{ color: 'var(--text-faint)' }}>Already logged today</p>
+              {queue.doneUnits.map(({ unit, temperature }) => (
+                <p key={unit.id} className="text-sm flex justify-between" style={{ color: 'var(--text-muted)' }}>
+                  <span>{unit.name}</span><span style={{ color: '#22c55e', fontWeight: 600 }}>{temperature}°C ✓</span>
+                </p>
+              ))}
+            </div>
+          )}
           {results.length > 0 && (
             <div className="w-full text-left space-y-1 mt-1">
               {results.map((r) => (
@@ -351,59 +446,62 @@ export default function GuidedFlow({
         </div>
         <div className="space-y-2">
           <Button block size="lg" onClick={onDone}>Back to Today</Button>
-          <Button block size="lg" variant="secondary" icon={RotateCcw} onClick={() => { setQueueTick((t) => t + 1); setPhase('start'); }}>
-            Run guided checks again
-          </Button>
-        </div>
-      </Card>,
-    );
-  }
-
-  // ---- Start screen ----
-  if (phase === 'start') {
-    const tempCount = queue.items.filter((i) => i.kind === 'temp').length;
-    const otherCount = queue.items.length - tempCount;
-    return wrap(
-      <Card size="lg">
-        <div className="flex flex-col items-center text-center gap-3 py-2">
-          <span className="task-card-icon" style={{ width: 52, height: 52, background: 'rgba(10,94,94,0.12)', color: 'var(--navy)' }}>
-            <Play size={26} />
-          </span>
-          <h2 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>Guided checks</h2>
-          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-            Just tap. Each fridge comes up one by one — tap its temperature and it
-            saves automatically, then the next one appears. No menus, no Save button.
-          </p>
-          {queue.items.length > 0 ? (
-            <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-              {tempCount} fridge{tempCount === 1 ? '' : 's'} to check
-              {otherCount > 0 ? ` + ${otherCount} other check${otherCount === 1 ? '' : 's'}` : ''}
-              {pinsEnabled() ? ' · PIN sign-in first' : ''}
-            </p>
-          ) : (
-            <p className="text-sm font-semibold" style={{ color: '#22c55e' }}>Everything due is already done today.</p>
+          {!stay && (
+            <Button block size="lg" variant="secondary" onClick={() => setStay(true)}>
+              Stay here (auto-return in {countdown}s)
+            </Button>
           )}
+          <Button block size="lg" variant="secondary" icon={RotateCcw} onClick={() => restart(false)}>
+            Check again
+          </Button>
           {queue.doneUnits.length > 0 && (
-            <div className="w-full text-left">
-              <p className="text-xs font-semibold uppercase tracking-wide mb-1" style={{ color: 'var(--text-faint)' }}>Already logged today</p>
-              {queue.doneUnits.map(({ unit, temperature }) => (
-                <p key={unit.id} className="text-sm flex justify-between" style={{ color: 'var(--text-muted)' }}>
-                  <span>{unit.name}</span><span style={{ color: '#22c55e', fontWeight: 600 }}>{temperature}°C ✓</span>
-                </p>
-              ))}
-              <label className="flex items-center gap-2 mt-2 text-sm" style={{ color: 'var(--text)' }}>
-                <input type="checkbox" checked={recheck} onChange={(e) => setRecheck(e.target.checked)} />
-                Re-check these fridges too
-              </label>
-            </div>
+            <Button block size="lg" variant="secondary" icon={Thermometer} onClick={() => restart(true)}>
+              Re-check fridges already logged
+            </Button>
           )}
         </div>
-        <div className="space-y-2 mt-2">
-          <Button block size="lg" icon={Play} onClick={start} disabled={queue.items.length === 0}>
-            {queue.items.length ? `Start — ${queue.items.length} check${queue.items.length === 1 ? '' : 's'}` : 'Nothing due'}
-          </Button>
-          <Button block variant="secondary" onClick={onDone}>Back to Today</Button>
-        </div>
+        {walkUnits.length > 1 && (
+          <details className="mt-4" onToggle={(e) => { if (e.currentTarget.open) setStay(true); }}>
+            <summary className="text-sm font-semibold cursor-pointer" style={{ color: 'var(--navy)' }}>
+              Fridge walk order
+            </summary>
+            <p className="text-xs mt-1 mb-2" style={{ color: 'var(--text-muted)' }}>
+              The order fridges come up in guided checks — set it to the order
+              staff walk past them. Default is setup order.
+            </p>
+            <div className="space-y-1">
+              {walkUnits.map((unit, i) => (
+                <div key={unit.id} className="flex items-center justify-between gap-2 text-sm" style={{ color: 'var(--text)' }}>
+                  <span>{i + 1}. {unit.name}</span>
+                  <span className="flex gap-1">
+                    <button
+                      type="button" aria-label={`Move ${unit.name} earlier`} disabled={i === 0}
+                      className="p-1.5 rounded-lg"
+                      style={{ color: i === 0 ? 'var(--text-faint)' : 'var(--navy)' }}
+                      onClick={() => {
+                        const ids = moveWalkOrder(walkUnits.map((u) => u.id), unit.id, -1);
+                        saveWalkOrder(ids);
+                        setWalkUnits(orderUnitsByWalk(units, ids));
+                        setStay(true);
+                      }}
+                    ><ArrowUp size={16} /></button>
+                    <button
+                      type="button" aria-label={`Move ${unit.name} later`} disabled={i === walkUnits.length - 1}
+                      className="p-1.5 rounded-lg"
+                      style={{ color: i === walkUnits.length - 1 ? 'var(--text-faint)' : 'var(--navy)' }}
+                      onClick={() => {
+                        const ids = moveWalkOrder(walkUnits.map((u) => u.id), unit.id, 1);
+                        saveWalkOrder(ids);
+                        setWalkUnits(orderUnitsByWalk(units, ids));
+                        setStay(true);
+                      }}
+                    ><ArrowDown size={16} /></button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
       </Card>,
     );
   }
@@ -423,7 +521,9 @@ export default function GuidedFlow({
         >
           <ChevronLeft size={16} /> Back / undo
         </button>
-        <p className="text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>{progress.label}</p>
+        <p className="text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
+          {GUIDED_PERIOD_LABELS[queue.period]} · {progress.label}
+        </p>
         <button type="button" onClick={skip} className="text-sm font-semibold flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
           Skip <SkipForward size={16} />
         </button>
@@ -453,35 +553,22 @@ export default function GuidedFlow({
             </h2>
             <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
               Safe range {current.unit.minTemp}°C – {current.unit.maxTemp}°C
-              {current.alreadyLogged ? ` · last logged ${current.alreadyLogged}°C` : ''}
+              {current.alreadyLogged
+                ? ` · logged today ${current.alreadyLogged}°C`
+                : current.lastValue
+                  ? ` · last logged ${current.lastValue.temperature}°C (${current.lastValue.date})`
+                  : ''}
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-2" role="group" aria-label={`${current.unit.name} temperature`}>
-            {carouselValues(current.unit).map((n) => {
-              const ok = isInRange(n, current.unit);
-              return (
-                <button
-                  key={n}
-                  type="button"
-                  className="temp-quick-btn"
-                  style={{
-                    minHeight: 76,
-                    fontSize: 26,
-                    color: ok ? 'var(--navy)' : '#ef4444',
-                    borderColor: n === current.unit.maxTemp ? '#fbbf24' : undefined,
-                    borderWidth: n === current.unit.maxTemp ? 3 : undefined,
-                    background: ok ? undefined : 'rgba(239,68,68,0.06)',
-                  }}
-                  onClick={() => tapTemp(current.unit, n)}
-                >
-                  {n}°
-                </button>
-              );
-            })}
-          </div>
+          <TempChips
+            unit={current.unit}
+            variant="guided"
+            lastValue={current.alreadyLogged ? parseFloat(current.alreadyLogged) : lastTemps[current.unit.id]}
+            onPick={(n) => tapTemp(current.unit, n)}
+          />
           <p className="text-xs text-center mt-2" style={{ color: 'var(--text-faint)' }}>
-            Yellow ring = safe limit · red = out of range (corrective action)
+            Ringed = last recorded · yellow ring = safe limit · red = out of range (corrective action)
           </p>
 
           <div className="flex items-center gap-2 mt-4">
@@ -503,6 +590,12 @@ export default function GuidedFlow({
               Save & next
             </Button>
           </div>
+
+          {current.lastValue && exact === current.lastValue.temperature && (
+            <p className="text-xs text-center mt-2" style={{ color: 'var(--text-faint)' }}>
+              Last value pre-filled — change it if today's reading is different, then Save &amp; next.
+            </p>
+          )}
 
           <div className="mt-4">
             <VoiceTempButton
@@ -542,6 +635,23 @@ export default function GuidedFlow({
             <Button block size="lg" variant="secondary" onClick={skip}>Not yet — skip</Button>
           </div>
         </Card>
+      ) : current.kind === 'due' ? (
+        <Card size="lg">
+          <div className="flex flex-col items-center text-center gap-3 py-4">
+            <span className="task-card-icon" style={{ width: 52, height: 52, background: 'rgba(245,158,11,0.12)', color: '#f59e0b' }}>
+              {(() => { const Icon = DUE_ICONS[current.dueKind]; return <Icon size={26} />; })()}
+            </span>
+            <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-faint)' }}>
+              Also due
+            </p>
+            <h2 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>{current.label}</h2>
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{current.detail}</p>
+          </div>
+          <div className="space-y-2">
+            <Button block size="lg" onClick={() => onOpenModule(current.tab as Tab)}>Open</Button>
+            <Button block size="lg" variant="secondary" onClick={skip}>Skip for today</Button>
+          </div>
+        </Card>
       ) : (
         <Card size="lg">
           <div className="flex flex-col items-center text-center gap-3 py-4">
@@ -554,7 +664,7 @@ export default function GuidedFlow({
             </p>
           </div>
           <div className="space-y-2">
-            <Button block size="lg" onClick={onOpenReview}>Open 4-week review</Button>
+            <Button block size="lg" onClick={() => onOpenModule('review')}>Open 4-week review</Button>
             <Button block size="lg" variant="secondary" onClick={skip}>Skip for today</Button>
           </div>
         </Card>

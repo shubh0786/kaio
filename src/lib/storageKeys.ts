@@ -41,6 +41,7 @@ export const STORAGE_KEYS = {
   schemaVersion: 'kaio-schema-version',
   staffPins: 'kaio-staff-pins-v1',
   pinEnabled: 'kaio-pin-enabled',
+  pinSessionMinutes: 'kaio-pin-session-minutes',
   auditTrail: 'kaio-audit-trail-v1',
   businessType: 'kaio-business-type',
   openingDays: 'kaio-opening-days-v1',
@@ -48,6 +49,8 @@ export const STORAGE_KEYS = {
   riskCategory: 'kaio-risk-category',
   setupConfig: 'kaio-setup-config-v1',
   taskConfig: 'kaio-task-config-v1',
+  unitWalkOrder: 'kaio-unit-walk-order-v1',
+  guidedSnooze: 'kaio-guided-snooze-v1',
 } as const;
 
 export function isKaioStorageKey(key: string): boolean {
@@ -71,6 +74,7 @@ export const RAW_STRING_STORAGE_KEYS: ReadonlySet<string> = new Set([
   STORAGE_KEYS.lastBackupAt,
   STORAGE_KEYS.schemaVersion,
   STORAGE_KEYS.pinEnabled,
+  STORAGE_KEYS.pinSessionMinutes,
   STORAGE_KEYS.businessType,
   STORAGE_KEYS.riskCategory,
 ]);

@@ -3,6 +3,7 @@ import { STORAGE_KEYS } from './storageKeys';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
 import type { SignOff } from './pinAuth';
 import { appendAudit } from './auditTrail';
+import { smartTempChips } from './tempChips';
 
 /** Pure-ish helpers for the one-screen chiller grid (unit-testable). */
 
@@ -11,12 +12,11 @@ export function isInRange(temp: number, unit: Unit): boolean {
 }
 
 /**
- * Tap-carousel values centred on the unit's critical limit (its max temp:
- * 5°C fridge, 2°C chiller, −18°C freezer), ±4 in 1° steps.
+ * Tap-chip values: smart decimal chips centred on the unit's normal range
+ * (see lib/tempChips). Kept under the old name for existing callers.
  */
 export function carouselValues(unit: Unit): number[] {
-  const centre = unit.maxTemp;
-  return Array.from({ length: 9 }, (_, i) => centre - 4 + i);
+  return smartTempChips(unit);
 }
 
 export interface GridEntry {

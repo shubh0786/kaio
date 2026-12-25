@@ -5,9 +5,14 @@ import {
   summariseGuided,
   nextGuidedIndex,
   guidedProgress,
+  guidedPeriod,
+  orderUnitsByWalk,
+  moveWalkOrder,
+  lastTempValue,
   OPENING_LABELS,
   CLOSING_LABELS,
   type GuidedQueueInput,
+  type DueExtraInput,
 } from '../src/lib/guidedFlow';
 import type { Unit, TemperatureRecord } from '../src/temp-log/types';
 
@@ -114,13 +119,17 @@ test('closing checks appear only from 3pm and only once opening is done', () => 
   assert.equal(closing.length, CLOSING_LABELS.length);
   assert.ok(closing.every((i) => i.kind === 'diary' && i.phase === 'closing'));
 
-  // Opening unfinished at 5pm: still opening checks, not closing.
+  // Opening unfinished at 5pm: one queue finishes the day — remaining
+  // opening checks first, then the closing checks.
   const lateOpening = buildGuidedQueue(
     input({ diary: { openingChecks: [true, false, false] }, hour: 17 }),
   );
   const diary = lateOpening.items.filter((i) => i.kind === 'diary');
-  assert.equal(diary.length, 2);
-  assert.ok(diary.every((i) => i.kind === 'diary' && i.phase === 'opening'));
+  assert.equal(diary.length, 2 + CLOSING_LABELS.length);
+  assert.deepEqual(
+    diary.map((i) => (i.kind === 'diary' ? i.phase : '')),
+    ['opening', 'opening', ...CLOSING_LABELS.map(() => 'closing')],
+  );
 });
 
 test('cleaning is queued only when none logged today', () => {
@@ -178,4 +187,131 @@ test('guidedProgress labels and percentages', () => {
   assert.deepEqual(guidedProgress(0, 4), { label: '1 of 4', pct: 0 });
   assert.deepEqual(guidedProgress(2, 4), { label: '3 of 4', pct: 50 });
   assert.deepEqual(guidedProgress(3, 4), { label: '4 of 4', pct: 75 });
+});
+
+const dueExtra = (over: Partial<DueExtraInput>): DueExtraInput => ({
+  id: 'due-cooking', dueKind: 'cooking', label: 'Cooking validation due',
+  detail: 'Weekly check', tab: 'cooking', due: true, ...over,
+});
+
+test('full due-queue: cooking/cooling/calibration/expiry join as open-or-skip items', () => {
+  const q = buildGuidedQueue(input({
+    cleaningToday: 0,
+    reviewDaysOverdue: 40,
+    dueExtras: [
+      dueExtra({}),
+      dueExtra({ id: 'due-cooling', dueKind: 'cooling', label: 'Cooling validation due', tab: 'cooling' }),
+      dueExtra({ id: 'due-calibration', dueKind: 'calibration', label: 'Calibration due', tab: 'calibration' }),
+      dueExtra({ id: 'due-expiry-c1', dueKind: 'expiry', label: 'Certificate expired', tab: 'verify' }),
+      dueExtra({ id: 'due-cooking-done', due: false }), // not due: excluded
+    ],
+  }));
+  assert.deepEqual(kinds(q), [
+    'temp', 'temp',
+    ...OPENING_LABELS.map(() => 'diary'),
+    'cleaning', 'due', 'due', 'due', 'due', 'review',
+  ]);
+  const dues = q.items.filter((i) => i.kind === 'due');
+  assert.deepEqual(
+    dues.map((i) => (i.kind === 'due' ? [i.dueKind, i.tab] : [])),
+    [['cooking', 'cooking'], ['cooling', 'cooling'], ['calibration', 'calibration'], ['expiry', 'verify']],
+  );
+});
+
+test('guidedPeriod splits opening / midday / closing', () => {
+  assert.equal(guidedPeriod(7), 'opening');
+  assert.equal(guidedPeriod(10), 'opening');
+  assert.equal(guidedPeriod(11), 'midday');
+  assert.equal(guidedPeriod(14), 'midday');
+  assert.equal(guidedPeriod(15), 'closing');
+  assert.equal(guidedPeriod(21), 'closing');
+});
+
+test('midday queue surfaces cooking/cooling before diary and cleaning', () => {
+  const q = buildGuidedQueue(input({
+    hour: 12,
+    cleaningToday: 0,
+    dueExtras: [
+      dueExtra({}),
+      dueExtra({ id: 'due-cooling', dueKind: 'cooling', tab: 'cooling' }),
+      dueExtra({ id: 'due-expiry-c1', dueKind: 'expiry', tab: 'verify' }),
+    ],
+  }));
+  assert.equal(q.period, 'midday');
+  assert.deepEqual(kinds(q), [
+    'temp', 'temp', 'due', 'due',
+    ...OPENING_LABELS.map(() => 'diary'),
+    'cleaning', 'due',
+  ]);
+});
+
+test('nextDueLabel points at closing checks once opening is done before 3pm', () => {
+  const openingDone = { openingChecks: OPENING_LABELS.map(() => true) };
+  assert.equal(
+    buildGuidedQueue(input({ diary: openingDone, hour: 10 })).nextDueLabel,
+    'Closing diary checks from 3pm',
+  );
+  assert.equal(buildGuidedQueue(input({ diary: openingDone, hour: 16 })).nextDueLabel, null);
+  assert.equal(buildGuidedQueue(input({ hour: 10 })).nextDueLabel, null);
+  assert.equal(buildGuidedQueue(input({ closed: true })).nextDueLabel, null);
+});
+
+test('walk order reorders temps; default and unknown ids keep config order', () => {
+  const three: Unit[] = [
+    ...units,
+    { id: 'display-1', name: 'Display', minTemp: 0, maxTemp: 5 },
+  ];
+  const tempIds = (q: ReturnType<typeof buildGuidedQueue>) =>
+    q.items.filter((i) => i.kind === 'temp').map((i) => i.id);
+
+  assert.deepEqual(tempIds(buildGuidedQueue(input({ units: three }))),
+    ['temp-fridge-1', 'temp-freezer-1', 'temp-display-1']);
+  assert.deepEqual(
+    tempIds(buildGuidedQueue(input({ units: three, walkOrder: ['display-1', 'fridge-1', 'freezer-1'] }))),
+    ['temp-display-1', 'temp-fridge-1', 'temp-freezer-1'],
+  );
+  // Partial order: listed units first, the rest in config order; stale ids ignored.
+  assert.deepEqual(
+    tempIds(buildGuidedQueue(input({ units: three, walkOrder: ['gone', 'freezer-1'] }))),
+    ['temp-freezer-1', 'temp-fridge-1', 'temp-display-1'],
+  );
+  assert.deepEqual(orderUnitsByWalk(three, []).map((u) => u.id),
+    ['fridge-1', 'freezer-1', 'display-1']);
+});
+
+test('moveWalkOrder swaps neighbours and clamps at the ends', () => {
+  assert.deepEqual(moveWalkOrder(['a', 'b', 'c'], 'b', -1), ['b', 'a', 'c']);
+  assert.deepEqual(moveWalkOrder(['a', 'b', 'c'], 'b', 1), ['a', 'c', 'b']);
+  assert.deepEqual(moveWalkOrder(['a', 'b', 'c'], 'a', -1), ['a', 'b', 'c']);
+  assert.deepEqual(moveWalkOrder(['a', 'b', 'c'], 'c', 1), ['a', 'b', 'c']);
+  assert.deepEqual(moveWalkOrder(['a', 'b'], 'missing', 1), ['a', 'b']);
+});
+
+test('temp items carry the last recorded value before today as a shown default', () => {
+  const records: TemperatureRecord[] = [
+    { unitId: 'fridge-1', date: '2026-12-23', temperature: '4.1' },
+    { unitId: 'fridge-1', date: '2026-12-24', temperature: '3.2' },
+    { unitId: 'fridge-1', date: '2026-12-25', temperature: '9.9' }, // today: not "last"
+    { unitId: 'freezer-1', date: '2026-12-24', temperature: '' }, // empty: ignored
+  ];
+  const q = buildGuidedQueue(input({ records, recheck: true }));
+  const temps = q.items.filter((i) => i.kind === 'temp');
+  assert.deepEqual(temps[0].kind === 'temp' && temps[0].lastValue,
+    { temperature: '3.2', date: '2026-12-24' });
+  assert.equal(temps[1].kind === 'temp' && temps[1].lastValue, null);
+  assert.equal(lastTempValue(records, 'nope', '2026-12-25'), null);
+});
+
+test('snoozed due/review items stay out of the queue for today', () => {
+  const q = buildGuidedQueue(input({
+    reviewDaysOverdue: 40,
+    dueExtras: [
+      dueExtra({}),
+      dueExtra({ id: 'due-expiry-c1', dueKind: 'expiry', tab: 'verify' }),
+    ],
+    snoozedIds: ['due-expiry-c1', 'review'],
+  }));
+  const dues = q.items.filter((i) => i.kind === 'due');
+  assert.deepEqual(dues.map((i) => i.id), ['due-cooking']);
+  assert.ok(!kinds(q).includes('review'));
 });

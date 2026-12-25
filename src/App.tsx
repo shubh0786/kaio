@@ -13,6 +13,7 @@ import TodayTasks from './components/TodayTasks';
 import QuickTempCheck from './components/QuickTempCheck';
 import ChillerGrid from './components/ChillerGrid';
 import GuidedFlow from './components/GuidedFlow';
+import { loadGuidedQueue } from './lib/guidedQueue';
 import RecordsHome from './components/RecordsHome';
 import VerifyHome from './components/VerifyHome';
 import SettingsHome from './components/SettingsHome';
@@ -47,7 +48,17 @@ function TabLoader() {
 }
 
 function App() {
-  const [view, setView] = useState<string>(() => getRoute().view || 'today');
+  const [view, setView] = useState<string>(() => {
+    const routeView = getRoute().view;
+    if (routeView && routeView !== 'today') return routeView;
+    // Zero-nav auto-start: opening the app with checks due goes straight
+    // into the guided queue (PIN first if enabled, no Start taps). Only on
+    // first load — navigating back to Today never re-hijacks, and the
+    // header Back arrow is the one-tap escape for managers.
+    const setUp = loadStr(STORAGE_KEYS.setupComplete) === '1' || hasExistingKaioData();
+    if (setUp && !isDemoMode() && loadGuidedQueue().queue.items.length > 0) return 'guided';
+    return routeView || 'today';
+  });
   const [recorder, setRecorder] = useState(() => loadStr(STORAGE_KEYS.recorder));
   const [dark, setDark] = useState(() => loadStr(STORAGE_KEYS.theme) === 'dark');
   const [themeAnim, setThemeAnim] = useState(false);
@@ -282,7 +293,7 @@ function App() {
           ) : isChillerGrid ? (
             <ChillerGrid recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} />
           ) : isGuided ? (
-            <GuidedFlow recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} onOpenReview={() => go('review')} />
+            <GuidedFlow recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} onOpenModule={openModule} />
           ) : isModule ? (
             <Suspense fallback={<TabLoader />}>
               <div className="max-w-4xl mx-auto">{renderModule()}</div>
