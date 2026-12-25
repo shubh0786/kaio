@@ -1,6 +1,9 @@
 import { load, loadStr, save, saveStr } from './storage';
 import { STORAGE_KEYS } from './storageKeys';
-import { hashPin, isValidPin } from './pinAuth';
+import {
+  hashPin, isValidPin, MANAGER_PIN_SCOPE,
+  getPinLockoutRemainingMs, recordPinFailure, resetPinThrottle,
+} from './pinAuth';
 
 /**
  * Staff mode for a shared café tablet.
@@ -22,7 +25,7 @@ const LEGACY_TEST_ROLE_PINS_KEY = 'kaio-test-role-pins-v1';
 const STAFF_VIEWS = new Set([
   'staff-home', 'guided', 'quick-temp', 'chiller-grid', 'checks',
   'temps', 'diary', 'cleaning', 'cooking', 'cooling', 'chomp',
-  'complaints', 'incidents', 'staff',
+  'complaints', 'incidents', 'staff', 'ask',
 ]);
 
 export function canAccessStaffView(view: string): boolean {
@@ -68,10 +71,12 @@ export async function setManagerPin(pin: string): Promise<boolean> {
   if (!isValidPin(pin)) return false;
   const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
   save(STORAGE_KEYS.managerPin, { salt, hash: await hashPin(pin, salt) });
+  resetPinThrottle(MANAGER_PIN_SCOPE); // fresh PIN, fresh attempt count
   return true;
 }
 
 export function removeManagerPin(): void {
+  resetPinThrottle(MANAGER_PIN_SCOPE);
   try {
     localStorage.removeItem(STORAGE_KEYS.managerPin);
   } catch {
@@ -79,9 +84,13 @@ export function removeManagerPin(): void {
   }
 }
 
-export async function verifyManagerPin(pin: string): Promise<boolean> {
+export async function verifyManagerPin(pin: string, now: number = Date.now()): Promise<boolean> {
   const entry = loadManagerPin();
   if (!entry) return true; // no PIN set — exit is unrestricted
   if (!isValidPin(pin)) return false;
-  return (await hashPin(pin, entry.salt)) === entry.hash;
+  if (getPinLockoutRemainingMs(MANAGER_PIN_SCOPE, now) > 0) return false;
+  const ok = (await hashPin(pin, entry.salt)) === entry.hash;
+  if (ok) resetPinThrottle(MANAGER_PIN_SCOPE);
+  else recordPinFailure(MANAGER_PIN_SCOPE, now);
+  return ok;
 }

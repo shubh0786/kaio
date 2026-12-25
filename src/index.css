@@ -50,8 +50,8 @@ input[type="number"] { -moz-appearance: textfield; }
 
   --text: #0F172A;
   --text-secondary: #334155;
-  --text-muted: #64748B;
-  --text-faint: #94A3B8;
+  --text-muted: #55677C;
+  --text-faint: #5B6B7F;
   --text-nav: #475569;
   --text-nav-active: #0a5e5e;
 
@@ -65,6 +65,7 @@ input[type="number"] { -moz-appearance: textfield; }
   --sheet-handle: #CBD5E1;
   --divider: #E2E8F0;
   --btn-primary-text: #FFFFFF;
+  --focus-ring: #0a5e5e;
   --sidebar-nav-bg: #F6F8FB;
   --sidebar-item-hover: #F1F5F9;
 
@@ -74,7 +75,7 @@ input[type="number"] { -moz-appearance: textfield; }
   --kaio-surface-muted: #F1F5F9;
   --kaio-border: #E2E8F0;
   --kaio-text: #0F172A;
-  --kaio-text-muted: #64748B;
+  --kaio-text-muted: #55677C;
   --kaio-primary: #0a5e5e;
   --kaio-primary-strong: #084c4c;
   --kaio-primary-soft: #dceee8;
@@ -84,7 +85,7 @@ input[type="number"] { -moz-appearance: textfield; }
   --kaio-orange: #F59E0B;
   --kaio-red: #EF4444;
   --kaio-purple: #8B5CF6;
-  --kaio-grey: #94A3B8;
+  --kaio-grey: #5B6B7F;
   --kaio-warning-bg: #FEF3C7;
   --kaio-warning-text: #92400E;
   --kaio-danger-bg: #FEE2E2;
@@ -127,7 +128,7 @@ input[type="number"] { -moz-appearance: textfield; }
   --text: #F8FAFC;
   --text-secondary: #CBD5E1;
   --text-muted: #94A3B8;
-  --text-faint: #64748B;
+  --text-faint: #8A9BB3;
   --text-nav: #94A3B8;
   --text-nav-active: #5eead4;
 
@@ -141,6 +142,7 @@ input[type="number"] { -moz-appearance: textfield; }
   --sheet-handle: #334155;
   --divider: #233449;
   --btn-primary-text: #07111F;
+  --focus-ring: #fbbf24;
   --sidebar-nav-bg: #07111F;
   --sidebar-item-hover: #132238;
 
@@ -160,7 +162,7 @@ input[type="number"] { -moz-appearance: textfield; }
   --kaio-orange: #FBBF24;
   --kaio-red: #F87171;
   --kaio-purple: #A78BFA;
-  --kaio-grey: #64748B;
+  --kaio-grey: #8A9BB3;
   --kaio-warning-bg: rgba(245, 158, 11, 0.14);
   --kaio-warning-text: #FCD34D;
   --kaio-danger-bg: rgba(239, 68, 68, 0.16);
@@ -1097,4 +1099,18 @@ table { max-width: 100%; }
 
 @media print {
   .table-scroll, .scroll-row-x { overflow: visible; }
+}
+
+/* ========== KEYBOARD FOCUS ==========
+   Clearly visible focus for keyboard/switch users in both themes.
+   :focus-visible only, so touch/mouse taps keep their current look. */
+:focus-visible {
+  outline: 3px solid var(--focus-ring, #0a5e5e);
+  outline-offset: 2px;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--focus-ring, #0a5e5e);
+  outline-offset: 1px;
 }

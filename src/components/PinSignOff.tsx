@@ -3,7 +3,8 @@ import { ShieldCheck, Delete } from 'lucide-react';
 import { Card } from './ui/Card';
 import { Button } from './ui/Button';
 import {
-  listStaffPins, pinSessionMinutes, pinSessionSignOff, signOffWithPin, type SignOff,
+  getPinLockoutRemainingMs, listStaffPins, pinLockoutMessage, pinSessionMinutes,
+  pinSessionSignOff, signOffWithPin, staffPinScope, type SignOff,
 } from '../lib/pinAuth';
 
 /**
@@ -35,6 +36,18 @@ export default function PinSignOff({
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [lockoutMs, setLockoutMs] = useState(() =>
+    staffId ? getPinLockoutRemainingMs(staffPinScope(staffId)) : 0,
+  );
+
+  // Tick the lockout countdown down; entry re-enables when it expires.
+  useEffect(() => {
+    if (!staffId) return;
+    const tick = () => setLockoutMs(getPinLockoutRemainingMs(staffPinScope(staffId)));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [staffId]);
   // Captured once on mount: a live session signs straight through.
   const [sessionSignOff] = useState<SignOff | null>(() =>
     forcePrompt ? null : pinSessionSignOff(),
@@ -48,18 +61,21 @@ export default function PinSignOff({
   }, [sessionSignOff, onSigned]);
 
   const press = (d: string) => {
+    if (lockoutMs > 0) return;
     setError('');
     setPin((p) => (p.length < 4 ? p + d : p));
   };
 
   const confirm = async () => {
-    if (pin.length !== 4 || busy) return;
+    if (pin.length !== 4 || busy || lockoutMs > 0) return;
     setBusy(true);
     // Verifies and opens the PIN session for the next records.
     const signOff = await signOffWithPin(staffId, pin);
     setBusy(false);
     if (!signOff) {
-      setError('That PIN doesn’t match. Try again.');
+      const remaining = getPinLockoutRemainingMs(staffPinScope(staffId));
+      setLockoutMs(remaining);
+      setError(remaining > 0 ? pinLockoutMessage(remaining) : 'That PIN doesn’t match. Try again.');
       setPin('');
       return;
     }
@@ -130,9 +146,13 @@ export default function PinSignOff({
           </button>
         </div>
 
-        {error && <p className="text-sm text-center" style={{ color: '#ef4444' }}>{error}</p>}
+        {lockoutMs > 0 ? (
+          <p className="text-sm text-center" role="alert" style={{ color: '#ef4444' }}>
+            {pinLockoutMessage(lockoutMs)}
+          </p>
+        ) : error && <p className="text-sm text-center" style={{ color: '#ef4444' }}>{error}</p>}
 
-        <Button block size="lg" icon={ShieldCheck} disabled={pin.length !== 4 || busy} onClick={confirm}>
+        <Button block size="lg" icon={ShieldCheck} disabled={pin.length !== 4 || busy || lockoutMs > 0} onClick={confirm}>
           Sign & save
         </Button>
         <Button block variant="secondary" onClick={onCancel}>Back</Button>

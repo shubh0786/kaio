@@ -5,6 +5,7 @@ import { STORAGE_KEYS } from './lib/storageKeys';
 
 const LandingPage = lazy(() => import('./components/LandingPage'));
 const App = lazy(() => import('./App'));
+const CustomerAskView = lazy(() => import('./components/AskKaio').then((m) => ({ default: m.CustomerAskView })));
 
 function RouteLoader() {
   return (
@@ -16,6 +17,7 @@ function RouteLoader() {
 
 export default function Root() {
   const [route, setRoute] = useState<KaioRoute>(() => getRoute().route);
+  const [customerAsk, setCustomerAsk] = useState(() => window.location.hash.replace(/^#\/?/, '').startsWith('ask-customer'));
 
   useEffect(() => {
     // Apply persisted theme before the app shell mounts so the landing is theme-correct.
@@ -24,7 +26,7 @@ export default function Root() {
   }, []);
 
   useEffect(() => {
-    const onPop = () => setRoute(getRoute().route);
+    const onPop = () => { setRoute(getRoute().route); setCustomerAsk(window.location.hash.replace(/^#\/?/, '').startsWith('ask-customer')); };
     window.addEventListener('hashchange', onPop);
     window.addEventListener('popstate', onPop);
     return () => {
@@ -40,7 +42,7 @@ export default function Root() {
 
   return (
     <Suspense fallback={<RouteLoader />}>
-      {route === 'app' ? <App /> : <LandingPage onEnterApp={enterApp} />}
+      {customerAsk ? <CustomerAskView /> : route === 'app' ? <App /> : <LandingPage onEnterApp={enterApp} />}
     </Suspense>
   );
 }

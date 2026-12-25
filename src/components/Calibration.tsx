@@ -7,6 +7,7 @@ import {
 import { format } from 'date-fns';
 import { loadPdfTools, addPdfTitle, TABLE_HEAD_STYLE } from '../lib/exportPdf';
 import { STORAGE_KEYS } from '../lib/storageKeys';
+import { compressPhotoToDataUrl, PHOTO_ACCEPT, PhotoError } from '../lib/photo';
 
 interface CalibrationRecord {
   id: string;
@@ -39,6 +40,8 @@ export default function Calibration({ recorder }: { recorder: string }) {
   const [formAction, setFormAction] = useState('');
   const [formRecorder, setFormRecorder] = useState(recorder);
   const [formPhoto, setFormPhoto] = useState('');
+  const [photoError, setPhotoError] = useState('');
+  const [photoBusy, setPhotoBusy] = useState(false);
   const photoRef = useRef<HTMLInputElement>(null);
 
   const resetForm = () => {
@@ -49,6 +52,7 @@ export default function Calibration({ recorder }: { recorder: string }) {
     setFormAction('');
     setFormRecorder(recorder);
     setFormPhoto('');
+    setPhotoError('');
   };
 
   const openSheet = () => {
@@ -81,12 +85,26 @@ export default function Calibration({ recorder }: { recorder: string }) {
     save(STORAGE_KEY, updated);
   };
 
-  const handlePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Compress + size-cap before storing, like cleaning/evidence photos:
+  // the raw camera file is never written to localStorage.
+  const handlePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-picking the same file after an error
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => setFormPhoto(ev.target?.result as string);
-    reader.readAsDataURL(file);
+    setPhotoBusy(true);
+    setPhotoError('');
+    try {
+      setFormPhoto(await compressPhotoToDataUrl(file));
+    } catch (error) {
+      setFormPhoto('');
+      setPhotoError(
+        error instanceof PhotoError
+          ? error.message
+          : 'Could not read that photo. Try another one.',
+      );
+    } finally {
+      setPhotoBusy(false);
+    }
   };
 
   const formIsAccurate = bothAccurate(formIce, formBoil);
@@ -450,7 +468,7 @@ export default function Calibration({ recorder }: { recorder: string }) {
                       style={{ width: '120px', height: '120px', objectFit: 'cover', border: '1px solid var(--border)' }}
                     />
                     <button
-                      onClick={() => { setFormPhoto(''); if (photoRef.current) photoRef.current.value = ''; }}
+                      onClick={() => { setFormPhoto(''); setPhotoError(''); if (photoRef.current) photoRef.current.value = ''; }}
                       aria-label="Remove photo"
                       className="absolute -top-2 -right-2 w-6 h-6 rounded-full flex items-center justify-center shadow-md"
                       style={{ background: '#ef4444', color: '#fff' }}
@@ -461,21 +479,25 @@ export default function Calibration({ recorder }: { recorder: string }) {
                 ) : (
                   <button
                     type="button"
+                    disabled={photoBusy}
                     onClick={() => photoRef.current?.click()}
                     className="btn-outline w-full flex items-center justify-center gap-2 py-3 min-h-[44px] rounded-xl text-sm"
                   >
-                    <Camera size={16} /> Take / Choose Photo
+                    <Camera size={16} /> {photoBusy ? 'Preparing photo…' : 'Take / Choose Photo'}
                   </button>
                 )}
                 <input
                   ref={photoRef}
                   type="file"
-                  accept="image/*"
+                  accept={PHOTO_ACCEPT}
                   capture="environment"
-                  onChange={handlePhoto}
+                  onChange={(e) => void handlePhoto(e)}
                   className="hidden"
                   aria-label="Upload calibration photo"
                 />
+                {photoError && (
+                  <p className="text-sm mt-2" role="alert" style={{ color: '#dc2626' }}>{photoError}</p>
+                )}
               </div>
 
               <div>
@@ -493,7 +515,7 @@ export default function Calibration({ recorder }: { recorder: string }) {
                 <button onClick={() => setShowSheet(false)} className="btn-outline flex-1 py-3 min-h-[44px] rounded-xl text-sm">
                   Cancel
                 </button>
-                <button onClick={addRecord} className="btn-primary flex-1 py-3 min-h-[44px] rounded-xl text-sm">
+                <button onClick={addRecord} disabled={photoBusy} className="btn-primary flex-1 py-3 min-h-[44px] rounded-xl text-sm">
                   Save
                 </button>
               </div>

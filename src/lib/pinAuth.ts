@@ -104,19 +104,142 @@ export async function setStaffPin(staffId: string, staffName: string, pin: strin
   const hash = await hashPin(pin, salt);
   const rest = listStaffPins().filter((p) => p.staffId !== staffId);
   save(PINS_KEY, [...rest, { staffId, staffName, salt, hash, updatedAt: new Date().toISOString() }]);
-  // A changed PIN must not keep riding on a session opened with the old one.
+  // A changed PIN must not keep riding on a session opened with the old one,
+  // and setting a fresh PIN clears any lockout from guessing the old one.
+  resetPinThrottle(staffPinScope(staffId));
   if (readPinSession()?.staffId === staffId) clearPinSession();
 }
 
 export function removeStaffPin(staffId: string) {
   save(PINS_KEY, listStaffPins().filter((p) => p.staffId !== staffId));
+  resetPinThrottle(staffPinScope(staffId));
   if (readPinSession()?.staffId === staffId) clearPinSession();
 }
 
-export async function verifyStaffPin(staffId: string, pin: string): Promise<boolean> {
+// ---- PIN attempt throttling ----
+
+/**
+ * Repeated wrong PINs lock that PIN for a short, escalating period:
+ * 5 failures → 30s, then doubling (1m, 2m, 4m) capped at 5 minutes.
+ * A correct PIN after the lockout expires works and resets the count.
+ * State is per PIN scope (`staff:<id>` / `manager`) and persisted in
+ * localStorage under a non-`kaio-` key so backups never carry it and a
+ * page reload does not reset it. Still a local deterrent, not server auth.
+ */
+export interface PinThrottleState {
+  failures: number;
+  lockedUntil: number; // ms epoch, 0 = not locked
+}
+
+export const PIN_FAILURES_BEFORE_LOCKOUT = 5;
+const PIN_LOCKOUT_BASE_MS = 30_000;
+const PIN_LOCKOUT_MAX_MS = 5 * 60_000;
+const PIN_THROTTLE_KEY_PREFIX = 'pin-throttle-v1:';
+
+/** Lockout length after `failures` consecutive wrong PINs (0 = no lockout). */
+export function pinLockoutMs(failures: number): number {
+  if (!Number.isFinite(failures) || failures < PIN_FAILURES_BEFORE_LOCKOUT) return 0;
+  const doublings = Math.floor(failures) - PIN_FAILURES_BEFORE_LOCKOUT;
+  return Math.min(PIN_LOCKOUT_BASE_MS * 2 ** doublings, PIN_LOCKOUT_MAX_MS);
+}
+
+/** Pure transition: one more wrong PIN at `now`. */
+export function applyPinFailure(state: PinThrottleState, now: number): PinThrottleState {
+  const failures = state.failures + 1;
+  const lockout = pinLockoutMs(failures);
+  return { failures, lockedUntil: lockout > 0 ? now + lockout : 0 };
+}
+
+/** Milliseconds of lockout left at `now` (0 = PIN may be tried). */
+export function pinLockoutRemainingMs(state: PinThrottleState, now: number): number {
+  return Math.max(0, state.lockedUntil - now);
+}
+
+/** User-ready lockout message, e.g. "Too many wrong PINs. Try again in 30 seconds." */
+export function pinLockoutMessage(remainingMs: number): string {
+  const seconds = Math.max(1, Math.ceil(remainingMs / 1000));
+  const wait = seconds >= 60
+    ? `${Math.ceil(seconds / 60)} minute${seconds > 60 ? 's' : ''}`
+    : `${seconds} second${seconds === 1 ? '' : 's'}`;
+  return `Too many wrong PINs. Try again in ${wait}.`;
+}
+
+// In-memory mirror so throttling still applies within the page load even
+// where localStorage throws (blocked storage).
+const memoryThrottle = new Map<string, PinThrottleState>();
+
+function readPinThrottle(scope: string): PinThrottleState {
+  try {
+    const raw = localStorage.getItem(PIN_THROTTLE_KEY_PREFIX + scope);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        const s = parsed as Partial<PinThrottleState>;
+        if (
+          typeof s.failures === 'number' && Number.isFinite(s.failures) && s.failures >= 0 &&
+          typeof s.lockedUntil === 'number' && Number.isFinite(s.lockedUntil)
+        ) {
+          const state = { failures: Math.floor(s.failures), lockedUntil: s.lockedUntil };
+          memoryThrottle.set(scope, state);
+          return state;
+        }
+      }
+    }
+  } catch {
+    /* fall through to the memory mirror */
+  }
+  return memoryThrottle.get(scope) ?? { failures: 0, lockedUntil: 0 };
+}
+
+function writePinThrottle(scope: string, state: PinThrottleState) {
+  memoryThrottle.set(scope, state);
+  try {
+    localStorage.setItem(PIN_THROTTLE_KEY_PREFIX + scope, JSON.stringify(state));
+  } catch {
+    /* memory mirror covers this page load */
+  }
+}
+
+/** Lockout time left for a PIN scope (`staff:<id>` / `manager`), 0 if free. */
+export function getPinLockoutRemainingMs(scope: string, now: number = Date.now()): number {
+  return pinLockoutRemainingMs(readPinThrottle(scope), now);
+}
+
+export function recordPinFailure(scope: string, now: number = Date.now()): PinThrottleState {
+  const next = applyPinFailure(readPinThrottle(scope), now);
+  writePinThrottle(scope, next);
+  return next;
+}
+
+/** Success (or a PIN change/removal) clears the failure count and lockout. */
+export function resetPinThrottle(scope: string) {
+  memoryThrottle.delete(scope);
+  try {
+    localStorage.removeItem(PIN_THROTTLE_KEY_PREFIX + scope);
+  } catch {
+    /* memory copy already cleared above */
+  }
+}
+
+export function staffPinScope(staffId: string): string {
+  return `staff:${staffId}`;
+}
+
+export const MANAGER_PIN_SCOPE = 'manager';
+
+export async function verifyStaffPin(
+  staffId: string,
+  pin: string,
+  now: number = Date.now(),
+): Promise<boolean> {
   const rec = listStaffPins().find((p) => p.staffId === staffId);
   if (!rec || !isValidPin(pin)) return false;
-  return (await hashPin(pin, rec.salt)) === rec.hash;
+  const scope = staffPinScope(staffId);
+  if (getPinLockoutRemainingMs(scope, now) > 0) return false;
+  const ok = (await hashPin(pin, rec.salt)) === rec.hash;
+  if (ok) resetPinThrottle(scope);
+  else recordPinFailure(scope, now);
+  return ok;
 }
 
 // ---- PIN session (once per session, not once per record) ----
@@ -261,7 +384,7 @@ export async function signOffWithPin(
   pin: string,
   now: number = Date.now(),
 ): Promise<SignOff | null> {
-  if (!(await verifyStaffPin(staffId, pin))) return null;
+  if (!(await verifyStaffPin(staffId, pin, now))) return null;
   const rec = listStaffPins().find((p) => p.staffId === staffId);
   const staffName = rec?.staffName ?? '';
   startPinSession(staffId, staffName, now);

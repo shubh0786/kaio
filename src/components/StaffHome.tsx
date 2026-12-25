@@ -45,7 +45,7 @@ const GROUP_PHOTOS: Record<StaffGroupId, KaioPhoto> = {
 
 export type StaffEvent =
   | { type: 'chomp'; kind: ChompKind }
-  | { type: 'module'; id: 'complaints' | 'staff' };
+  | { type: 'module'; id: 'complaints' | 'staff' | 'ask' };
 
 const EVENTS: { label: string; icon: typeof Truck; event: StaffEvent }[] = [
   { label: 'Delivery arrived', icon: Truck, event: { type: 'chomp', kind: 'receivingSending' } },
@@ -55,6 +55,7 @@ const EVENTS: { label: string; icon: typeof Truck; event: StaffEvent }[] = [
   { label: 'Food recall', icon: Undo2, event: { type: 'chomp', kind: 'foodRecalls' } },
   { label: 'Hot holding', icon: Soup, event: { type: 'chomp', kind: 'hotHolding' } },
   { label: 'Complaint', icon: MessageSquareWarning, event: { type: 'module', id: 'complaints' } },
+  { label: 'Ask Kaio — menu', icon: MessageSquareWarning, event: { type: 'module', id: 'ask' } },
   { label: 'Staff unwell', icon: HeartPulse, event: { type: 'module', id: 'staff' } },
 ];
 

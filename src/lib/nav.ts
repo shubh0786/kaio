@@ -1,7 +1,7 @@
 import {
   Thermometer, ClipboardCheck, SprayCan, Users, Truck, AlertTriangle,
   CalendarCheck, Flame, Snowflake, MessageSquareWarning, ListChecks,
-  ShieldCheck, Settings as SettingsIcon, FlaskConical,
+  ShieldCheck, Settings as SettingsIcon, FlaskConical, MessageCircleQuestionMark, UtensilsCrossed,
 } from 'lucide-react';
 import type { Area } from './route';
 
@@ -9,7 +9,7 @@ export type Tab =
   | 'today' | 'records' | 'verify' | 'settings'
   | 'temps' | 'diary' | 'cleaning' | 'staff' | 'suppliers' | 'allergens'
   | 'complaints' | 'incidents' | 'review' | 'cooking' | 'cooling'
-  | 'calibration' | 'kitchen' | 'proven' | 'chomp' | 'chomp-admin';
+  | 'calibration' | 'kitchen' | 'proven' | 'chomp' | 'chomp-admin' | 'ask' | 'menu';
 
 /** The four primary navigation areas. */
 export const AREA_NAV: { id: Area; label: string; short: string; icon: typeof Thermometer }[] = [
@@ -42,6 +42,8 @@ export const MODULES: {
   { id: 'incidents', label: 'Incidents', short: 'Incidents', icon: AlertTriangle, desc: 'When things go wrong' },
   { id: 'review', label: '4-week review', short: 'Review', icon: CalendarCheck, desc: 'Periodic FCP review' },
   { id: 'chomp', label: 'Daily checks+', short: 'Checks+', icon: ListChecks, desc: 'Receiving, pest, recall, hot holding & more' },
+  { id: 'ask', label: 'Ask Kaio', short: 'Ask', icon: MessageCircleQuestionMark, desc: 'Menu allergen & dietary assistant' },
+  { id: 'menu', label: 'Menu setup', short: 'Menu', icon: UtensilsCrossed, desc: 'Menu items & allergen profiles' },
   { id: 'chomp-admin', label: 'Suppliers & documents', short: 'Admin', icon: Truck, desc: 'Supplier profiles, documents, team & tasks' },
 ];
 
@@ -57,7 +59,7 @@ export const RECORDS_GROUPS: { title: string; ids: Tab[] }[] = [
   },
   {
     title: 'Business records',
-    ids: ['suppliers', 'staff', 'allergens', 'calibration', 'proven', 'chomp-admin'],
+    ids: ['ask', 'menu', 'suppliers', 'staff', 'allergens', 'calibration', 'proven', 'chomp-admin'],
   },
   {
     title: 'Issues & reviews',

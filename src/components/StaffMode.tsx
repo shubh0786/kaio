@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ClipboardList, Lock, Trash2 } from 'lucide-react';
 import { Card, SectionTitle } from './ui/Card';
 import { Button } from './ui/Button';
 import { hasManagerPin, removeManagerPin, setManagerPin, verifyManagerPin } from '../lib/staffMode';
-import { isValidPin } from '../lib/pinAuth';
+import {
+  getPinLockoutRemainingMs, isValidPin, MANAGER_PIN_SCOPE, pinLockoutMessage,
+} from '../lib/pinAuth';
 
 /**
  * Settings card: turn on Staff mode for a shared tablet, and optionally
@@ -86,12 +88,24 @@ export function StaffModeCard({ onEnterStaffMode }: { onEnterStaffMode: () => vo
 export function ManagerPinPrompt({ onSuccess, onCancel }: { onSuccess: () => void; onCancel: () => void }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
+  const [lockoutMs, setLockoutMs] = useState(() => getPinLockoutRemainingMs(MANAGER_PIN_SCOPE));
+
+  // Tick the lockout countdown down; entry re-enables when it expires.
+  useEffect(() => {
+    const tick = () => setLockoutMs(getPinLockoutRemainingMs(MANAGER_PIN_SCOPE));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, []);
 
   const submit = async () => {
+    if (lockoutMs > 0) return;
     if (await verifyManagerPin(pin)) {
       onSuccess();
     } else {
-      setError('Wrong PIN — try again.');
+      const remaining = getPinLockoutRemainingMs(MANAGER_PIN_SCOPE);
+      setLockoutMs(remaining);
+      setError(remaining > 0 ? pinLockoutMessage(remaining) : 'Wrong PIN — try again.');
       setPin('');
     }
   };
@@ -120,10 +134,14 @@ export function ManagerPinPrompt({ onSuccess, onCancel }: { onSuccess: () => voi
           onChange={(e) => { setPin(e.target.value.replace(/\D/g, '').slice(0, 4)); setError(''); }}
           onKeyDown={(e) => { if (e.key === 'Enter') void submit(); }}
         />
-        {error && <p className="text-sm mt-2" style={{ color: '#ef4444' }}>{error}</p>}
+        {lockoutMs > 0 ? (
+          <p className="text-sm mt-2" role="alert" style={{ color: '#ef4444' }}>
+            {pinLockoutMessage(lockoutMs)}
+          </p>
+        ) : error && <p className="text-sm mt-2" style={{ color: '#ef4444' }}>{error}</p>}
         <div className="flex gap-2 mt-4">
           <Button variant="secondary" block onClick={onCancel}>Stay in Staff mode</Button>
-          <Button block onClick={() => void submit()} disabled={pin.length !== 4}>Exit</Button>
+          <Button block onClick={() => void submit()} disabled={pin.length !== 4 || lockoutMs > 0}>Exit</Button>
         </div>
       </Card>
     </div>

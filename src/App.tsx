@@ -24,6 +24,7 @@ import SettingsHome from './components/SettingsHome';
 import EmptyState from './components/EmptyState';
 import { ManagerPinPrompt } from './components/StaffMode';
 import { loadStaffMode, saveStaffMode, canAccessStaffView, hasManagerPin } from './lib/staffMode';
+import { getScrollPosition, saveScrollPosition } from './lib/scrollRestore';
 
 const TempLogApp = lazy(() => import('./temp-log/TempLogApp'));
 const DailyDiary = lazy(() => import('./components/DailyDiary'));
@@ -43,6 +44,9 @@ const ProvenMethodsAudit = lazy(() => import('./components/ProvenMethodsAudit'))
 const KitchenTaskManager = lazy(() => import('./components/KitchenTaskManager'));
 const ChompRecords = lazy(() => import('./components/ChompRecords'));
 const ChompAdmin = lazy(() => import('./components/ChompAdmin'));
+const AskKaio = lazy(() => import('./components/AskKaio').then(m => ({ default: m.AskKaio })));
+const MenuSetup = lazy(() => import('./components/MenuSetup').then(m => ({ default: m.MenuSetup })));
+const CustomerAskView = lazy(() => import('./components/AskKaio').then(m => ({ default: m.CustomerAskView })));
 
 const DAILY_MODULES: Tab[] = ['temps', 'diary', 'cleaning', 'cooking', 'cooling'];
 const MODULE_IDS = MODULES.map((m) => m.id);
@@ -95,6 +99,8 @@ function App() {
     return false;
   });
 
+  const scrollKey = view === 'chomp' ? `chomp:${chompKind}` : view;
+
   useEffect(() => {
     const onStorageError = (e: Event) => {
       setStorageError((e as CustomEvent<StorageErrorDetail | null>).detail);
@@ -117,13 +123,14 @@ function App() {
 
   useEffect(() => {
     const onHash = () => {
+      saveScrollPosition(scrollKey, window.scrollY);
       const v = getRoute().view || 'today';
       if (loadStaffMode()) setView(canAccessStaffView(v) ? v : 'staff-home');
       else setView(v === 'hq' ? 'today' : v);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
-  }, []);
+  }, [scrollKey]);
 
   const themePersistedRef = useRef(dark);
   useEffect(() => {
@@ -133,6 +140,31 @@ function App() {
       saveStr(STORAGE_KEYS.theme, dark ? 'dark' : 'light');
     }
   }, [dark]);
+
+  // Scroll restoration: returning to a screen restores where the user
+  // left it; a first visit starts at the top. Positions are saved on
+  // navigation (go/hashchange below) and restored here after render.
+  // Lazy screens may grow after the first frame, so retry briefly —
+  // unless the user starts scrolling themselves.
+  useEffect(() => {
+    if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
+    const target = getScrollPosition(scrollKey);
+    let cancelled = false;
+    const cancel = () => { cancelled = true; };
+    const restore = () => { if (!cancelled) window.scrollTo(0, target); };
+    const raf = requestAnimationFrame(restore);
+    const timers = [80, 250].map((ms) => setTimeout(restore, ms));
+    window.addEventListener('wheel', cancel, { passive: true });
+    window.addEventListener('touchstart', cancel, { passive: true });
+    window.addEventListener('keydown', cancel);
+    return () => {
+      cancelAnimationFrame(raf);
+      timers.forEach(clearTimeout);
+      window.removeEventListener('wheel', cancel);
+      window.removeEventListener('touchstart', cancel);
+      window.removeEventListener('keydown', cancel);
+    };
+  }, [scrollKey]);
 
   const toggleTheme = useCallback(() => {
     const next = !dark;
@@ -145,22 +177,22 @@ function App() {
   const updateRecorder = (v: string) => { setRecorder(v); saveStr(STORAGE_KEYS.recorder, v); };
 
   const enterStaffMode = () => {
+    saveScrollPosition(scrollKey, window.scrollY);
     saveStaffMode(true);
     setStaffMode(true);
     setStaffGroup(null);
     setView('staff-home');
     navigateToApp('staff-home');
-    if (typeof window !== 'undefined') window.scrollTo(0, 0);
   };
 
   const exitStaffMode = () => {
+    saveScrollPosition(scrollKey, window.scrollY);
     saveStaffMode(false);
     setStaffMode(false);
     setShowManagerPin(false);
     setStaffGroup(null);
     setView('today');
     navigateToApp('today');
-    if (typeof window !== 'undefined') window.scrollTo(0, 0);
   };
 
   const requestExitStaffMode = () => {
@@ -171,9 +203,15 @@ function App() {
   const go = (v: string) => {
     if (staffMode && !canAccessStaffView(v)) v = 'staff-home';
     if (!staffMode && v === 'hq') v = 'today';
+    saveScrollPosition(scrollKey, window.scrollY);
+    if (v === view) {
+      // Re-tapping the current screen goes back to its top.
+      saveScrollPosition(scrollKey, 0);
+      window.scrollTo(0, 0);
+      return;
+    }
     setView(v);
     navigateToApp(v);
-    if (typeof window !== 'undefined') window.scrollTo(0, 0);
   };
 
   const openModule = (id: Tab) => {
@@ -191,7 +229,7 @@ function App() {
   };
 
   const area = areaOfView(view);
-  const isModule = MODULE_IDS.includes(view as Tab) && !['today', 'records', 'verify', 'settings', 'checks', 'quick-temp'].includes(view);
+  const isModule = (MODULE_IDS.includes(view as Tab) || view === 'ask-customer') && !['today', 'records', 'verify', 'settings', 'checks', 'quick-temp'].includes(view);
   const isChecks = view === 'checks';
   const isQuickTemp = view === 'quick-temp';
   const isChillerGrid = view === 'chiller-grid';
@@ -241,6 +279,9 @@ function App() {
       case 'review': return <FourWeekReview recorder={recorder} />;
       case 'chomp': return <ChompRecords key={chompKind} recorder={recorder} initialKind={chompKind} />;
       case 'chomp-admin': return <ChompAdmin recorder={recorder} />;
+      case 'ask': return <AskKaio />;
+      case 'menu': return <MenuSetup />;
+      case 'ask-customer': return <CustomerAskView />;
       default: return <EmptyState title="Not found" description="This view doesn't exist." actionLabel="Back to Today" onAction={() => go('today')} />;
     }
   };
