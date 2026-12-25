@@ -51,6 +51,8 @@ export const STORAGE_KEYS = {
   taskConfig: 'kaio-task-config-v1',
   unitWalkOrder: 'kaio-unit-walk-order-v1',
   guidedSnooze: 'kaio-guided-snooze-v1',
+  testRole: 'kaio-test-role',
+  testRolePins: 'kaio-test-role-pins-v1',
 } as const;
 
 export function isKaioStorageKey(key: string): boolean {
@@ -77,6 +79,7 @@ export const RAW_STRING_STORAGE_KEYS: ReadonlySet<string> = new Set([
   STORAGE_KEYS.pinSessionMinutes,
   STORAGE_KEYS.businessType,
   STORAGE_KEYS.riskCategory,
+  STORAGE_KEYS.testRole,
 ]);
 
 // Keys that can exist without the user having any real records yet.
@@ -85,6 +88,8 @@ const NON_DATA_KEYS: ReadonlySet<string> = new Set([
   STORAGE_KEYS.demoMode,
   STORAGE_KEYS.setupComplete,
   STORAGE_KEYS.schemaVersion,
+  STORAGE_KEYS.testRole,
+  STORAGE_KEYS.testRolePins,
 ]);
 
 /**

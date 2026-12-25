@@ -7,6 +7,8 @@ import { Button } from './ui/Button';
 import BackupStatusCard from './BackupStatusCard';
 import PinSettings from './PinSettings';
 import DemoModeCard from './DemoModeCard';
+import { RoleSwitcherCard } from './RoleSwitcher';
+import type { TestRole } from '../lib/testRole';
 import { ClosedDaysCard } from './Phase3Cards';
 import { Reveal } from './motion';
 
@@ -17,6 +19,8 @@ export default function SettingsHome({
   toggleTheme,
   onBackup,
   onAbout,
+  testRole,
+  onSwitchRole,
 }: {
   recorder: string;
   updateRecorder: (v: string) => void;
@@ -24,6 +28,8 @@ export default function SettingsHome({
   toggleTheme: () => void;
   onBackup: () => void;
   onAbout: () => void;
+  testRole: TestRole;
+  onSwitchRole: (role: TestRole) => void;
 }) {
   const [venue, setVenue] = useLocalState(STORAGE_KEYS.venueTitle, '');
 
@@ -53,6 +59,8 @@ export default function SettingsHome({
           </div>
         </Card>
       </section>
+
+      <Reveal index={1}><RoleSwitcherCard role={testRole} onSwitch={onSwitchRole} /></Reveal>
 
       <Reveal index={1}><PinSettings recorder={recorder} /></Reveal>
 

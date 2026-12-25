@@ -20,6 +20,8 @@ import RecordsHome from './components/RecordsHome';
 import VerifyHome from './components/VerifyHome';
 import SettingsHome from './components/SettingsHome';
 import EmptyState from './components/EmptyState';
+import { RoleMenu } from './components/RoleSwitcher';
+import { loadTestRole, saveTestRole, canAccessView, roleMeta, DEFAULT_ROLE, type TestRole } from './lib/testRole';
 
 const TempLogApp = lazy(() => import('./temp-log/TempLogApp'));
 const DailyDiary = lazy(() => import('./components/DailyDiary'));
@@ -61,10 +63,15 @@ function App() {
     // first load — navigating back to Today never re-hijacks, and the
     // header Back arrow is the one-tap escape for managers.
     const setUp = loadStr(STORAGE_KEYS.setupComplete) === '1' || hasExistingKaioData();
+    const role = loadTestRole();
+    if (role === 'hq') return 'hq';
+    if (role === 'verifier') return 'verify';
+    if (role === 'staff') return 'guided';
     if (setUp && loadGuidedQueue().queue.items.length > 0) return 'guided';
     return routeView || 'today';
   });
   const [recorder, setRecorder] = useState(() => loadStr(STORAGE_KEYS.recorder));
+  const [testRole, setTestRole] = useState<TestRole>(() => loadTestRole());
   const [dark, setDark] = useState(() => loadStr(STORAGE_KEYS.theme) !== 'light'); // mock direction: deep-navy dark by default
   const [themeAnim, setThemeAnim] = useState(false);
   const [animTarget, setAnimTarget] = useState(false);
@@ -105,7 +112,11 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const onHash = () => setView(getRoute().view || 'today');
+    const onHash = () => {
+      const v = getRoute().view || 'today';
+      const role = loadTestRole();
+      setView(canAccessView(role, v) ? v : roleMeta(role).homeView);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -129,7 +140,17 @@ function App() {
 
   const updateRecorder = (v: string) => { setRecorder(v); saveStr(STORAGE_KEYS.recorder, v); };
 
+  const switchRole = (next: TestRole) => {
+    saveTestRole(next);
+    setTestRole(next);
+    const home = roleMeta(next).homeView;
+    setView(home);
+    navigateToApp(home);
+    if (typeof window !== 'undefined') window.scrollTo(0, 0);
+  };
+
   const go = (v: string) => {
+    if (!canAccessView(testRole, v)) v = roleMeta(testRole).homeView;
     setView(v);
     navigateToApp(v);
     if (typeof window !== 'undefined') window.scrollTo(0, 0);
@@ -160,7 +181,7 @@ function App() {
       case 'records':
         return <RecordsHome onOpen={openModule} onChillerGrid={() => go('chiller-grid')} />;
       case 'verify':
-        return <VerifyHome onOpen={openModule} />;
+        return <VerifyHome onOpen={testRole === 'verifier' ? undefined : openModule} readOnly={testRole === 'verifier'} />;
       case 'settings':
         return (
           <SettingsHome
@@ -170,6 +191,8 @@ function App() {
             toggleTheme={toggleTheme}
             onBackup={() => setShowExport(true)}
             onAbout={() => setShowAbout(true)}
+            testRole={testRole}
+            onSwitchRole={switchRole}
           />
         );
     }
@@ -250,7 +273,7 @@ function App() {
           <KaioLogo dark={dark} className="h-11 w-auto" />
         </div>
         <nav className="flex-1 overflow-y-auto py-2 px-2">
-          {AREA_NAV.map((a) => {
+          {AREA_NAV.filter((a) => roleMeta(testRole).areas.includes(a.id) || a.id === 'settings').map((a) => {
             const Icon = a.icon;
             const active = area === a.id;
             return (
@@ -265,7 +288,8 @@ function App() {
             );
           })}
         </nav>
-        <div className="px-4 py-3">
+        <div className="px-4 py-3 space-y-2">
+          <RoleMenu role={testRole} onSwitch={switchRole} initials={(recorder || 'K').trim().slice(0, 2).toUpperCase()} />
           <button onClick={toggleTheme} className="motion-tap w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left" style={{ color: 'var(--text-muted)' }}>
             <span className="theme-icon inline-block">{dark ? <Sun size={16} /> : <Moon size={16} />}</span>
             <span className="text-[12px] font-medium">{dark ? 'Light mode' : 'Dark mode'}</span>
@@ -276,6 +300,16 @@ function App() {
       {/* Main */}
       <div className="flex-1 md:ml-60 min-h-screen flex flex-col">
         {demoBanner}
+        {testRole !== DEFAULT_ROLE && (
+          <div className="px-4 pt-3">
+            <AlertBanner variant="info" title={`TESTING — viewing as ${roleMeta(testRole).label}`}>
+              Local role preview only, no account. {testRole === 'verifier' ? 'Read-only verification pack. ' : testRole === 'staff' ? 'Guided checks only, manager tabs hidden. ' : testRole === 'hq' ? 'Network view across stores (sample data until cloud). ' : ''}
+              <button type="button" className="font-semibold underline" onClick={() => switchRole(DEFAULT_ROLE)}>
+                Switch back to Manager
+              </button>
+            </AlertBanner>
+          </div>
+        )}
         {storageBanner}
         {!online && (
           <div className="px-4 pt-3">
@@ -299,9 +333,12 @@ function App() {
                 <KaioLogo dark={dark} className="h-10 w-auto" />
               )}
             </div>
-            <button onClick={toggleTheme} className="motion-tap motion-tap--sm p-1.5 rounded-lg" style={{ color: 'var(--text-muted)' }} aria-label="Toggle theme">
-              <span className="theme-icon inline-block">{dark ? <Sun size={18} /> : <Moon size={18} />}</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <RoleMenu role={testRole} onSwitch={switchRole} initials={(recorder || 'K').trim().slice(0, 2).toUpperCase()} />
+              <button onClick={toggleTheme} className="motion-tap motion-tap--sm p-1.5 rounded-lg" style={{ color: 'var(--text-muted)' }} aria-label="Toggle theme">
+                <span className="theme-icon inline-block">{dark ? <Sun size={18} /> : <Moon size={18} />}</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -345,7 +382,7 @@ function App() {
           style={{ '--active-index': Math.max(0, AREA_NAV.findIndex((a) => a.id === area)), '--tab-count': AREA_NAV.length } as CSSProperties}
         >
           <span className="motion-tab-pill" aria-hidden="true" />
-          {AREA_NAV.map((a) => {
+          {AREA_NAV.filter((a) => roleMeta(testRole).areas.includes(a.id) || a.id === 'settings').map((a) => {
             const Icon = a.icon;
             const active = area === a.id;
             return (
