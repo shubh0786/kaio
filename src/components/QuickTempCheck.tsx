@@ -10,9 +10,13 @@ import { Button } from './ui/Button';
 import TemperatureInput from './TemperatureInput';
 import CorrectiveActionScreen from './CorrectiveActionScreen';
 import EmptyState from './EmptyState';
-import { saveCorrectiveAction, correctiveSummary } from '../lib/correctiveActions';
+import { correctiveSummary } from '../lib/correctiveActions';
+import { pinsEnabled, unsignedSignOff, type SignOff } from '../lib/pinAuth';
+import { appendAudit } from '../lib/auditTrail';
+import PinSignOff from './PinSignOff';
+import ChillerGrid from './ChillerGrid';
 
-type Step = 'equipment' | 'check' | 'review' | 'corrective';
+type Step = 'equipment' | 'check' | 'review' | 'corrective' | 'signoff' | 'grid';
 const STEPS = [{ label: 'Equipment' }, { label: 'Check' }, { label: 'Review' }];
 
 export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { recorder: string; onDone: () => void; onManageUnits: () => void }) {
@@ -22,6 +26,8 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
   const [lastTemp, setLastTemp] = useState<number | null>(null);
   const [lastFailed, setLastFailed] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ temp: number; failed: boolean } | null>(null);
+  const [signOff, setSignOff] = useState<SignOff | null>(null);
 
   const today = format(new Date(), 'yyyy-MM-dd');
 
@@ -42,41 +48,51 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
   const unit = units[unitIdx];
   const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
 
-  const upsertRecord = (unitId: string, temperature: number, correctiveAction?: string) => {
+  const upsertRecord = (unitId: string, temperature: number, correctiveAction?: string, so?: SignOff) => {
+    const existing = records.find((r) => r.unitId === unitId && r.date === today);
     const without = records.filter((r) => !(r.unitId === unitId && r.date === today));
-    const next = [...without, { unitId, date: today, temperature: String(temperature), correctiveAction }];
+    const stamp = so ?? signOff ?? unsignedSignOff(recorder);
+    const next = [...without, {
+      unitId, date: today, temperature: String(temperature), correctiveAction,
+      recorder: stamp.staffName || undefined, signed: stamp.signed, signedAt: stamp.signedAt,
+    }];
     save(STORAGE_KEYS.tempRecords, next);
+    if (existing && existing.temperature !== String(temperature)) {
+      appendAudit(stamp, 'temps', `${unitId}-${today}`, 'edit',
+        `${unit.name}: ${existing.temperature}°C → ${temperature}°C`);
+    }
   };
 
-  const handleSave = (temp: number, failed: boolean) => {
+  const commitSave = (temp: number, failed: boolean, so: SignOff) => {
+    setSignOff(so);
     setLastTemp(temp);
     setLastFailed(failed);
     if (failed) {
       // save record with a placeholder; corrective detail added after the form
-      upsertRecord(unit.id, temp, 'Corrective action pending');
+      upsertRecord(unit.id, temp, 'Corrective action pending', so);
       setStep('corrective');
     } else {
-      upsertRecord(unit.id, temp);
+      upsertRecord(unit.id, temp, undefined, so);
       setStep('review');
-      setToast(`${unit.name} check saved — ${temp.toFixed(1)}°C — Completed`);
+      setToast(`${unit.name} check saved — ${temp.toFixed(1)}°C — Completed${so.signed ? ` · signed by ${so.staffName}` : ''}`);
+    }
+  };
+
+  const handleSave = (temp: number, failed: boolean) => {
+    if (pinsEnabled()) {
+      setPending({ temp, failed });
+      setStep('signoff');
+    } else {
+      commitSave(temp, failed, unsignedSignOff(recorder));
     }
   };
 
   const handleCorrectiveDone = () => {
     if (lastTemp !== null) {
-      const refId = `${unit.id}-${today}`;
-      saveCorrectiveAction({
-        module: 'temps',
-        refId,
-        date: today,
-        whatHappened: 'Temperature out of range',
-        actionTaken: 'Recorded via corrective action form',
-        foodAtRisk: false,
-        foodDiscarded: false,
-        handledBy: recorder || 'Recorder',
-        followUpNeeded: true,
-      });
-      upsertRecord(unit.id, lastTemp, correctiveSummary(refId));
+      // CorrectiveActionScreen already saved the user's detailed answers;
+      // just attach their summary to the temperature record. Saving a
+      // second generic record here would shadow those answers.
+      upsertRecord(unit.id, lastTemp, correctiveSummary(`${unit.id}-${today}`));
     }
     setStep('review');
     setToast(`${unit.name} check saved — needs follow-up`);
@@ -108,10 +124,26 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
         </div>
       )}
 
+      {step === 'grid' && (
+        <ChillerGrid recorder={recorder} onDone={onDone} onManageUnits={onManageUnits} />
+      )}
+
+      {step === 'signoff' && pending && (
+        <PinSignOff
+          onSigned={(so) => { commitSave(pending.temp, pending.failed, so); setPending(null); }}
+          onCancel={() => { setPending(null); setStep('check'); }}
+        />
+      )}
+
       {step === 'equipment' && (
         <div>
           <h2 className="text-lg font-semibold mb-1" style={{ color: 'var(--text)' }}>Select equipment</h2>
-          <p className="text-sm mb-4" style={{ color: 'var(--text-muted)' }}>Choose a unit to check.</p>
+          <p className="text-sm mb-4" style={{ color: 'var(--text-muted)' }}>Choose a unit to check, or do them all on one screen.</p>
+          <div className="mb-3">
+            <Button block size="lg" icon={Thermometer} onClick={() => setStep('grid')}>
+              Chiller grid — all units
+            </Button>
+          </div>
           <div className="space-y-2">
             {units.map((u, i) => {
               const done = records.some((r) => r.unitId === u.id && r.date === today && r.temperature);
@@ -146,7 +178,8 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
           detail={`${lastTemp.toFixed(1)}°C is outside ${unit.minTemp}°C – ${unit.maxTemp}°C for ${unit.name}.`}
           module="temps"
           refId={`${unit.id}-${today}`}
-          handledBy={recorder}
+          handledBy={signOff?.staffName || recorder}
+          signOff={signOff ?? undefined}
           onDone={handleCorrectiveDone}
         />
       )}

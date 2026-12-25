@@ -14,6 +14,8 @@ export interface CorrectiveAction {
   handledBy: string;
   followUpNeeded: boolean;
   createdAt: string;    // ISO
+  signed?: boolean;     // true when confirmed with a staff PIN
+  signedAt?: string;    // ISO
 }
 
 export function listCorrectiveActions(): CorrectiveAction[] {

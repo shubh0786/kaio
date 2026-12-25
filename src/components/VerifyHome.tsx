@@ -6,6 +6,9 @@ import { Button } from './ui/Button';
 import { AlertBanner } from './ui/AlertBanner';
 import EmptyState from './EmptyState';
 import { gatherPack, exportVerificationPdf, type VerificationPack } from '../lib/verificationPack';
+import { CertificatesCard } from './Phase2Alerts';
+import { AuditTrailCard, VerifierScoreCard } from './Phase3Cards';
+import type { Tab } from '../lib/nav';
 
 function SummaryStat({ value, label, color }: { value: number; label: string; color: string }) {
   return (
@@ -16,7 +19,7 @@ function SummaryStat({ value, label, color }: { value: number; label: string; co
   );
 }
 
-export default function VerifyHome() {
+export default function VerifyHome({ onOpen }: { onOpen?: (tab: Tab) => void }) {
   const [from, setFrom] = useState(format(subDays(new Date(), 28), 'yyyy-MM-dd'));
   const [to, setTo] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [pack, setPack] = useState<VerificationPack | null>(null);
@@ -40,6 +43,12 @@ export default function VerifyHome() {
     <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-28 md:pb-10">
       <h1 className="text-xl font-semibold tracking-tight mb-1" style={{ color: 'var(--text)' }}>Verification pack</h1>
       <p className="text-sm mb-5" style={{ color: 'var(--text-muted)' }}>Audit-ready export for an MPI or council verifier visit.</p>
+
+      <VerifierScoreCard onOpen={onOpen} />
+
+      <CertificatesCard />
+
+      <AuditTrailCard />
 
       <Card size="lg" className="mb-4">
         <div className="flex items-center gap-2 mb-3">

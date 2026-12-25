@@ -36,8 +36,32 @@ export const STORAGE_KEYS = {
   setupComplete: 'kaio-setup-complete',
   lastBackupAt: 'kaio-last-backup-at',
   correctiveActions: 'kaio-corrective-actions-v1',
+  certificates: 'kaio-certificates-v1',
+  closedDays: 'kaio-closed-days-v1',
 } as const;
 
 export function isKaioStorageKey(key: string): boolean {
   return STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
+
+// Keys that can exist without the user having any real records yet.
+const NON_DATA_KEYS: ReadonlySet<string> = new Set([
+  STORAGE_KEYS.theme,
+  STORAGE_KEYS.demoMode,
+  STORAGE_KEYS.setupComplete,
+]);
+
+/**
+ * True when this device already holds Kaio data (e.g. from before the setup
+ * wizard existed). Such users must never be forced through setup, whose
+ * defaults would overwrite their equipment, staff and records.
+ */
+export function hasExistingKaioData(): boolean {
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key || !isKaioStorageKey(key) || NON_DATA_KEYS.has(key)) continue;
+    const value = localStorage.getItem(key);
+    if (value && !['[]', '{}', 'null', '""'].includes(value.trim())) return true;
+  }
+  return false;
 }

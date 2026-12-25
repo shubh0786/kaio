@@ -5,6 +5,7 @@ import { STORAGE_KEYS } from './storageKeys';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
 import type { DiaryEntry } from '../components/DailyDiary';
 import type { Tab } from './nav';
+import { isClosedDay, loadClosedRanges } from './closedDays';
 
 export type TaskStatus = 'completed' | 'due' | 'overdue' | 'needs_action';
 
@@ -30,6 +31,8 @@ export interface ComplianceSummary {
 }
 
 export function buildTodayTasks(today = format(new Date(), 'yyyy-MM-dd')): TodayTask[] {
+  // Closed today: tasks are paused, not missed.
+  if (isClosedDay(today, loadClosedRanges())) return [];
   const tasks: TodayTask[] = [];
 
   // Temperature checks — one per unit

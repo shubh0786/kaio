@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { format } from 'date-fns';
-import { ListChecks, Thermometer, ArrowRight, CloudUpload } from 'lucide-react';
+import { ListChecks, Thermometer, ArrowRight, CloudUpload, CalendarOff } from 'lucide-react';
 import { buildTodayTasks, computeCompliance } from '../lib/todayTasks';
 import type { Tab } from '../lib/nav';
 import { Card } from './ui/Card';
@@ -7,6 +8,10 @@ import { Button } from './ui/Button';
 import { AlertBanner } from './ui/AlertBanner';
 import EmptyState from './EmptyState';
 import { backupStatus } from '../lib/backupStatus';
+import SearchBox from './SearchBox';
+import { TodayAlerts } from './Phase2Alerts';
+import { VerifierScoreCard } from './Phase3Cards';
+import { addClosedRange, isClosedDay, loadClosedRanges, reopenDate } from '../lib/closedDays';
 
 const TONE = { good: '#22c55e', warn: '#f59e0b', bad: '#ef4444' };
 
@@ -14,14 +19,18 @@ export default function TodayHome({
   recorder,
   onOpen,
   onChecks,
+  onChillerGrid,
   onBackup,
 }: {
   recorder: string;
   onOpen: (tab: Tab) => void;
   onChecks: () => void;
+  onChillerGrid: () => void;
   onBackup: () => void;
 }) {
   const today = format(new Date(), 'yyyy-MM-dd');
+  const [, setClosedTick] = useState(0);
+  const closedToday = isClosedDay(today, loadClosedRanges());
   const tasks = buildTodayTasks(today);
   const c = computeCompliance(tasks);
   const bk = backupStatus();
@@ -38,6 +47,8 @@ export default function TodayHome({
         {recorder ? `Hi, ${recorder}` : "Today's compliance"}
       </h1>
 
+      <SearchBox onHit={(h) => (h.id === 'chiller-grid' ? onChillerGrid() : onOpen(h.id))} />
+
       {(bk.never || bk.stale) && (
         <div className="mb-4">
           <AlertBanner
@@ -50,6 +61,32 @@ export default function TodayHome({
         </div>
       )}
 
+      <TodayAlerts />
+
+      {closedToday ? (
+        <div className="mb-4">
+          <AlertBanner variant="info" title="Closed today — tasks paused" icon={CalendarOff}>
+            No checks are due today and it won't count as missed.{' '}
+            <button onClick={() => { reopenDate(today); setClosedTick((t) => t + 1); }} className="underline font-semibold" style={{ color: 'inherit' }}>
+              Undo — we're open
+            </button>
+          </AlertBanner>
+        </div>
+      ) : (
+        <div className="mb-4">
+          <button
+            onClick={() => { addClosedRange(today, today); setClosedTick((t) => t + 1); }}
+            className="text-xs font-semibold flex items-center gap-1"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <CalendarOff size={14} /> Mark venue closed today
+          </button>
+        </div>
+      )}
+
+      <VerifierScoreCard compact onOpen={onOpen} />
+
+      {!closedToday && (
       <Card size="lg" className="mb-4">
         <div className="flex flex-col items-center gap-4">
           <div className="flex items-center gap-5">
@@ -84,9 +121,13 @@ export default function TodayHome({
           </div>
         </div>
       </Card>
+      )}
 
-      {c.total > 0 ? (
-        <Button block size="lg" icon={ListChecks} onClick={onChecks}>Start today's checks</Button>
+      {closedToday ? null : c.total > 0 ? (
+        <div className="space-y-2">
+          <Button block size="lg" icon={ListChecks} onClick={onChecks}>Start today's checks</Button>
+          <Button block size="lg" variant="secondary" icon={Thermometer} onClick={onChillerGrid}>Chiller grid — all fridges</Button>
+        </div>
       ) : (
         <div className="mt-2">
           <EmptyState
@@ -99,7 +140,7 @@ export default function TodayHome({
         </div>
       )}
 
-      {c.total > 0 && (
+      {!closedToday && c.total > 0 && (
         <div className="mt-6">
           <div className="flex items-center justify-between mb-3">
             <p className="ksection-title">Due now</p>

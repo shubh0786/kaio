@@ -5,6 +5,8 @@ import { STORAGE_KEYS } from '../lib/storageKeys';
 import { Card, SectionTitle } from './ui/Card';
 import { Button } from './ui/Button';
 import BackupStatusCard from './BackupStatusCard';
+import PinSettings from './PinSettings';
+import { ClosedDaysCard } from './Phase3Cards';
 
 export default function SettingsHome({
   recorder,
@@ -51,6 +53,13 @@ export default function SettingsHome({
             </div>
           </div>
         </Card>
+      </section>
+
+      <PinSettings recorder={recorder} />
+
+      <section className="mb-6">
+        <SectionTitle className="mb-3">Closed days</SectionTitle>
+        <ClosedDaysCard />
       </section>
 
       <section className="mb-6">
