@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { format } from 'date-fns';
-import { TrendingUp, Award, Plus, Trash2, Paperclip, Eye, FileText, X, Download } from 'lucide-react';
+import { TrendingUp, Award, Plus, Trash2, Paperclip, Eye, FileText, X, Download, ChevronDown } from 'lucide-react';
 import { load } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
@@ -23,24 +23,34 @@ import {
   type CertificateCategory,
   type CertificateEvidence,
 } from '../lib/expiry';
-import { Card, SectionTitle } from './ui/Card';
+import { Card } from './ui/Card';
 import { Button } from './ui/Button';
 import { AlertBanner } from './ui/AlertBanner';
 import { OverdueReminderBanner } from './OverdueReminders';
 
 const todayStr = () => format(new Date(), 'yyyy-MM-dd');
 
-/** Overdue escalation + trend warnings + expiry alerts for the Today screen. */
-export function TodayAlerts() {
+/**
+ * Overdue escalation + trend warnings for the Today screen. Expiry
+ * alerts and the notification opt-in/explanation are not repeated here:
+ * expiry has its own Today list, reminders live in Settings.
+ */
+export function TodayAlerts({
+  showReminderOptIn = false,
+  showExpiryAlerts = false,
+}: {
+  showReminderOptIn?: boolean;
+  showExpiryAlerts?: boolean;
+} = {}) {
   const today = todayStr();
   const units = load<Unit[]>(STORAGE_KEYS.tempUnits, []);
   const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
   const trends = analyseTrends(units, records, today);
-  const expiries = expiryAlerts(loadCertificates(), today);
+  const expiries = showExpiryAlerts ? expiryAlerts(loadCertificates(), today) : [];
 
   return (
     <div>
-      <OverdueReminderBanner />
+      <OverdueReminderBanner showOptIn={showReminderOptIn} />
       {(trends.length > 0 || expiries.length > 0) && (
         <div className="space-y-3 mb-4">
           {trends.map((w) => (
@@ -74,6 +84,8 @@ const smallBtn =
 
 /** Certificate/training/registration expiry manager for the Verify screen. */
 export function CertificatesCard() {
+  const [open, setOpen] = useState(false);
+  const [showForm, setShowForm] = useState(false);
   const [certs, setCerts] = useState<Certificate[]>(loadCertificates);
   const [name, setName] = useState('');
   const [holder, setHolder] = useState('');
@@ -118,6 +130,7 @@ export function CertificatesCard() {
     setHolder('');
     setExpiryDate('');
     setPendingEvidence(null);
+    setShowForm(false);
   };
 
   const pickEvidence = (target: string) => {
@@ -172,14 +185,35 @@ export function CertificatesCard() {
   const sorted = [...certs].sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
 
   return (
-    <Card size="lg" className="mb-4">
-      <div className="flex items-center gap-2 mb-1">
+    <Card size="lg" padded={false} className="mb-3 overflow-hidden">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="motion-tap w-full flex items-center gap-3 px-5 py-4 text-left min-h-[56px]"
+      >
         <Award size={18} style={{ color: 'var(--navy)' }} />
-        <SectionTitle>Certificates &amp; expiry dates</SectionTitle>
-      </div>
-      <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>
-        Track supplier certificates, staff training and venue registration, and attach a photo or PDF
-        of each one as evidence for your verifier. Kaio warns 30 days before expiry, here and on Today.
+        <span className="flex-1 text-sm font-semibold" style={{ color: 'var(--text)' }}>
+          Certificates &amp; expiry dates
+        </span>
+        <span
+          className="text-xs font-bold tabular-nums rounded-full px-2 py-0.5"
+          style={{ background: 'rgba(20,184,166,0.14)', color: 'var(--navy)' }}
+          aria-label={`${certs.length} certificates`}
+        >
+          {certs.length}
+        </span>
+        <ChevronDown
+          size={18}
+          aria-hidden="true"
+          className="transition-transform duration-200 motion-reduce:transition-none"
+          style={{ color: 'var(--text-faint)', transform: open ? 'rotate(180deg)' : undefined }}
+        />
+      </button>
+      {open && (
+      <div className="px-5 pb-5" style={{ borderTop: '1px solid var(--border)' }}>
+      <p className="text-xs mt-3 mb-3" style={{ color: 'var(--text-muted)' }}>
+        Expiry warnings 30 days ahead, here and on Today.
       </p>
 
       {error && (
@@ -295,6 +329,12 @@ export function CertificatesCard() {
         </div>
       )}
 
+      {!showForm ? (
+        <Button size="md" variant="secondary" icon={Plus} onClick={() => setShowForm(true)}>
+          Add certificate
+        </Button>
+      ) : (
+      <>
       <div className="grid grid-cols-2 gap-3 mb-3">
         <div>
           <label className="kfield-label" htmlFor="cert-name">Name</label>
@@ -353,7 +393,14 @@ export function CertificatesCard() {
         </p>
       </div>
 
-      <Button size="md" icon={Plus} disabled={!name.trim() || !expiryDate} onClick={add}>Add certificate</Button>
+      <div className="flex gap-2">
+        <Button size="md" icon={Plus} disabled={!name.trim() || !expiryDate} onClick={add}>Add certificate</Button>
+        <Button size="md" variant="secondary" onClick={() => setShowForm(false)}>Cancel</Button>
+      </div>
+      </>
+      )}
+      </div>
+      )}
 
       {viewing?.evidence && (
         <div

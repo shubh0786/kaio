@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import {
-  Thermometer, ClipboardCheck, SprayCan, Users, Truck, AlertTriangle,
-  CalendarCheck, Download, Smartphone, Shield, ChevronDown, Check, ArrowRight,
-  BookOpen, Snowflake, Settings, MessageSquareWarning,
+  Thermometer, ClipboardCheck, Download, Shield, ChevronDown, Check, ArrowRight,
+  WifiOff,
 } from 'lucide-react';
 import { KaioLogo } from './KaioLogo';
 import { loadStr } from '../lib/storage';
@@ -14,17 +13,17 @@ interface LandingPageProps {
 }
 
 const FEATURES = [
-  { icon: Thermometer, title: 'Temperature logging', desc: 'Log fridge, freezer, and hot-hold temps. See what\'s missing before service starts.' },
-  { icon: ClipboardCheck, title: 'Daily diary', desc: 'Opening and closing checks, pest control, cleaning — one place, every shift.' },
-  { icon: Users, title: 'Staff & training', desc: 'Track who was trained, when, and on what. Audit view ready for verifiers.' },
-  { icon: Truck, title: 'Suppliers & deliveries', desc: 'Record incoming goods and supplier details.' },
-  { icon: MessageSquareWarning, title: 'Complaints & incidents', desc: 'Document customer complaints and food safety incidents properly.' },
-  { icon: CalendarCheck, title: '4-week review', desc: 'Never miss your self-audit. Kaio tracks when you\'re overdue.' },
-  { icon: Download, title: 'Audit-ready exports', desc: 'PDF and Excel per section. Hand your verifier a complete pack in minutes.' },
-  { icon: Smartphone, title: 'Works offline', desc: 'Installs on any phone or tablet. No app store. No WiFi required in the kitchen.' },
+  { icon: ClipboardCheck, title: 'Daily checks', desc: 'Opening and closing diary, cleaning and pest checks — one guided run, every shift.' },
+  { icon: Thermometer, title: 'Temperatures', desc: 'Fridge, freezer and hot-hold temps, tap-to-log, with corrective action when out of range.' },
+  { icon: Download, title: 'Verifier pack', desc: 'Audit mode plus PDF and Excel exports per section — hand your verifier a complete pack.' },
+  { icon: WifiOff, title: 'Offline & private', desc: 'Installs on any phone, no account, no WiFi needed. Records stay on your device.' },
 ];
 
-const EXTRAS = ['Cooking validation', 'Cooling records', 'Calibration', 'Allergen register', 'Cleaning & maintenance'];
+const MORE_INCLUDED = [
+  'Staff & training records', 'Suppliers & deliveries', 'Complaints & incidents',
+  '4-week self-audit review', 'Cooking validation', 'Cooling records',
+  'Thermometer calibration', 'Allergen register', 'Cleaning & maintenance',
+];
 
 const FREE_FEATURES = [
   'All 13 compliance modules',
@@ -46,31 +45,27 @@ const PRO_FEATURES = [
 const FAQ = [
   {
     q: 'Is Kaio approved by MPI?',
-    a: 'Kaio helps you keep records required under the Food Act 2014 and MPI\'s Simply Safe & Suitable template. It is not affiliated with or endorsed by MPI. You remain responsible for your registered Food Control Plan.',
+    a: 'No — Kaio helps you keep the records your Food Control Plan requires (MPI Simply Safe & Suitable template). It is not affiliated with MPI, and you stay responsible for your plan.',
   },
   {
     q: 'Is my data safe?',
-    a: 'On the free plan, all records stay on your device in your browser. Nothing is sent to any server. Kaio Pro will add optional encrypted cloud backup — you choose when to sync.',
+    a: 'On the free plan, records stay on your device and nothing is sent to a server. Use Backup & Export for a copy; Pro will add optional cloud backup.',
   },
   {
-    q: 'Do I need to create an account?',
-    a: 'No. Open the app, enter your name, and start logging. Pro features will require an account for cloud sync.',
+    q: 'Do I need an account?',
+    a: 'No. Open Kaio, add your name, and start logging.',
   },
   {
     q: 'Does it work on iPhone and Android?',
-    a: 'Yes. Kaio is a Progressive Web App — install it from your browser to your home screen. No app store required.',
+    a: 'Yes — add it to your home screen from the browser. No app store needed.',
   },
   {
     q: 'Can my verifier use it?',
-    a: 'Yes. Switch to Audit mode for verifier-friendly navigation, then export PDFs for each section. Kaio Pro will add a read-only share link for remote verification.',
+    a: 'Yes. Audit mode lays out every record category, and each section exports to PDF or Excel.',
   },
   {
     q: 'How is this different from Chomp or Safe Food Pro?',
-    a: 'Those are excellent tools for larger operations and multi-site groups. Kaio is free for independents who need full MPI record-keeping without a $80–90/month subscription.',
-  },
-  {
-    q: 'What if I lose my phone?',
-    a: 'On the free plan, use Backup & Export regularly to download a JSON file. Kaio Pro adds automatic cloud backup so your records survive device changes.',
+    a: 'Those suit larger and multi-site operations. Kaio is free for independents who need MPI record-keeping without a monthly subscription.',
   },
 ];
 
@@ -80,6 +75,7 @@ function FaqItem({ q, a }: { q: string; a: string }) {
     <div className="border-b" style={{ borderColor: 'var(--border)' }}>
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen(!open)}
         className="w-full flex items-center justify-between gap-4 py-4 text-left"
       >
@@ -98,7 +94,7 @@ function FaqItem({ q, a }: { q: string; a: string }) {
 }
 
 export default function LandingPage({ onEnterApp }: LandingPageProps) {
-  const dark = loadStr(STORAGE_KEYS.theme) === 'dark';
+  const dark = loadStr(STORAGE_KEYS.theme) !== 'light'; // deep-navy default, as in the app
 
   const scrollTo = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
@@ -130,7 +126,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
             className="text-sm font-semibold px-4 py-2 rounded-xl transition-opacity hover:opacity-90"
             style={{ background: 'var(--navy)', color: 'var(--btn-primary-text)' }}
           >
-            Open app
+            Open Kaio free
           </button>
         </div>
       </header>
@@ -155,8 +151,8 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
             Food safety, sorted.
           </h1>
           <p className="text-lg md:text-xl max-w-2xl mx-auto mb-8 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            The free Food Control Plan app for NZ cafes and restaurants. Log temperatures, daily checks,
-            training, and more — on any phone, offline, with audit-ready PDF exports.
+            The Food Control Plan app for NZ cafes and restaurants — temperatures and daily checks
+            on any phone, with audit-ready PDF exports.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-6">
             <button
@@ -165,20 +161,20 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 text-base font-semibold px-8 py-3.5 rounded-xl transition-opacity hover:opacity-90"
               style={{ background: 'var(--navy)', color: 'var(--btn-primary-text)', boxShadow: 'var(--shadow-fab)' }}
             >
-              Install free — no account needed
+              Open Kaio free
               <ArrowRight size={18} />
             </button>
             <button
               type="button"
               onClick={() => scrollTo('modes')}
-              className="w-full sm:w-auto text-base font-medium px-8 py-3.5 rounded-xl"
-              style={{ color: 'var(--navy)', border: '1px solid var(--border)' }}
+              className="text-sm font-medium underline underline-offset-4"
+              style={{ color: 'var(--text-muted)' }}
             >
               See how audit mode works
             </button>
           </div>
           <p className="text-xs" style={{ color: 'var(--text-faint)' }}>
-            Built for MPI Simply Safe &amp; Suitable template FCPs · Works offline · Your data stays on your device
+            For MPI Simply Safe &amp; Suitable template FCPs · No account needed
           </p>
           <figure className="relative overflow-hidden rounded-3xl mt-10 mx-auto max-w-3xl shadow-lg" style={{ aspectRatio: '16 / 9' }}>
             <img src={cafeHero.src} alt={cafeHero.alt} loading="lazy" decoding="async"
@@ -197,16 +193,10 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
           <h2 className="text-2xl md:text-3xl font-bold mb-4" style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}>
             Paper binders don&apos;t pass verifications.<br className="hidden sm:block" /> $90/month apps don&apos;t fit small cafes.
           </h2>
-          <p className="text-base leading-relaxed mb-4" style={{ color: 'var(--text-muted)' }}>
-            Every NZ cafe on a Food Control Plan must keep daily records for at least four years. Most independents
-            still use clipboards and ring binders — messy, easy to lose, stressful when the verifier arrives.
-          </p>
-          <p className="text-base leading-relaxed mb-4" style={{ color: 'var(--text-muted)' }}>
-            Digital tools exist, but they&apos;re priced for groups and chains. If you&apos;re a 1-site cafe with tight
-            margins, you need something that actually works without another subscription eating your smoko break.
-          </p>
-          <p className="text-base font-semibold" style={{ color: 'var(--navy)' }}>
-            Kaio is that tool. Free. NZ-native. Ready in minutes.
+          <p className="text-base leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            Food Control Plan records must be kept for four years, yet most independents still use clipboards
+            and ring binders — and the digital tools are priced for chains. Kaio is free, NZ-native, and
+            ready in minutes.
           </p>
         </div>
       </section>
@@ -230,72 +220,49 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
               </div>
             ))}
           </div>
-          <div className="flex flex-wrap justify-center gap-2 mt-8">
-            {EXTRAS.map((label) => (
-              <span
-                key={label}
-                className="text-xs font-medium px-3 py-1.5 rounded-full"
-                style={{ background: 'var(--bg-check)', color: 'var(--text-secondary)' }}
-              >
-                {label}
-              </span>
-            ))}
-          </div>
+          <details className="mt-8 text-center">
+            <summary className="text-sm font-semibold cursor-pointer" style={{ color: 'var(--navy)' }}>
+              More included
+            </summary>
+            <div className="flex flex-wrap justify-center gap-2 mt-4">
+              {MORE_INCLUDED.map((label) => (
+                <span
+                  key={label}
+                  className="text-xs font-medium px-3 py-1.5 rounded-full"
+                  style={{ background: 'var(--bg-check)', color: 'var(--text-secondary)' }}
+                >
+                  {label}
+                </span>
+              ))}
+            </div>
+          </details>
         </div>
       </section>
 
-      {/* Two modes */}
+      {/* Two modes, one comparison strip */}
       <section id="modes" className="py-16 md:py-20" style={{ background: 'var(--bg-card)' }}>
-        <div className="max-w-5xl mx-auto px-4">
-          <h2 className="text-2xl md:text-3xl font-bold text-center mb-10" style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}>
+        <div className="max-w-4xl mx-auto px-4">
+          <h2 className="text-2xl md:text-3xl font-bold text-center mb-8" style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}>
             Two modes. One app.
           </h2>
-          <div className="grid md:grid-cols-2 gap-6">
-            <div className="card rounded-2xl p-6 shadow-sm" style={{ borderLeft: '4px solid var(--navy)' }}>
-              <div className="flex items-center gap-3 mb-3">
-                <ClipboardCheck size={22} style={{ color: 'var(--navy)' }} />
-                <h3 className="text-lg font-bold" style={{ color: 'var(--navy)' }}>Operator mode</h3>
-              </div>
+          <div className="card rounded-2xl shadow-sm grid sm:grid-cols-2 overflow-hidden">
+            <div className="p-6" style={{ borderLeft: '4px solid var(--navy)' }}>
+              <p className="flex items-center gap-2 text-base font-bold mb-2" style={{ color: 'var(--navy)' }}>
+                <ClipboardCheck size={20} /> Operator mode
+              </p>
               <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                Your team&apos;s daily dashboard. Log temps, complete diary checks, see what&apos;s overdue.
-                Built for the 6am shift when nobody wants to think about compliance.
+                For your team, daily: what&apos;s due, tap-to-log temps, diary checks — built for the 6am shift.
               </p>
             </div>
-            <div className="card rounded-2xl p-6 shadow-sm" style={{ borderLeft: '4px solid var(--gold)' }}>
-              <div className="flex items-center gap-3 mb-3">
-                <Shield size={22} style={{ color: 'var(--gold)' }} />
-                <h3 className="text-lg font-bold" style={{ color: 'var(--navy)' }}>Audit mode</h3>
-              </div>
+            <div className="p-6" style={{ borderLeft: '4px solid var(--gold)' }}>
+              <p className="flex items-center gap-2 text-base font-bold mb-2" style={{ color: 'var(--navy)' }}>
+                <Shield size={20} style={{ color: 'var(--gold)' }} /> Audit mode
+              </p>
               <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                Your verifier&apos;s navigation map. Every MPI record category in one screen — refrigeration,
-                cleaning, staff, proven cooking methods, self-audit. Export and go.
+                For your verifier: every MPI record category in one screen, export and go.
               </p>
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* Urgency */}
-      <section className="py-14" style={{ background: 'var(--navy)' }}>
-        <div className="max-w-3xl mx-auto px-4 text-center">
-          <p className="text-xs font-semibold uppercase tracking-widest mb-2" style={{ color: 'var(--gold-light)' }}>
-            Paperless food safety
-          </p>
-          <h2 className="text-xl md:text-2xl font-bold mb-3 text-white" style={{ fontFamily: "'Poppins', sans-serif" }}>
-            Ditch the clipboard and ring binder
-          </h2>
-          <p className="text-sm leading-relaxed mb-6" style={{ color: 'rgba(255,255,255,0.75)' }}>
-            Every NZ cafe on a Food Control Plan must keep daily records for at least four years. Kaio makes it fast, digital, and audit-ready — free, on any phone, offline.
-          </p>
-          <button
-            type="button"
-            onClick={onEnterApp}
-            className="inline-flex items-center gap-2 text-sm font-semibold px-6 py-3 rounded-xl transition-opacity hover:opacity-90"
-            style={{ background: 'white', color: 'var(--navy)' }}
-          >
-            Start free — no account needed
-            <ArrowRight size={16} />
-          </button>
         </div>
       </section>
 
@@ -326,7 +293,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
                 className="w-full text-sm font-semibold py-3 rounded-xl transition-opacity hover:opacity-90"
                 style={{ background: 'var(--navy)', color: 'var(--btn-primary-text)' }}
               >
-                Start free — no credit card
+                Open Kaio free
               </button>
             </div>
             <div
@@ -365,24 +332,6 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
         </div>
       </section>
 
-      {/* Module icons strip */}
-      <section className="py-10 border-t border-b" style={{ borderColor: 'var(--border)', background: 'var(--bg-card)' }}>
-        <div className="max-w-5xl mx-auto px-4 flex flex-wrap justify-center gap-8 md:gap-12">
-          {[
-            { icon: Snowflake, label: 'Refrigeration' },
-            { icon: BookOpen, label: 'Training' },
-            { icon: Settings, label: 'Calibration' },
-            { icon: SprayCan, label: 'Cleaning' },
-            { icon: AlertTriangle, label: 'Incidents' },
-          ].map(({ icon: Icon, label }) => (
-            <div key={label} className="flex flex-col items-center gap-2">
-              <Icon size={22} style={{ color: 'var(--text-faint)' }} />
-              <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>{label}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-
       {/* FAQ */}
       <section id="faq" className="py-16 md:py-20">
         <div className="max-w-2xl mx-auto px-4">
@@ -401,10 +350,10 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
       <section className="py-16 text-center" style={{ background: 'var(--bg-alt)' }}>
         <div className="max-w-xl mx-auto px-4">
           <h2 className="text-2xl font-bold mb-3" style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}>
-            Ready to go paperless?
+            Ready when you are
           </h2>
           <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }}>
-            Open Kaio on your phone, add it to your home screen, and log your first temperature check in under five minutes.
+            Log your first temperature check in under five minutes.
           </p>
           <button
             type="button"
@@ -428,7 +377,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
               <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>Built in Aotearoa New Zealand</p>
             </div>
             <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-              <button type="button" onClick={onEnterApp} className="hover:underline">Open app</button>
+              <button type="button" onClick={onEnterApp} className="hover:underline">Open Kaio free</button>
               <button type="button" onClick={() => scrollTo('pricing')} className="hover:underline">Pricing</button>
               <button type="button" onClick={() => scrollTo('faq')} className="hover:underline">FAQ</button>
               <a href="mailto:hello@kaio.app?subject=Kaio%20feedback" className="hover:underline">Contact</a>

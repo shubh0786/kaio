@@ -29,40 +29,43 @@ export const MODULES: {
 }[] = [
   { id: 'temps', label: 'Temperature checks', short: 'Temps', icon: Thermometer, desc: 'Fridge & chiller checks' },
   { id: 'diary', label: 'Daily diary', short: 'Diary', icon: ClipboardCheck, desc: 'Opening & closing checks' },
-  { id: 'cleaning', label: 'Cleaning', short: 'Cleaning', icon: SprayCan, desc: 'Cleaning & maintenance' },
-  { id: 'cooking', label: 'Cooking validation', short: 'Cooking', icon: Flame, desc: 'Cooking process validation' },
+  { id: 'cleaning', label: 'Cleaning log & maintenance', short: 'Cleaning', icon: SprayCan, desc: 'Completed cleaning & maintenance' },
+  { id: 'cooking', label: 'Cooking — prove & validate', short: 'Cooking', icon: Flame, desc: 'Proven methods & weekly validation' },
   { id: 'cooling', label: 'Cooling records', short: 'Cooling', icon: Snowflake, desc: 'Cooling temperature records' },
   { id: 'kitchen', label: 'Kitchen tasks', short: 'Tasks', icon: ListChecks, desc: 'Daily kitchen task manager' },
-  { id: 'suppliers', label: 'Suppliers', short: 'Suppliers', icon: Truck, desc: 'Suppliers & delivery records' },
+  { id: 'suppliers', label: 'Suppliers & deliveries', short: 'Suppliers', icon: Truck, desc: 'Supplier list & delivery records' },
   { id: 'staff', label: 'Staff training', short: 'Staff', icon: Users, desc: 'Staff & training records' },
   { id: 'allergens', label: 'Allergen matrix', short: 'Allergens', icon: AlertTriangle, desc: 'Menu allergen register' },
   { id: 'calibration', label: 'Calibration', short: 'Calibrate', icon: Thermometer, desc: 'Thermometer calibration' },
-  { id: 'proven', label: 'Proven cooking methods', short: 'Proven', icon: FlaskConical, desc: 'Proven method audit view' },
+  { id: 'proven', label: 'Proven methods (audit view)', short: 'Proven', icon: FlaskConical, desc: 'Read-only audit view of proven cooking methods' },
   { id: 'complaints', label: 'Complaints', short: 'Complaints', icon: MessageSquareWarning, desc: 'Customer complaints' },
   { id: 'incidents', label: 'Incidents', short: 'Incidents', icon: AlertTriangle, desc: 'When things go wrong' },
   { id: 'review', label: '4-week review', short: 'Review', icon: CalendarCheck, desc: 'Periodic FCP review' },
-  { id: 'chomp', label: 'Daily checks+', short: 'Checks+', icon: ListChecks, desc: 'Receiving, pest, recall, hot holding & more' },
-  { id: 'chomp-admin', label: 'Suppliers & documents', short: 'Admin', icon: Truck, desc: 'Supplier profiles, documents, team & tasks' },
+  { id: 'chomp', label: 'Receiving & daily checks+', short: 'Checks+', icon: ListChecks, desc: 'Receiving, pest, recall, hot holding & more' },
+  { id: 'chomp-admin', label: 'Documents & admin', short: 'Admin', icon: Truck, desc: 'Documents, supplier profiles, team & task templates' },
 ];
 
 export function moduleMeta(id: Tab) {
   return MODULES.find((m) => m.id === id);
 }
 
-/** Records screen groupings. */
+/**
+ * Records screen groupings — 15 entry points in 4 collapsible sections.
+ * Overlaps merged/renamed (routes and data unchanged):
+ * - 'proven' is a read-only audit view of the same cooking-methods data as
+ *   'cooking', so it no longer gets its own row; it stays in MODULES so
+ *   search and the direct overlay route keep working.
+ * - 'suppliers' (supplier list + deliveries) vs 'chomp-admin' (documents,
+ *   supplier profile extras, team, task templates) hold different data, so
+ *   both stay, renamed to say what each actually contains.
+ * - Cleaning schedule/task templates live in 'kitchen'/'chomp-admin'; the
+ *   'cleaning' row is the completed-work log, and is labelled as such.
+ */
 export const RECORDS_GROUPS: { title: string; ids: Tab[] }[] = [
-  {
-    title: 'Daily records',
-    ids: ['temps', 'diary', 'cleaning', 'cooking', 'cooling', 'kitchen', 'chomp'],
-  },
-  {
-    title: 'Business records',
-    ids: ['suppliers', 'staff', 'allergens', 'calibration', 'proven', 'chomp-admin'],
-  },
-  {
-    title: 'Issues & reviews',
-    ids: ['incidents', 'complaints', 'review'],
-  },
+  { title: 'Daily', ids: ['diary', 'temps', 'cleaning', 'chomp'] },
+  { title: 'Food safety', ids: ['cooking', 'cooling', 'allergens', 'calibration'] },
+  { title: 'People & suppliers', ids: ['staff', 'suppliers', 'kitchen'] },
+  { title: 'Documents & incidents', ids: ['chomp-admin', 'incidents', 'complaints', 'review'] },
 ];
 
 export { MoreHorizontal } from 'lucide-react';

@@ -922,7 +922,7 @@ input[type="number"] { -moz-appearance: textfield; }
   --mock-glow:0 8px 28px rgba(20,184,166,.22);
 }
 .dark{
-  --bg:#04101f;--bg-content:#04101f;--bg-bar:rgba(4,16,31,.92);
+  --bg:#04101f;--bg-content:#04101f;--bg-bar:#04101f;
   --bg-card:#0a1a2e;--bg-sidebar:#0a1a2e;--bg-sheet:#0a1a2e;
   --bg-alt:#0e2238;--bg-input:#0e2238;--bg-check:#0e2238;--bg-hover:#12304a;
   --border:rgba(45,212,191,.18);--divider:rgba(45,212,191,.14);
@@ -943,7 +943,9 @@ body{background:radial-gradient(900px 500px at 85% -10%,rgba(20,184,166,.14),tra
 .today-gauge{background:conic-gradient(from 210deg,#0d9488,#14b8a6,#22d3ee calc(var(--pct)*1%),var(--bg-alt) 0)}
 .today-progress-fill{background:var(--mock-grad);box-shadow:0 0 12px rgba(34,211,238,.45)}
 .today-progress-track{height:10px}
-.bottom-bar{backdrop-filter:blur(14px);border-top:1px solid var(--border)}
+/* Opaque (no backdrop blur/translucency) so content never shows through or hides under the nav. */
+.bottom-bar{background:var(--bg-bar);border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 .bar-icon{width:52px;border-radius:999px}
 .bottom-bar-item{font-size:10.5px;text-transform:none;letter-spacing:.2px}
 .filter-tab.active{background:var(--mock-grad);color:#03202b;border-color:transparent}

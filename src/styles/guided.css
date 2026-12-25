@@ -20,33 +20,15 @@
 /* Stage holds the current card + the saved overlay on top of it. */
 .g-stage { position: relative; }
 
-/* ---- Queue progress: animated fill (scaleX, not width) + step dots ---- */
+/* ---- Queue progress: one thin bar (scaleX fill), count is text ---- */
 .g-progress {
-  width: 100%; height: 10px; border-radius: 999px;
+  width: 100%; height: 4px; border-radius: 999px;
   background: var(--kaio-surface-muted); overflow: hidden;
 }
 .g-progress-fill {
   height: 100%; width: 100%; border-radius: 999px; transform-origin: left center;
   background: linear-gradient(90deg, #0d9488, #14b8a6 45%, #22d3ee);
-  box-shadow: 0 0 12px rgba(34, 211, 238, 0.45);
   transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.g-dots { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
-.g-dot {
-  width: 8px; height: 8px; border-radius: 999px;
-  background: var(--kaio-surface-muted);
-  transition: transform 0.3s ease, background-color 0.3s ease, opacity 0.3s ease;
-  opacity: 0.55;
-}
-.g-dot.is-done { background: #22c55e; opacity: 1; }
-.g-dot.is-skipped { background: #f59e0b; opacity: 0.85; }
-.g-dot.is-current {
-  background: #22d3ee; opacity: 1; transform: scale(1.55);
-  animation: gDotPulse 1.4s ease-in-out infinite;
-}
-@keyframes gDotPulse {
-  0%, 100% { transform: scale(1.55); }
-  50% { transform: scale(1.9); }
 }
 
 /* ---- Temperature chips: selection pop + ripple ---- */
@@ -213,10 +195,10 @@
   .g-alert-enter, .g-alert-pulse::after, .g-icon-pulse::after,
   .g-summary-enter, .g-celebrate-badge, .g-celebrate-ring,
   .g-row-enter, .g-status-pop, .g-ready, .g-toast-enter,
-  .g-dot.is-current, .g-chip.is-bursting .g-chip-label {
+  .g-chip.is-bursting .g-chip-label {
     animation: none !important;
   }
-  .g-progress-fill, .g-dot, .g-chip, .g-unit-card, .g-status,
+  .g-progress-fill, .g-chip, .g-unit-card, .g-status,
   .g-pill, .g-equip { transition: none !important; }
   .g-tick-circle, .g-tick-check { stroke-dashoffset: 0 !important; }
   .g-tick-ring, .g-celebrate-ring, .g-ripple, .g-confetti { display: none !important; }

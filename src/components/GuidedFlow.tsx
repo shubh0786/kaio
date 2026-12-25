@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check, ChevronLeft, ClipboardCheck, PartyPopper, RotateCcw,
   SkipForward, SprayCan, Thermometer, CalendarCheck, CalendarOff,
-  Flame, Snowflake, ShieldAlert, ArrowUp, ArrowDown,
+  Flame, Snowflake, ShieldAlert, ArrowUp, ArrowDown, X,
 } from 'lucide-react';
 import { load, save } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
@@ -13,8 +13,8 @@ import { pinsEnabled, pinSessionSignOff, unsignedSignOff, type SignOff } from '.
 import { appendAudit } from '../lib/auditTrail';
 import { buildTodayTasks, computeCompliance } from '../lib/todayTasks';
 import {
-  guidedProgress, nextGuidedIndex, summariseGuided, moveWalkOrder,
-  orderUnitsByWalk, GUIDED_PERIOD_LABELS,
+  nextGuidedIndex, summariseGuided, moveWalkOrder,
+  orderUnitsByWalk,
   type DueKind, type GuidedItem, type GuidedResult,
 } from '../lib/guidedFlow';
 import { loadGuidedQueue, saveWalkOrder, snoozeGuidedItem, type LoadedGuidedQueue } from '../lib/guidedQueue';
@@ -41,6 +41,23 @@ const DUE_ICONS: Record<DueKind, typeof Flame> = {
   'chomp-group': ClipboardCheck,
 };
 
+/** Section label for the item on screen — follows the queue as it moves
+ *  (Temperatures -> Opening -> Closing ...), never the time-of-day period,
+ *  so an opening diary item is never headed "Closing checks". */
+function sectionLabel(item: GuidedItem): string {
+  switch (item.kind) {
+    case 'temp': return 'Temperatures';
+    case 'diary': return item.phase === 'opening' ? 'Opening' : 'Closing';
+    case 'cleaning': return 'Cleaning';
+    case 'review': return '4-week review';
+    case 'due':
+      return {
+        cooking: 'Cooking', cooling: 'Cooling', calibration: 'Calibration',
+        expiry: 'Expiry', 'cleaning-deep': 'Cleaning', 'chomp-group': 'Daily checks+',
+      }[item.dueKind];
+  }
+}
+
 // Summary confetti-lite: fixed burst vectors (no re-render randomness),
 // teal/cyan/green with a touch of sun-yellow. CSS-only, reduced-motion off.
 const CONFETTI = [
@@ -59,7 +76,7 @@ interface DiaryEntryShape {
 }
 
 /**
- * Guided checks: zero-nav auto-start — opening this screen goes straight
+ * Today's checks (guided): zero-nav auto-start — opening this screen goes straight
  * into the due queue (PIN first only if enabled and no live PIN session),
  * one due item per screen, tap and it saves and the next item comes up
  * automatically. No Start screen, no manual navigation. Out-of-range
@@ -125,7 +142,7 @@ export default function GuidedFlow({
   useEffect(() => () => { if (flashTimer.current) clearTimeout(flashTimer.current); }, []);
 
   const current: GuidedItem | undefined = items[index];
-  const progress = guidedProgress(index, items.length);
+  const progressLabel = `${Math.min(index + 1, items.length)}/${items.length}`;
 
   const begin = (so: SignOff, queueItems: GuidedItem[]) => {
     setSignOff(so);
@@ -345,14 +362,25 @@ export default function GuidedFlow({
   };
 
   const wrap = (children: React.ReactNode) => (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-28 md:pb-10">{children}</div>
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-4 pb-8">{children}</div>
+  );
+
+  // The one Exit for the whole flow (shell chrome is hidden in focus mode).
+  const exitRow = (right?: React.ReactNode) => (
+    <div className="flex items-center justify-between gap-3 mb-3">
+      <button type="button" onClick={onDone} aria-label="Exit today's checks"
+        className="motion-tap motion-tap--sm flex items-center gap-1 text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
+        <X size={18} /> Exit
+      </button>
+      {right}
+    </div>
   );
 
   // ---- Closed today: no queue ----
   if (closed) {
     return wrap(
       <AlertBanner variant="info" title="Closed today — checks paused" icon={CalendarOff}>
-        No guided checks while the venue is marked closed. Reopen the day on Today if you're trading.
+        No checks while the venue is marked closed. Reopen the day on Today if you're trading.
         <div className="mt-3"><Button size="md" onClick={onDone}>Back to Today</Button></div>
       </AlertBanner>,
     );
@@ -360,13 +388,16 @@ export default function GuidedFlow({
 
   if (!units.length && !queue.items.length && phase !== 'summary') {
     return wrap(
-      <EmptyState
-        icon={Thermometer}
-        title="No equipment set up"
-        description="Add fridges and freezers first, then guided checks will walk you through them one by one."
-        actionLabel="Set up temperatures"
-        onAction={onManageUnits}
-      />,
+      <>
+        {exitRow()}
+        <EmptyState
+          icon={Thermometer}
+          title="No equipment set up"
+          description="Add fridges and freezers first, then today's checks will walk you through them one by one."
+          actionLabel="Set up temperatures"
+          onAction={onManageUnits}
+        />
+      </>,
     );
   }
 
@@ -374,7 +405,7 @@ export default function GuidedFlow({
   if (phase === 'pin') {
     return wrap(
       <PinSignOff
-        title="Sign in for guided checks"
+        title="Sign in for today's checks"
         onSigned={(so) => begin(so, pendingItems.current)}
         onCancel={onDone}
       />,
@@ -383,9 +414,12 @@ export default function GuidedFlow({
 
   if (phase === 'boot') {
     return wrap(
-      <p className="text-sm text-center py-10" style={{ color: 'var(--text-muted)' }}>
-        Loading {GUIDED_PERIOD_LABELS[queue.period].toLowerCase()}…
-      </p>,
+      <>
+        {exitRow()}
+        <p className="text-sm text-center py-10" style={{ color: 'var(--text-muted)' }}>
+          Loading today&apos;s checks…
+        </p>
+      </>,
     );
   }
 
@@ -396,7 +430,7 @@ export default function GuidedFlow({
     return (
       <CorrectiveActionScreen
         title={`${current.unit.name} is outside safe range`}
-        detail={`${rec?.temperature ?? ''}°C is outside ${current.unit.minTemp}°C – ${current.unit.maxTemp}°C for ${current.unit.name}. Finish this, then guided checks continue automatically.`}
+        detail={`${rec?.temperature ?? ''}°C is outside ${current.unit.minTemp}°C – ${current.unit.maxTemp}°C for ${current.unit.name}. Finish this, then today's checks continue automatically.`}
         module="temps"
         refId={`${current.unit.id}-${today}`}
         handledBy={signOff?.staffName || recorder}
@@ -417,7 +451,7 @@ export default function GuidedFlow({
     const secs = elapsed % 60;
     return wrap(
       <Card size="lg" className="g-summary-enter">
-        <div className="flex flex-col items-center text-center gap-3 py-4">
+        <div className="flex flex-col items-center text-center gap-3 py-3">
           <span className="g-celebrate">
             <span className="g-celebrate-ring" aria-hidden="true" />
             {s.skipped === 0 && CONFETTI.map(([x, y, r, colour], i) => (
@@ -439,7 +473,7 @@ export default function GuidedFlow({
             </span>
           </span>
           <h2 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>
-            {results.length === 0 ? 'All done today' : s.skipped === 0 ? 'All done!' : 'Guided checks finished'}
+            {results.length === 0 ? 'All done today' : s.skipped === 0 ? 'All done!' : "Today's checks finished"}
           </h2>
           {queue.nextDueLabel && (
             <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Next due: {queue.nextDueLabel}</p>
@@ -501,7 +535,7 @@ export default function GuidedFlow({
               Fridge walk order
             </summary>
             <p className="text-xs mt-1 mb-2" style={{ color: 'var(--text-muted)' }}>
-              The order fridges come up in guided checks — set it to the order
+              The order fridges come up in today's checks — set it to the order
               staff walk past them. Default is setup order.
             </p>
             <div className="space-y-1">
@@ -546,56 +580,31 @@ export default function GuidedFlow({
 
   return wrap(
     <div>
-      <div className="flex items-center justify-between mb-2">
-        <button
-          type="button"
-          onClick={undoLast}
-          disabled={index === 0}
-          className="text-sm font-semibold flex items-center gap-1"
-          style={{ color: index === 0 ? 'var(--text-faint)' : 'var(--navy)' }}
-        >
-          <ChevronLeft size={16} /> Back / undo
-        </button>
-        <p className="text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
-          {GUIDED_PERIOD_LABELS[queue.period]} · {progress.label}
-        </p>
-        <button type="button" onClick={skip} className="text-sm font-semibold flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
-          Skip <SkipForward size={16} />
-        </button>
-      </div>
-      <div className={`g-progress ${items.length > 1 && items.length <= 16 ? 'mb-2' : 'mb-4'}`} role="progressbar" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={index + (flash ? 1 : 0)} aria-label={progress.label}>
+      {exitRow(
+        <p className="text-sm font-semibold text-right" style={{ color: 'var(--text-muted)' }}>
+          Today&apos;s checks · {sectionLabel(current)}{' '}
+          <span style={{ color: 'var(--text-faint)' }}>{progressLabel}</span>
+        </p>,
+      )}
+      <div className="g-progress mb-4" role="progressbar" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={index + (flash ? 1 : 0)} aria-label={`Check ${progressLabel}`}>
         <div
           className="g-progress-fill"
           style={{ transform: `scaleX(${items.length ? (index + (flash ? 1 : 0)) / items.length : 1})` }}
         />
       </div>
-      {items.length > 1 && items.length <= 16 && (
-        <div className="g-dots mb-4" aria-hidden="true">
-          {items.map((item, i) => {
-            const done = results.find((r) => r.itemId === item.id);
-            const state = i === index && !flash ? 'is-current'
-              : done?.outcome === 'skipped' ? 'is-skipped'
-              : done || i < index ? 'is-done' : '';
-            return <span key={item.id} className={`g-dot ${state}`} />;
-          })}
-        </div>
-      )}
 
       <div className="g-stage">
       {current.kind === 'temp' ? (
         <Card key={current.id} size="lg" className={dir === 'back' ? 'g-slide-back' : 'g-slide-fwd'}>
           {(() => { const photo = photoForUnitName(current.unit.name); return (
-            <div className="relative overflow-hidden rounded-2xl mb-4" style={{ aspectRatio: '21 / 9' }}>
+            <div className="relative overflow-hidden rounded-2xl mb-3" style={{ aspectRatio: '21 / 9' }}>
               <img src={photo.src} alt={`${current.unit.name}: ${photo.alt}`} loading="lazy" decoding="async"
                 className="absolute inset-0 w-full h-full object-cover" />
               <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, transparent 55%, rgba(6, 42, 52, 0.45))' }} />
             </div>
           ); })()}
-          <div className="text-center mb-4">
-            <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-faint)' }}>
-              Tap the temperature — it saves by itself
-            </p>
-            <h2 className="font-bold tracking-tight" style={{ fontSize: 34, color: 'var(--text)', lineHeight: 1.15 }}>
+          <div className="text-center mb-3">
+            <h2 className="font-bold tracking-tight" style={{ fontSize: 32, color: 'var(--text)', lineHeight: 1.15 }}>
               {current.unit.name}
             </h2>
             <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
@@ -654,50 +663,35 @@ export default function GuidedFlow({
         </Card>
       ) : current.kind === 'diary' ? (
         <Card key={current.id} size="lg" className={dir === 'back' ? 'g-slide-back' : 'g-slide-fwd'}>
-          <div className="flex flex-col items-center text-center gap-3 py-4">
+          <div className="flex flex-col items-center text-center gap-3 py-3">
             <span className="task-card-icon" style={{ width: 52, height: 52, background: 'rgba(10,94,94,0.12)', color: 'var(--navy)' }}>
               <ClipboardCheck size={26} />
             </span>
-            <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-faint)' }}>
-              Daily diary — {current.phase}
-            </p>
             <h2 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>{current.label}</h2>
           </div>
-          <div className="space-y-2">
-            <Button block size="lg" icon={Check} onClick={() => diaryYes(current)}>Yes — done</Button>
-            <Button block size="lg" variant="secondary" onClick={skip}>Not yet — skip</Button>
-          </div>
+          <Button block size="lg" icon={Check} onClick={() => diaryYes(current)}>Yes — done</Button>
         </Card>
       ) : current.kind === 'cleaning' ? (
         <Card key={current.id} size="lg" className={dir === 'back' ? 'g-slide-back' : 'g-slide-fwd'}>
-          <div className="flex flex-col items-center text-center gap-3 py-4">
+          <div className="flex flex-col items-center text-center gap-3 py-3">
             <span className="task-card-icon" style={{ width: 52, height: 52, background: 'rgba(10,94,94,0.12)', color: 'var(--navy)' }}>
               <SprayCan size={26} />
             </span>
             <h2 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>Cleaning done today?</h2>
             <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Tap yes and it logs today's cleaning, then you're finished.</p>
           </div>
-          <div className="space-y-2">
-            <Button block size="lg" icon={Check} onClick={cleaningYes}>Yes — cleaning done</Button>
-            <Button block size="lg" variant="secondary" onClick={skip}>Not yet — skip</Button>
-          </div>
+          <Button block size="lg" icon={Check} onClick={cleaningYes}>Yes — cleaning done</Button>
         </Card>
       ) : current.kind === 'due' ? (
         <Card key={current.id} size="lg" className={dir === 'back' ? 'g-slide-back' : 'g-slide-fwd'}>
-          <div className="flex flex-col items-center text-center gap-3 py-4">
+          <div className="flex flex-col items-center text-center gap-3 py-3">
             <span className="task-card-icon g-icon-pulse" style={{ width: 52, height: 52, background: 'rgba(245,158,11,0.12)', color: '#f59e0b' }}>
               {(() => { const Icon = DUE_ICONS[current.dueKind]; return <Icon size={26} />; })()}
             </span>
-            <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-faint)' }}>
-              Also due
-            </p>
             <h2 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>{current.label}</h2>
             <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{current.detail}</p>
           </div>
-          <div className="space-y-2">
-            <Button block size="lg" onClick={() => onOpenModule(current.tab as Tab)}>Open</Button>
-            <Button block size="lg" variant="secondary" onClick={skip}>Skip for today</Button>
-          </div>
+          <Button block size="lg" onClick={() => onOpenModule(current.tab as Tab)}>Open</Button>
         </Card>
       ) : (
         <Card key={current.id} size="lg" className={dir === 'back' ? 'g-slide-back' : 'g-slide-fwd'}>
@@ -707,13 +701,10 @@ export default function GuidedFlow({
             </span>
             <h2 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>4-week review overdue</h2>
             <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-              {current.daysOverdue} days since the last review. This one needs the full form — open it now or skip for today.
+              {current.daysOverdue} days since the last review. This one needs the full form — open it now, or skip it below.
             </p>
           </div>
-          <div className="space-y-2">
-            <Button block size="lg" onClick={() => onOpenModule('review')}>Open 4-week review</Button>
-            <Button block size="lg" variant="secondary" onClick={skip}>Skip for today</Button>
-          </div>
+          <Button block size="lg" onClick={() => onOpenModule('review')}>Open 4-week review</Button>
         </Card>
       )}
       {flash && (
@@ -729,6 +720,20 @@ export default function GuidedFlow({
           <p className="g-saved-sub">Next one coming up…</p>
         </div>
       )}
+      </div>
+      <div className="sticky bottom-4 z-10 flex items-center justify-between gap-3 mt-4 px-1">
+        {index > 0 && results.length > 0 ? (
+          <button type="button" onClick={undoLast}
+            className="motion-tap flex items-center gap-1 rounded-full px-4 py-2.5 text-sm font-semibold"
+            style={{ color: 'var(--navy)', background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+            <ChevronLeft size={16} /> Back / undo
+          </button>
+        ) : <span />}
+        <button type="button" onClick={skip} aria-label={current.kind === 'due' || current.kind === 'review' ? 'Skip for today' : 'Skip'}
+          className="motion-tap flex items-center gap-1 rounded-full px-4 py-2.5 text-sm font-semibold"
+          style={{ color: 'var(--text-muted)', background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+          Skip <SkipForward size={16} />
+        </button>
       </div>
     </div>,
   );

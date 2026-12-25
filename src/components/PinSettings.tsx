@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Lock, ShieldCheck, Trash2 } from 'lucide-react';
-import { Card, SectionTitle } from './ui/Card';
 import { Button } from './ui/Button';
 import {
   clearPinSession, getPinSession, hasPinFor, isValidPin, pinSessionMinutes,
@@ -64,9 +63,7 @@ export default function PinSettings({ recorder }: { recorder: string }) {
   };
 
   return (
-    <section className="mb-6">
-      <SectionTitle className="mb-3">PIN sign-off</SectionTitle>
-      <Card size="lg">
+    <div>
         <div className="flex items-center gap-3 mb-3">
           <span className="record-card-icon" style={{ background: 'rgba(22,163,74,0.12)', color: 'var(--navy)' }}>
             <ShieldCheck size={18} />
@@ -74,8 +71,7 @@ export default function PinSettings({ recorder }: { recorder: string }) {
           <div className="flex-1">
             <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Require PIN to sign records</p>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Staff confirm temperature and corrective-action records with a 4-digit PIN.
-              Optional — records keep working without it.
+              Optional 4-digit PIN to sign temperature and corrective-action records.
             </p>
           </div>
           <button
@@ -105,11 +101,14 @@ export default function PinSettings({ recorder }: { recorder: string }) {
                 ))}
               </select>
             </div>
-            <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-              Enter the PIN once, then guided checks, the chiller grid and quick
-              temp checks sign as that person until this much inactivity, you lock
-              it, or the app session ends. On a shared device, lock it when handing over.
-            </p>
+            <details className="mt-1">
+              <summary className="text-xs cursor-pointer" style={{ color: 'var(--text-muted)' }}>How the PIN session works</summary>
+              <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                Enter the PIN once, then guided checks, the chiller grid and quick
+                temp checks sign as that person until this much inactivity, you lock
+                it, or the app session ends. On a shared device, lock it when handing over.
+              </p>
+            </details>
             {session ? (
               <div className="flex items-center gap-2 mt-2">
                 <p className="flex-1 text-sm" style={{ color: 'var(--text)' }}>
@@ -169,11 +168,13 @@ export default function PinSettings({ recorder }: { recorder: string }) {
         )}
 
         {msg && <p className="text-sm mt-3" style={{ color: 'var(--text-muted)' }}>{msg}</p>}
-        <p className="text-xs mt-3" style={{ color: 'var(--text-faint)' }}>
-          PINs are stored only as salted hashes on this device. They show who signed a record,
-          but they are not a login — anyone with the device could clear app data.
-        </p>
-      </Card>
-    </section>
+        <details className="mt-3">
+          <summary className="text-xs cursor-pointer" style={{ color: 'var(--text-faint)' }}>About PIN storage</summary>
+          <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>
+            PINs are stored only as salted hashes on this device. They show who signed a record,
+            but they are not a login — anyone with the device could clear app data.
+          </p>
+        </details>
+    </div>
   );
 }
