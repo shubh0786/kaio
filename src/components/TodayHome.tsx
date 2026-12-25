@@ -25,6 +25,7 @@ export default function TodayHome({
   onGuided,
   onChillerGrid,
   onBackup,
+  onHQ,
 }: {
   recorder: string;
   onOpen: (tab: Tab) => void;
@@ -32,6 +33,7 @@ export default function TodayHome({
   onGuided: () => void;
   onChillerGrid: () => void;
   onBackup: () => void;
+  onHQ?: () => void;
 }) {
   const today = format(new Date(), 'yyyy-MM-dd');
   const [, setClosedTick] = useState(0);
@@ -54,6 +56,7 @@ export default function TodayHome({
         {recorder ? `Hi, ${recorder}` : "Today's compliance"}
       </h1>
 
+      {onHQ && (<button onClick={onHQ} className="card w-full p-4 mb-4 flex items-center gap-3 text-left"><span className="task-card-icon" style={{background:'var(--mock-grad-soft)',color:'var(--navy)'}}><ListChecks size={20}/></span><span className="flex-1"><span className="block text-sm font-bold" style={{color:'var(--text)'}}>Franchise HQ</span><span className="block text-xs" style={{color:'var(--text-muted)'}}>Network overview, store scores & alerts (demo)</span></span><ArrowRight size={18} style={{color:'var(--navy)'}}/></button>)}
       <SearchBox onHit={(h) => (h.id === 'chiller-grid' ? onChillerGrid() : onOpen(h.id))} />
 
       {(bk.never || bk.stale) && (

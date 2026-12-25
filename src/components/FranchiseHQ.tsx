@@ -1,0 +1,86 @@
+import { useState } from 'react';
+import { AlertTriangle, Store, Thermometer, SprayCan, ClipboardCheck, ChevronRight } from 'lucide-react';
+
+/* Franchise HQ dashboard — mock design. Demo/local data only until cloud
+   multi-site lands; clearly labelled, never mixed with real records. */
+const STORES = [
+  { name: 'Majestic Tea Bar — Whangaparāoa', area: 'Hibiscus Coast', score: 96, readiness: 98, verifier: 'Sarah L. · Today 11:00', trend: '+3%' },
+  { name: 'Majestic Café — Orewa', area: 'Hibiscus Coast', score: 81, readiness: 76, verifier: 'James T. · Today 14:00', trend: '+1%' },
+  { name: 'Majestic Café — Albany', area: 'North Shore', score: 62, readiness: 54, verifier: 'Mia R. · Not started', trend: '-9%' },
+  { name: 'Majestic Café — Takapuna', area: 'North Shore', score: 89, readiness: 92, verifier: 'Alex K. · Tomorrow 10:30', trend: '+2%' },
+  { name: 'Majestic Café — Silverdale', area: 'Hibiscus Coast', score: 74, readiness: 71, verifier: 'Sam P. · Tomorrow 13:00', trend: '-2%' },
+];
+const ALERTS = [
+  { icon: Thermometer, title: 'Temp log overdue', sub: 'Majestic Café — Albany · Due 07:00 today', tag: 'CRITICAL', cls: 'badge-danger', ago: '2h ago' },
+  { icon: SprayCan, title: 'Cleaning checklist missed', sub: 'Majestic Café — Takapuna · Due yesterday 22:00', tag: 'MISSED', cls: 'badge-warn', ago: '18h ago' },
+  { icon: ClipboardCheck, title: 'Verifier check not started', sub: 'Majestic Café — Albany · Assigned to Mia R.', tag: 'OVERDUE', cls: 'badge-warn', ago: '5h ago' },
+];
+const tone = (s: number) => (s >= 85 ? '#22c55e' : s >= 70 ? '#f59e0b' : '#ef4444');
+
+export default function FranchiseHQ() {
+  const [filter, setFilter] = useState<'all' | 'good' | 'risk' | 'critical'>('all');
+  const stores = STORES.filter((s) => filter === 'all' || (filter === 'good' ? s.score >= 85 : filter === 'risk' ? s.score >= 70 && s.score < 85 : s.score < 70));
+  const avg = Math.round(STORES.reduce((a, s) => a + s.score, 0) / STORES.length);
+  return (
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-28 md:pb-10">
+      <p className="text-[11px] font-bold tracking-[0.14em] uppercase" style={{ color: 'var(--navy)' }}>Franchise HQ · Demo data</p>
+      <h1 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--text)' }}>Network overview</h1>
+      <p className="text-sm mb-1" style={{ color: 'var(--text-muted)' }}>Across {STORES.length} cafés</p>
+      <p className="text-xs mb-5" style={{ color: 'var(--text-faint)' }}>Preview with sample stores — live multi-site data arrives with Kaio Cloud. Your real records are not shown here.</p>
+
+      <div className="grid grid-cols-3 gap-3 mb-6">
+        <div className="card p-4 flex items-center gap-3">
+          <div className="today-gauge" style={{ width: 72, height: 72, ['--pct' as string]: avg }}>
+            <div className="today-gauge-inner" style={{ inset: 7 }}><span className="today-gauge-pct" style={{ fontSize: 17 }}>{avg}%</span></div>
+          </div>
+          <div><p className="text-sm font-bold" style={{ color: 'var(--text)' }}>Network</p><p className="text-xs" style={{ color: 'var(--text-muted)' }}>Compliance</p></div>
+        </div>
+        <div className="card p-4">
+          <p className="flex items-center gap-2 text-2xl font-bold" style={{ color: 'var(--text)' }}><AlertTriangle size={22} color="#ef4444" />{ALERTS.length}</p>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Open alerts</p><p className="text-xs font-semibold" style={{ color: '#ef4444' }}>1 critical</p>
+        </div>
+        <div className="card p-4">
+          <p className="flex items-center gap-2 text-2xl font-bold" style={{ color: 'var(--text)' }}><Store size={22} />{STORES.length}</p>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Café stores</p><p className="text-xs font-semibold" style={{ color: 'var(--navy)' }}>2 need attention</p>
+        </div>
+      </div>
+
+      <h2 className="text-base font-bold mb-3" style={{ color: 'var(--text)' }}>● Alerts — Missed checks</h2>
+      <div className="flex flex-col gap-2 mb-6">
+        {ALERTS.map((a) => (
+          <div key={a.title} className="card p-4 flex items-center gap-3">
+            <span className="task-card-icon" style={{ background: 'var(--kaio-danger-bg)', color: 'var(--kaio-danger-text)' }}><a.icon size={20} /></span>
+            <div className="flex-1 min-w-0"><p className="text-sm font-bold" style={{ color: 'var(--text)' }}>{a.title}</p><p className="text-xs" style={{ color: 'var(--text-muted)' }}>{a.sub}</p></div>
+            <div className="text-right"><span className={`status-badge ${a.cls}`}>{a.tag}</span><p className="text-[11px] mt-1" style={{ color: 'var(--text-faint)' }}>{a.ago}</p></div>
+          </div>
+        ))}
+      </div>
+
+      <h2 className="text-base font-bold mb-3" style={{ color: 'var(--text)' }}>Café stores</h2>
+      <div className="filter-tabs mb-3">
+        {([['all', 'All'], ['good', '● Compliant'], ['risk', '● At risk'], ['critical', '● Critical']] as const).map(([id, label]) => (
+          <button key={id} onClick={() => setFilter(id)} className={`filter-tab ${filter === id ? 'active' : ''}`}>{label}</button>
+        ))}
+      </div>
+      <div className="flex flex-col gap-3">
+        {stores.map((s) => (
+          <div key={s.name} className="card p-4">
+            <div className="flex items-start gap-3">
+              <div className="flex-1 min-w-0">
+                <p className="text-[15px] font-bold truncate" style={{ color: 'var(--text)' }}>{s.name}</p>
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{s.area} · <span style={{ color: s.trend.startsWith('+') ? '#22c55e' : '#ef4444' }}>{s.trend}</span></p>
+              </div>
+              <div className="text-center px-3 py-1.5 rounded-xl" style={{ background: tone(s.score), color: '#fff' }}>
+                <p className="text-lg font-extrabold leading-none">{s.score}</p><p className="text-[9px] font-bold tracking-wider">SCORE</p>
+              </div>
+            </div>
+            <div className="flex justify-between text-xs mt-3 mb-1"><span style={{ color: 'var(--navy)' }}>Verifier readiness</span><span className="font-bold" style={{ color: 'var(--text)' }}>{s.readiness}%</span></div>
+            <div className="today-progress-track"><div className="today-progress-fill" style={{ width: `${s.readiness}%`, background: tone(s.score) }} /></div>
+            <p className="flex items-center gap-1 text-xs mt-3" style={{ color: 'var(--text-muted)' }}>Verifier: {s.verifier}<ChevronRight size={14} className="ml-auto" /></p>
+          </div>
+        ))}
+        {stores.length === 0 && <p className="text-sm" style={{ color: 'var(--text-muted)' }}>No stores in this group.</p>}
+      </div>
+    </div>
+  );
+}

@@ -13,6 +13,7 @@ import TodayTasks from './components/TodayTasks';
 import QuickTempCheck from './components/QuickTempCheck';
 import ChillerGrid from './components/ChillerGrid';
 import GuidedFlow from './components/GuidedFlow';
+import FranchiseHQ from './components/FranchiseHQ';
 import { exitDemoMode, isDemoVenueActive } from './lib/demoMode';
 import { loadGuidedQueue } from './lib/guidedQueue';
 import RecordsHome from './components/RecordsHome';
@@ -61,7 +62,7 @@ function App() {
     return routeView || 'today';
   });
   const [recorder, setRecorder] = useState(() => loadStr(STORAGE_KEYS.recorder));
-  const [dark, setDark] = useState(() => loadStr(STORAGE_KEYS.theme) === 'dark');
+  const [dark, setDark] = useState(() => loadStr(STORAGE_KEYS.theme) !== 'light'); // mock direction: deep-navy dark by default
   const [themeAnim, setThemeAnim] = useState(false);
   const [animTarget, setAnimTarget] = useState(false);
   const [showExport, setShowExport] = useState(false);
@@ -143,15 +144,16 @@ function App() {
   const isQuickTemp = view === 'quick-temp';
   const isChillerGrid = view === 'chiller-grid';
   const isGuided = view === 'guided';
-  const isDetail = isModule || isChecks || isQuickTemp || isChillerGrid || isGuided;
+  const isHQ = view === 'hq';
+  const isDetail = isModule || isChecks || isQuickTemp || isChillerGrid || isGuided || isHQ;
   const meta = isModule ? moduleMeta(view as Tab) : undefined;
-  const detailTitle = isChecks ? "Today's checks" : isQuickTemp ? 'Quick check' : isChillerGrid ? 'Chiller grid' : isGuided ? 'Guided checks' : meta?.label;
-  const backTarget = isChecks || isQuickTemp || isChillerGrid || isGuided ? 'today' : isModule && DAILY_MODULES.includes(view as Tab) ? 'today' : 'records';
+  const detailTitle = isChecks ? "Today's checks" : isQuickTemp ? 'Quick check' : isChillerGrid ? 'Chiller grid' : isGuided ? 'Guided checks' : isHQ ? 'Franchise HQ' : meta?.label;
+  const backTarget = isChecks || isQuickTemp || isChillerGrid || isGuided || isHQ ? 'today' : isModule && DAILY_MODULES.includes(view as Tab) ? 'today' : 'records';
 
   const renderArea = () => {
     switch (area) {
       case 'today':
-        return <TodayHome recorder={recorder} onOpen={openModule} onChecks={() => go('checks')} onGuided={() => go('guided')} onChillerGrid={() => go('chiller-grid')} onBackup={() => setShowExport(true)} />;
+        return <TodayHome recorder={recorder} onOpen={openModule} onChecks={() => go('checks')} onGuided={() => go('guided')} onChillerGrid={() => go('chiller-grid')} onBackup={() => setShowExport(true)} onHQ={() => go('hq')} />;
       case 'records':
         return <RecordsHome onOpen={openModule} onChillerGrid={() => go('chiller-grid')} />;
       case 'verify':
@@ -317,6 +319,8 @@ function App() {
             <QuickTempCheck recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} />
           ) : isChillerGrid ? (
             <ChillerGrid recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} />
+          ) : isHQ ? (
+            <FranchiseHQ />
           ) : isGuided ? (
             <GuidedFlow recorder={recorder} onDone={() => go('today')} onManageUnits={() => go('temps')} onOpenModule={openModule} />
           ) : isModule ? (
