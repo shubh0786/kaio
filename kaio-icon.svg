@@ -1,15 +1,5 @@
-<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
-  <title id="title">Kaio</title>
-  <desc id="desc">A modern raised food storehouse, inspired by the pātaka kai, with crossed roof boards and an ochre tick inside.</desc>
-  <rect width="512" height="512" rx="116" fill="#17594C"/>
-  <g transform="translate(0 -14)">
-    <g stroke="#F4EFE6" stroke-width="30" stroke-linecap="round">
-      <path d="M104 252L276 114"/>
-      <path d="M408 252L236 114"/>
-    </g>
-    <path d="M164 250L256 176L348 250V360H164Z" fill="#F4EFE6" stroke="#F4EFE6" stroke-width="16" stroke-linejoin="round"/>
-    <rect x="240" y="360" width="32" height="58" fill="#F4EFE6"/>
-    <path d="M214 428H298" stroke="#F4EFE6" stroke-width="18" stroke-linecap="round"/>
-    <path d="M214 304L244 333L300 276" stroke="#C4532F" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="108" fill="#16a34a"/>
+  <text x="256" y="310" text-anchor="middle" font-family="Poppins, system-ui, sans-serif" font-weight="700" font-size="220" fill="white" letter-spacing="-8">kaio</text>
+  <path d="M295 115 L310 145 L340 110" stroke="#86efac" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
 </svg>
