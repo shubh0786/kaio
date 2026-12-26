@@ -27,7 +27,7 @@ const ALLERGEN_OPTIONS: Allergen[] = [
 ];
 
 const DIETARY_OPTIONS: DietaryTag[] = [
-  'vegan', 'vegetarian', 'halal-friendly', 'gluten-free', 'dairy-free',
+  'vegan', 'vegetarian', 'gluten-free', 'dairy-free',
   'nut-free', 'spicy', 'caffeine', 'kids',
 ];
 
@@ -35,7 +35,6 @@ const LABELS: Record<string, string> = {
   egg: 'Eggs',
   peanut: 'Peanuts',
   'tree-nut': 'Tree nuts',
-  'halal-friendly': 'Halal-friendly',
 };
 
 const DEFAULT_CATEGORIES = [

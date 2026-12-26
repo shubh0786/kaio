@@ -289,7 +289,7 @@ test('i18n: every language has greeting, filters, warning and templates', () => 
     assert.ok(s.warningShort.length > 0, id);
     assert.ok(s.examples.length >= 4, id);
     for (const filterId of ['gluten-free', 'dairy-free', 'nut-free', 'vegan',
-      'vegetarian', 'halal-friendly', 'kids', 'no-caffeine']) {
+      'vegetarian', 'kids', 'no-caffeine']) {
       assert.ok(s.filters[filterId]?.length > 0, `${id} ${filterId}`);
     }
     for (const key of ['gluten', 'dairy', 'egg', 'peanut', 'tree-nut', 'soy',

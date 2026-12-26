@@ -35,7 +35,6 @@ export const QUICK_FILTERS: QuickFilter[] = [
   { id: 'nut-free', allergenFree: ['peanut', 'tree-nut'], dietary: ['nut-free'] },
   { id: 'vegan', dietary: ['vegan'] },
   { id: 'vegetarian', dietary: ['vegetarian'] },
-  { id: 'halal-friendly', dietary: ['halal-friendly'] },
   { id: 'kids', dietary: ['kids'] },
   { id: 'no-caffeine', excludeCaffeine: true },
 ];

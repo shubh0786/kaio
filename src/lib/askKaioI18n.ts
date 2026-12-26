@@ -133,8 +133,7 @@ const EN: AskStrings = {
     'with the kitchen or staff before ordering.',
   filters: {
     'gluten-free': 'Gluten-free', 'dairy-free': 'Dairy-free', 'nut-free': 'Nut-free',
-    vegan: 'Vegan', vegetarian: 'Vegetarian', 'halal-friendly': 'Halal-friendly',
-    kids: 'Kids', 'no-caffeine': 'No caffeine',
+    vegan: 'Vegan', vegetarian: 'Vegetarian', kids: 'Kids', 'no-caffeine': 'No caffeine',
   },
   matchingItems: 'Matching items',
   approvedMenu: 'Approved menu',
@@ -161,8 +160,7 @@ const EN: AskStrings = {
     lupin: 'Lupin', sulphites: 'Sulphites',
   },
   dietary: {
-    vegan: 'Vegan', vegetarian: 'Vegetarian', 'halal-friendly': 'Halal-friendly',
-    'gluten-free': 'Gluten-free', 'dairy-free': 'Dairy-free', 'nut-free': 'Nut-free',
+    vegan: 'Vegan', vegetarian: 'Vegetarian', 'gluten-free': 'Gluten-free', 'dairy-free': 'Dairy-free', 'nut-free': 'Nut-free',
     spicy: 'Spicy', caffeine: 'Contains caffeine', kids: 'Kids',
   },
   noApprovedAnswer: 'There are no approved menu items to show yet — please ask the staff what is available today.',
@@ -178,7 +176,7 @@ const EN: AskStrings = {
   containsNoneAnswer: 'No approved menu item lists {list} as an allergen, but please still check with the staff.',
   helpAnswer:
     'I can help with the approved menu — try asking for vegan, vegetarian, ' +
-    'halal-friendly, gluten-free, dairy-free or nut-free options, a category ' +
+    'gluten-free, dairy-free or nut-free options, a category ' +
     '({categories}), nutrition/calories, what can be made without an ' +
     'ingredient, or about a specific item by name.',
   noMatchAnswer: 'I could not find an approved menu item{wanted}. Please ask the staff — they may be able to adapt something for you.',
@@ -232,8 +230,7 @@ const MI: AskStrings = {
     'kino tōu, kōrero ki te kīhini, ki ngā kaimahi rānei i mua i te ota.',
   filters: {
     'gluten-free': 'Kore gluten', 'dairy-free': 'Kore miraka', 'nut-free': 'Kore nati',
-    vegan: 'Kore hua kararehe', vegetarian: 'Kore mīti', 'halal-friendly': 'E pai ana mō te halal',
-    kids: 'Mō ngā tamariki', 'no-caffeine': 'Kore caffeine',
+    vegan: 'Kore hua kararehe', vegetarian: 'Kore mīti', kids: 'Mō ngā tamariki', 'no-caffeine': 'Kore caffeine',
   },
   matchingItems: 'Ngā kai e hāngai ana',
   approvedMenu: 'Tahua kua whakaaetia',
@@ -260,8 +257,7 @@ const MI: AskStrings = {
     lupin: 'lupin', sulphites: 'sulphites',
   },
   dietary: {
-    vegan: 'kore hua kararehe', vegetarian: 'kore mīti', 'halal-friendly': 'e pai ana mō te halal',
-    'gluten-free': 'kore gluten', 'dairy-free': 'kore miraka', 'nut-free': 'kore nati',
+    vegan: 'kore hua kararehe', vegetarian: 'kore mīti', 'gluten-free': 'kore gluten', 'dairy-free': 'kore miraka', 'nut-free': 'kore nati',
     spicy: 'kikini', caffeine: 'kei roto te caffeine', kids: 'mō ngā tamariki',
   },
   noApprovedAnswer: 'Kāore anō he kai kua whakaaetia hei whakaatu — pātai ki ngā kaimahi he aha ngā kai o tēnei rā.',
@@ -277,7 +273,7 @@ const MI: AskStrings = {
   containsNoneAnswer: 'Kāore he kai kua whakaaetia e rārangi ana i te {list} hei pāwera, engari kōrero tonu ki ngā kaimahi.',
   helpAnswer:
     'Ka taea e au te āwhina mō te tahua kua whakaaetia — pātai mō ngā kai kore ' +
-    'hua kararehe, kore mīti, e pai ana mō te halal, kore gluten, kore miraka, ' +
+    'hua kararehe, kore mīti, kore gluten, kore miraka, ' +
     'kore nati rānei, mō tētahi wāhanga ({categories}), mō te taiora/kaora, mō ' +
     'ngā kai ka taea te hanga kore tētahi whakauru, mō tētahi kai ā-ingoa rānei.',
   noMatchAnswer: 'Kāore i kitea he kai kua whakaaetia{wanted}. Pātai ki ngā kaimahi — tērā pea ka taea e rātou te whakarerekē tētahi kai mōu.',
@@ -334,8 +330,7 @@ const ES: AskStrings = {
     'alergia grave consulta con la cocina o el personal antes de pedir.',
   filters: {
     'gluten-free': 'Sin gluten', 'dairy-free': 'Sin lácteos', 'nut-free': 'Sin frutos secos',
-    vegan: 'Vegano', vegetarian: 'Vegetariano', 'halal-friendly': 'Apto halal',
-    kids: 'Niños', 'no-caffeine': 'Sin cafeína',
+    vegan: 'Vegano', vegetarian: 'Vegetariano', kids: 'Niños', 'no-caffeine': 'Sin cafeína',
   },
   matchingItems: 'Platos que coinciden',
   approvedMenu: 'Menú aprobado',
@@ -362,8 +357,7 @@ const ES: AskStrings = {
     lupin: 'altramuz', sulphites: 'sulfitos',
   },
   dietary: {
-    vegan: 'vegano', vegetarian: 'vegetariano', 'halal-friendly': 'apto halal',
-    'gluten-free': 'sin gluten', 'dairy-free': 'sin lácteos', 'nut-free': 'sin frutos secos',
+    vegan: 'vegano', vegetarian: 'vegetariano', 'gluten-free': 'sin gluten', 'dairy-free': 'sin lácteos', 'nut-free': 'sin frutos secos',
     spicy: 'picante', caffeine: 'contiene cafeína', kids: 'para niños',
   },
   noApprovedAnswer: 'Aún no hay platos aprobados para mostrar — pregunta al personal qué hay hoy.',
@@ -379,7 +373,7 @@ const ES: AskStrings = {
   containsNoneAnswer: 'Ningún plato aprobado indica {list} como alérgeno, pero consulta igualmente con el personal.',
   helpAnswer:
     'Puedo ayudar con el menú aprobado — pregunta por opciones veganas, ' +
-    'vegetarianas, aptas halal, sin gluten, sin lácteos o sin frutos secos, ' +
+    'vegetarianas, sin gluten, sin lácteos o sin frutos secos, ' +
     'una categoría ({categories}), nutrición/calorías, qué se puede hacer ' +
     'sin un ingrediente, o un plato por su nombre.',
   noMatchAnswer: 'No encontré un plato aprobado{wanted}. Pregunta al personal — quizá puedan adaptar algo para ti.',
@@ -433,8 +427,7 @@ const HI: AskStrings = {
     'पहले किचन या स्टाफ़ से पूछें।',
   filters: {
     'gluten-free': 'ग्लूटेन-मुक्त', 'dairy-free': 'डेयरी-मुक्त', 'nut-free': 'नट-मुक्त',
-    vegan: 'वीगन', vegetarian: 'शाकाहारी', 'halal-friendly': 'हलाल-अनुकूल',
-    kids: 'बच्चों के लिए', 'no-caffeine': 'बिना कैफीन',
+    vegan: 'वीगन', vegetarian: 'शाकाहारी', kids: 'बच्चों के लिए', 'no-caffeine': 'बिना कैफीन',
   },
   matchingItems: 'मिलते-जुलते आइटम',
   approvedMenu: 'स्वीकृत मेनू',
@@ -461,8 +454,7 @@ const HI: AskStrings = {
     lupin: 'ल्यूपिन', sulphites: 'सल्फाइट्स',
   },
   dietary: {
-    vegan: 'वीगन', vegetarian: 'शाकाहारी', 'halal-friendly': 'हलाल-अनुकूल',
-    'gluten-free': 'ग्लूटेन-मुक्त', 'dairy-free': 'डेयरी-मुक्त', 'nut-free': 'नट-मुक्त',
+    vegan: 'वीगन', vegetarian: 'शाकाहारी', 'gluten-free': 'ग्लूटेन-मुक्त', 'dairy-free': 'डेयरी-मुक्त', 'nut-free': 'नट-मुक्त',
     spicy: 'मसालेदार', caffeine: 'कैफीन है', kids: 'बच्चों के लिए',
   },
   noApprovedAnswer: 'अभी दिखाने के लिए कोई स्वीकृत आइटम नहीं है — कृपया स्टाफ़ से पूछें आज क्या उपलब्ध है।',
@@ -477,7 +469,7 @@ const HI: AskStrings = {
   containsListAnswer: 'ये स्वीकृत आइटम {list} सूचीबद्ध करते हैं: {items}।',
   containsNoneAnswer: 'कोई स्वीकृत आइटम {list} को एलर्जन के रूप में सूचीबद्ध नहीं करता, फिर भी स्टाफ़ से पूछें।',
   helpAnswer:
-    'मैं स्वीकृत मेनू में मदद कर सकता हूँ — वीगन, शाकाहारी, हलाल-अनुकूल, ' +
+    'मैं स्वीकृत मेनू में मदद कर सकता हूँ — वीगन, शाकाहारी, ' +
     'ग्लूटेन-मुक्त, डेयरी-मुक्त या नट-मुक्त विकल्प, कोई श्रेणी ({categories}), ' +
     'पोषण/कैलोरी, बिना किसी सामग्री के क्या बन सकता है, या नाम से किसी आइटम के बारे में पूछें।',
   noMatchAnswer: 'मुझे कोई स्वीकृत आइटम नहीं मिला{wanted}। कृपया स्टाफ़ से पूछें — शायद वे आपके लिए कुछ बदल सकें।',

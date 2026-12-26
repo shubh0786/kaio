@@ -31,7 +31,7 @@ export type Allergen =
   | 'fish' | 'shellfish' | 'mustard' | 'celery' | 'lupin' | 'sulphites';
 
 export type DietaryTag =
-  | 'vegan' | 'vegetarian' | 'halal-friendly' | 'gluten-free' | 'dairy-free'
+  | 'vegan' | 'vegetarian' | 'gluten-free' | 'dairy-free'
   | 'nut-free' | 'spicy' | 'caffeine' | 'kids';
 
 /** Owner-entered nutrition per serve. Only shown to customers when
@@ -73,7 +73,7 @@ const ALLERGENS: Allergen[] = [
 ];
 
 const DIETARY_TAGS: DietaryTag[] = [
-  'vegan', 'vegetarian', 'halal-friendly', 'gluten-free', 'dairy-free',
+  'vegan', 'vegetarian', 'gluten-free', 'dairy-free',
   'nut-free', 'spicy', 'caffeine', 'kids',
 ];
 
@@ -228,8 +228,8 @@ export function saveMenu(items: MenuItem[]): void {
 interface KeywordRule {
   allergen?: Allergen;
   tag?: DietaryTag;
-  /** Extra internal flags, e.g. meat/alcohol for vegan/halal derivation. */
-  flag?: 'meat' | 'animal' | 'pork-or-alcohol';
+  /** Extra internal flags, e.g. meat for vegan/vegetarian derivation. */
+  flag?: 'meat' | 'animal';
   keywords: string[];
 }
 
@@ -307,14 +307,6 @@ const RULES: KeywordRule[] = [
       'meat', 'chicken', 'beef', 'pork', 'bacon', 'ham', 'lamb', 'sausage',
       'salami', 'pepperoni', 'turkey', 'duck', 'venison', 'mince', 'steak',
       'gelatine', 'gelatin',
-    ],
-  },
-  {
-    flag: 'pork-or-alcohol',
-    keywords: [
-      'pork', 'bacon', 'ham', 'salami', 'pepperoni', 'prosciutto',
-      'alcohol', 'wine', 'beer', 'vodka', 'gin', 'rum', 'whisky', 'whiskey',
-      'liqueur', 'champagne', 'prosecco',
     ],
   },
   { flag: 'animal', keywords: ['honey'] },
@@ -454,13 +446,6 @@ export function inferProfile(
     tags.add('vegetarian');
   } else if (!meat) {
     tags.add('vegetarian');
-  }
-  if (!flags.has('pork-or-alcohol')) {
-    tags.add('halal-friendly');
-    notes.push(
-      'Halal-friendly only means no pork or alcohol was spotted in the ' +
-        'words given — it is not halal certification; check meat sourcing.',
-    );
   }
 
   // Flag claims the ingredients contradict; the allergen list wins.
@@ -876,7 +861,6 @@ export function askMenu(
   if (hasKeyword(q, 'vegetarian') || hasKeyword(q, 'veggie')) {
     dietary.push('vegetarian');
   }
-  if (hasKeyword(q, 'halal')) dietary.push('halal-friendly');
   if (hasKeyword(q, 'spicy') || hasKeyword(q, 'chilli') || hasKeyword(q, 'chili')) {
     dietary.push('spicy');
   }

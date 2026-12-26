@@ -45,10 +45,9 @@ test('inferProfile: core allergen keywords', () => {
   assert.ok(!profile.dietary.includes('gluten-free'));
   assert.ok(!profile.dietary.includes('dairy-free'));
   assert.ok(profile.dietary.includes('nut-free'));
-  // Chicken: not vegan/vegetarian, but halal-friendly (no pork/alcohol).
+  // Chicken: not vegan/vegetarian.
   assert.ok(!profile.dietary.includes('vegan'));
   assert.ok(!profile.dietary.includes('vegetarian'));
-  assert.ok(profile.dietary.includes('halal-friendly'));
   assert.ok(profile.notes.some((n) => n.includes('Contains gluten')));
 });
 
@@ -82,31 +81,25 @@ test('inferProfile: nuts, soy, sesame, seafood, mustard, celery', () => {
   );
 });
 
-test('inferProfile: vegan/vegetarian/halal derivation', () => {
+test('inferProfile: vegan/vegetarian derivation', () => {
   const vegan = inferProfile('Vegan Salad Bowl', '', [
     'quinoa', 'chickpeas', 'avocado', 'tahini',
   ]);
   assert.deepEqual(vegan.allergens, ['sesame']);
   for (const tag of ['vegan', 'vegetarian', 'gluten-free', 'dairy-free',
-    'nut-free', 'halal-friendly'] as const) {
+    'nut-free'] as const) {
     assert.ok(vegan.dietary.includes(tag), tag);
   }
 
   const eggs = inferProfile('Eggs Benedict', '', ['egg', 'ham', 'bread']);
   assert.ok(!eggs.dietary.includes('vegan'));
   assert.ok(!eggs.dietary.includes('vegetarian'));
-  assert.ok(!eggs.dietary.includes('halal-friendly')); // ham
 
   const bacon = inferProfile('Breakfast', '', ['bacon', 'beef sausage']);
-  assert.ok(!bacon.dietary.includes('halal-friendly'));
   assert.ok(!bacon.dietary.includes('vegetarian'));
-
-  const wine = inferProfile('Sauce', '', ['red wine', 'tomato']);
-  assert.ok(!wine.dietary.includes('halal-friendly'));
 
   const fish = inferProfile('Salmon Bagel', '', ['bagel', 'salmon']);
   assert.ok(!fish.dietary.includes('vegetarian'));
-  assert.ok(fish.dietary.includes('halal-friendly'));
 
   // Dairy/egg alone: vegetarian but not vegan.
   const flatWhite = inferProfile('Flat White', '', ['espresso coffee', 'milk']);
@@ -267,10 +260,6 @@ test('askMenu: allergen-free, dietary, category and named-item questions', () =>
 
   const noDairy = askMenu(menu, 'Anything without dairy?');
   assert.ok(noDairy.matches.every((i) => !i.allergens.includes('dairy')));
-
-  const halal = askMenu(menu, 'What is halal?');
-  assert.ok(halal.matches.length > 0);
-  assert.ok(!halal.matches.some((i) => i.name === 'Eggs Benedict'));
 
   const breakfast = askMenu(menu, 'What breakfast options are there?');
   assert.deepEqual(
