@@ -5,13 +5,13 @@ import {
   Mic, PackageCheck, QrCode, ShieldCheck, Smartphone, Snowflake, Sparkles, SprayCan,
   Thermometer, Truck, Users, WifiOff,
 } from 'lucide-react';
-import { KaioLogo } from './KaioLogo';
+import { KAIO_WEBSITE_LOGO } from '../lib/kaioWebsiteLogo';
 import { cafeHero, displayPhoto, fridgePhoto, freezerPhoto } from '../lib/kaioPhotos';
 
 /**
  * Kaio WEBSITE landing only. White/black + lime palette is forced by the
  * scoped .kaio-landing styles in landing.css regardless of the app theme;
- * the app UI, routes and data are untouched. Original sun logo via KaioLogo.
+ * the app UI, routes and data are untouched. Website lime logo (landing only; app logo unchanged).
  */
 interface LandingPageProps {
   onEnterApp: () => void;
@@ -397,7 +397,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
       {/* ---------- nav ---------- */}
       <header className="kl-nav">
         <div className="kl-wrap kl-nav-inner">
-          <span className="kl-nav-logo"><KaioLogo className="h-[38px]" /></span>
+          <span className="kl-nav-logo"><img src={KAIO_WEBSITE_LOGO} alt="Kaio" className="h-[38px]" /></span>
           <nav className="kl-nav-links" aria-label="Website">
             <button type="button" onClick={() => scrollTo('how')}>How it works</button>
             <button type="button" onClick={() => scrollTo('features')}>Features</button>
@@ -823,7 +823,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
       <section className="kl-cta">
         <SunRays className="kl-deco kl-deco--sun" />
         <div className="kl-wrap kl-cta-inner kl-reveal kl-reveal--zoom">
-          <span className="kl-cta-logo"><KaioLogo className="h-[46px]" /></span>
+          <span className="kl-cta-logo"><img src={KAIO_WEBSITE_LOGO} alt="Kaio" className="h-[46px]" /></span>
           <h2>Your next fridge round could already be sorted.</h2>
           <p>
             Open Kaio on your phone, add it to your home screen, and log your first
@@ -845,7 +845,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
         <div className="kl-wrap">
           <div className="kl-footer-grid">
             <div>
-              <span className="kl-footer-logo"><KaioLogo className="h-[38px]" /></span>
+              <span className="kl-footer-logo"><img src={KAIO_WEBSITE_LOGO} alt="Kaio" className="h-[38px]" /></span>
               <p className="kl-footer-tag">Food safety, sorted. Built in Aotearoa New Zealand.</p>
             </div>
             <nav className="kl-footer-links" aria-label="Footer">
