@@ -6,7 +6,7 @@ import {
   Sun, Thermometer, Truck, Users, WifiOff,
 } from 'lucide-react';
 import { KAIO_WEBSITE_LOGO, KAIO_WEBSITE_LOGO_DARK } from '../lib/kaioWebsiteLogo';
-import { cafeHero, displayPhoto, fridgePhoto, freezerPhoto } from '../lib/kaioPhotos';
+import { displayPhoto, fridgePhoto, freezerPhoto } from '../lib/kaioPhotos';
 
 /**
  * Kaio WEBSITE landing only. White/black + lime palette is forced by the
@@ -313,8 +313,6 @@ function PhoneMockup({ step }: { step: number }) {
 
 export default function LandingPage({ onEnterApp }: LandingPageProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const bgVideoRef = useRef<HTMLVideoElement>(null);
-  const [bgVideoSrc, setBgVideoSrc] = useState<string | null>(null);
   const stepRefs = useRef<Array<HTMLElement | null>>([]);
   const [activeStep, setActiveStep] = useState(0);
   const [openFaq, setOpenFaq] = useState(0);
@@ -354,32 +352,6 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
     window.location.href = 'mailto:hello@kaio.app?subject=Kaio%20Pro%20waitlist&body=Please%20notify%20me%20when%20Kaio%20Pro%20launches.%0A%0AVenue%20name%3A%20%0ACity%3A%20';
   };
 
-  /* Fixed video background: the clip lives in its own chunk and is only
-     downloaded when motion + data settings allow it. Reduced motion,
-     Save-Data and slow connections keep the poster photo instead. */
-  useEffect(() => {
-    if (reducedMotion()) return;
-    const conn = (navigator as Navigator & {
-      connection?: { saveData?: boolean; effectiveType?: string };
-    }).connection;
-    if (conn?.saveData || conn?.effectiveType === 'slow-2g' || conn?.effectiveType === '2g') return;
-    let cancelled = false;
-    import('../lib/kaioBgVideo')
-      .then((m) => { if (!cancelled) setBgVideoSrc(m.default); })
-      .catch(() => { /* poster fallback stays */ });
-    return () => { cancelled = true; };
-  }, []);
-  useEffect(() => {
-    const video = bgVideoRef.current;
-    if (!video || !bgVideoSrc) return;
-    video.play().catch(() => { /* autoplay blocked: poster stays */ });
-    const onVisibility = () => {
-      if (document.hidden) video.pause();
-      else video.play().catch(() => { /* ignore */ });
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [bgVideoSrc]);
 
   /* Scroll reveals (IntersectionObserver) + parallax layers.
      Parallax: geometry cached on resize (no layout reads per frame),
@@ -469,20 +441,11 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
 
   return (
     <div ref={rootRef} className="kaio-landing" data-theme={theme}>
-      {/* ---------- fixed video background (whole website) ---------- */}
+      {/* ---------- animated big-logo background (website only) ---------- */}
       <div className="kl-bg" aria-hidden="true">
-        <img src={cafeHero.src} alt="" loading="eager" decoding="async" />
-        {bgVideoSrc && (
-          <video
-            ref={bgVideoRef}
-            className="kl-bg-video"
-            src={bgVideoSrc}
-            poster={cafeHero.src}
-            autoPlay muted loop playsInline preload="auto"
-            disablePictureInPicture
-            onError={() => setBgVideoSrc(null)}
-          />
-        )}
+        <div className="kl-bg-logo-wrap kl-parallax" data-parallax="0.04">
+          <img className="kl-bg-logo" src={navLogo} alt="" loading="eager" decoding="async" />
+        </div>
         <div className="kl-bg-shade" />
       </div>
       {/* ---------- nav ---------- */}
@@ -942,7 +905,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
         <div className="kl-wrap">
           <div className="kl-footer-grid">
             <div>
-              <span className="kl-footer-logo"><img src={KAIO_WEBSITE_LOGO_DARK} alt="Kaio" className="h-[38px]" /></span>
+              <span className="kl-footer-logo"><img src={navLogo} alt="Kaio" className="h-[38px]" /></span>
               <p className="kl-footer-tag">Food safety, sorted. Built in Aotearoa New Zealand.</p>
             </div>
             <nav className="kl-footer-links" aria-label="Footer">
@@ -966,8 +929,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
               Kaio Pro cloud features and pricing from NZ$39/month are planned and
               not yet available.
             </p>
-            <p>Background video: Kelly via Pexels (free stock footage).</p>
-          </div>
+                      </div>
         </div>
       </footer>
     </div>
