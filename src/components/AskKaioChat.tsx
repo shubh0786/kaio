@@ -12,7 +12,6 @@ import type { AskLanguage, MenuItem } from '../lib/menuAssistant';
 import {
   ASK_LANGUAGES,
   getAskStrings,
-  loadAskLanguage,
   saveAskLanguage,
 } from '../lib/askKaioI18n';
 import { logUnanswered } from '../lib/askKaioLog';
@@ -50,6 +49,7 @@ interface ChatMessage {
 
 let nextId = 1;
 
+const SHOW_SIMPLIFIED_HIDDEN = false;
 function MatchRow({ item, language }: { item: MenuItem; language: AskLanguage }) {
   const s = getAskStrings(language);
   const allergens = allergenLabels(item.allergens, language);
@@ -118,7 +118,7 @@ export default function AskKaioChat({
 }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<MenuItem[]>([]);
-  const [language, setLanguage] = useState<AskLanguage>(() => loadAskLanguage());
+  const [language, setLanguage] = useState<AskLanguage>('en');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [activeIds, setActiveIds] = useState<string[]>([]);
@@ -170,7 +170,7 @@ export default function AskKaioChat({
     // Fresh approved menu every open — owner edits apply immediately.
     const menu = safeLoadMenu();
     setItems(menu);
-    setLanguage(loadAskLanguage());
+    setLanguage('en');
     setOpen(true);
     window.setTimeout(() => inputRef.current?.focus(), 320);
   };
@@ -348,7 +348,7 @@ export default function AskKaioChat({
               </div>
             </header>
 
-            {/* Language toggle */}
+            {/* Language toggle hidden */}{SHOW_SIMPLIFIED_HIDDEN && (
             <div
               className="flex items-center gap-1.5 px-3 pt-2.5"
               role="group"
@@ -377,7 +377,8 @@ export default function AskKaioChat({
               })}
             </div>
 
-            {/* Persistent severe-allergy warning */}
+            )}
+      {/* Persistent severe-allergy warning */}
             <div
               role="alert"
               className="mx-3 mt-2.5 flex items-start gap-2 rounded-xl border px-3 py-2"

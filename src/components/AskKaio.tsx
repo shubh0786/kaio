@@ -23,7 +23,6 @@ import {
   ASK_LANGUAGES,
   formatAsk,
   getAskStrings,
-  loadAskLanguage,
   saveAskLanguage,
 } from '../lib/askKaioI18n';
 import {
@@ -72,6 +71,7 @@ import { Button } from './ui/Button';
 /* ------------------------------------------------------------------ */
 
 /** Decode a menu carried in the customer link, or null. */
+const SHOW_SIMPLIFIED_HIDDEN = false;
 function safeDecodeMenu(payload: string): MenuItem[] | null {
   if (!payload) return null;
   try {
@@ -561,7 +561,7 @@ function MenuItemCard({ item, language }: { item: MenuItem; language: AskLanguag
             {s.ingredients}: {item.ingredients.join(', ')}
           </p>
         )}
-        {nutrition && (
+        {SHOW_SIMPLIFIED_HIDDEN && nutrition && (
           <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--kaio-text-muted)' }}>
             {s.nutritionApprox}: {formatNutrition(nutrition, language)}
             <span className="block opacity-80">{s.nutritionEstimateNote}</span>
@@ -813,7 +813,7 @@ function AskScreen({
   const [answer, setAnswer] = useState<string | null>(null);
   const [answerWarning, setAnswerWarning] = useState('');
   const [askedMatches, setAskedMatches] = useState<MenuItem[] | null>(null);
-  const [language, setLanguage] = useState<AskLanguage>(() => loadAskLanguage());
+  const [language, setLanguage] = useState<AskLanguage>('en');
   const [unanswered, setUnanswered] = useState<UnansweredQuestion[]>(() => loadUnanswered());
   const [listening, setListening] = useState(false);
   const [voiceError, setVoiceError] = useState('');
@@ -1001,7 +1001,7 @@ function AskScreen({
         )}
       </header>
 
-      {/* Language toggle — item names stay as the owner entered them */}
+      {/* Language toggle hidden in simplification */}{SHOW_SIMPLIFIED_HIDDEN && (
       <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Language / Reo / Idioma / भाषा">
         <span className="text-xs font-semibold" style={{ color: 'var(--kaio-text-muted)' }}>
           Language
@@ -1029,6 +1029,7 @@ function AskScreen({
         })}
       </div>
 
+      )}
       {/* Persistent severe-allergy warning */}
       <div
         role="alert"

@@ -49,6 +49,7 @@ const MAX_PHOTO_CHARS = 200_000;
 
 type StatusFilter = 'all' | 'approved' | 'unapproved';
 
+const SHOW_SIMPLIFIED_HIDDEN = false;
 function label(value: string): string {
   if (LABELS[value]) return LABELS[value];
   const spaced = value.replace(/[-_]+/g, ' ').trim();
@@ -703,7 +704,7 @@ export function MenuSetup() {
                       Ingredients: {item.ingredients.join(', ')}
                     </p>
                   )}
-                  {item.nutrition && (
+                  {SHOW_SIMPLIFIED_HIDDEN && item.nutrition && (
                     <p className="text-xs mt-1.5 break-words" style={{ color: 'var(--text-faint)' }}>
                       {item.nutrition.approved
                         ? `Approx. nutrition (shown to customers): ${formatNutrition(item.nutrition)}`
@@ -1063,9 +1064,9 @@ export function MenuSetup() {
               >
                 <div>
                   <h4 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-                    Nutrition &amp; modifications
+                    Modifications
                   </h4>
-                  <p className="text-xs mt-1 break-words" style={{ color: 'var(--text-muted)' }}>
+                  {SHOW_SIMPLIFIED_HIDDEN && (<><p className="text-xs mt-1 break-words" style={{ color: 'var(--text-muted)' }}>
                     Nutrition is only shown to customers when you approve it below.
                     Draft an estimate from the category and ingredients, check or
                     edit the values, then approve. Editing a value withdraws approval.
@@ -1079,10 +1080,10 @@ export function MenuSetup() {
                   </button>
                   {nutritionNotes.map((note) => (
                     <p key={note} className="text-xs mt-2 break-words" style={{ color: 'var(--text-muted)' }}>{note}</p>
-                  ))}
+                  ))}</>)}
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {SHOW_SIMPLIFIED_HIDDEN && (<><div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {([
                     ['Calories (kcal)', formKcal, editNutritionValue(setFormKcal), 'e.g. 450'],
                     ['Protein (g)', formProtein, editNutritionValue(setFormProtein), 'e.g. 20'],
@@ -1129,6 +1130,7 @@ export function MenuSetup() {
                   </span>
                 </label>
 
+                </>)}
                 <div>
                   <label htmlFor={`${uid}-removable`} className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
                     Can make without (removable ingredients)

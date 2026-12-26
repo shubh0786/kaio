@@ -47,7 +47,7 @@ const ChompAdmin = lazy(() => import('./components/ChompAdmin'));
 const AskKaio = lazy(() => import('./components/AskKaio').then(m => ({ default: m.AskKaio })));
 const MenuSetup = lazy(() => import('./components/MenuSetup').then(m => ({ default: m.MenuSetup })));
 const CustomerAskView = lazy(() => import('./components/AskKaio').then(m => ({ default: m.CustomerAskView })));
-const ManagerOps = lazy(() => import('./components/manager-ops/ManagerOps'));
+// Manager ops hidden in simplification (code/data retained, recoverable)
 const AskKaioChat = lazy(() => import('./components/AskKaioChat'));
 
 const DAILY_MODULES: Tab[] = ['temps', 'diary', 'cleaning', 'cooking', 'cooling'];
@@ -283,7 +283,7 @@ function App() {
       case 'chomp-admin': return <ChompAdmin recorder={recorder} />;
       case 'ask': return <AskKaio />;
       case 'menu': return <MenuSetup />;
-      case 'ops': return <ManagerOps recorder={recorder} />;
+      case 'ops': return <RecordsHome onOpen={openModule} onChillerGrid={() => go('chiller-grid')} />;
       case 'ask-customer': return <CustomerAskView />;
       default: return <EmptyState title="Not found" description="This view doesn't exist." actionLabel="Back to Today" onAction={() => go('today')} />;
     }
