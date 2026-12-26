@@ -13,15 +13,10 @@ import {
 } from 'lucide-react';
 import {
   approvedNutrition,
-  askMenu,
   decodeMenuHash,
   encodeMenuHash,
-  filterMenu,
   formatNutrition,
-  loadMenu,
-  type Allergen,
   type AskLanguage,
-  type DietaryTag,
   type MenuItem,
 } from '../lib/menuAssistant';
 import {
@@ -39,6 +34,18 @@ import {
   unansweredCounts,
   type UnansweredQuestion,
 } from '../lib/askKaioLog';
+import {
+  QUICK_FILTERS,
+  allergenLabels,
+  approvedOnly,
+  askApprovedMenu,
+  dietaryLabels,
+  filterApprovedMenu,
+  priceLabel,
+  recognitionCtor,
+  safeLoadMenu,
+  type RecognitionLike,
+} from '../lib/askChat';
 import { Card, SectionTitle } from './ui/Card';
 import { Button } from './ui/Button';
 
@@ -59,44 +66,10 @@ import { Button } from './ui/Button';
  */
 
 
-/* ------------------------------------------------------------------ */
-/* Quick filters                                                       */
-/* ------------------------------------------------------------------ */
-
-interface QuickFilter {
-  id: string;
-  /** filterMenu arguments this chip contributes */
-  allergenFree?: Allergen[];
-  dietary?: DietaryTag[];
-  /** 'caffeine' tag means *contains* caffeine, so this chip excludes it */
-  excludeCaffeine?: boolean;
-}
-
-const QUICK_FILTERS: QuickFilter[] = [
-  { id: 'gluten-free', allergenFree: ['gluten'], dietary: ['gluten-free'] },
-  { id: 'dairy-free', allergenFree: ['dairy'], dietary: ['dairy-free'] },
-  { id: 'nut-free', allergenFree: ['peanut', 'tree-nut'], dietary: ['nut-free'] },
-  { id: 'vegan', dietary: ['vegan'] },
-  { id: 'vegetarian', dietary: ['vegetarian'] },
-  { id: 'halal-friendly', dietary: ['halal-friendly'] },
-  { id: 'kids', dietary: ['kids'] },
-  { id: 'no-caffeine', excludeCaffeine: true },
-];
 
 /* ------------------------------------------------------------------ */
 /* menuAssistant wrappers (lib is source of truth; approved-only here)  */
 /* ------------------------------------------------------------------ */
-
-/** Only explicitly approved items are ever shown. */
-const approvedOnly = (items: MenuItem[]): MenuItem[] => items.filter((i) => i.approved);
-
-function safeLoadMenu(): MenuItem[] {
-  try {
-    return loadMenu();
-  } catch {
-    return [];
-  }
-}
 
 /** Decode a menu carried in the customer link, or null. */
 function safeDecodeMenu(payload: string): MenuItem[] | null {
@@ -122,95 +95,10 @@ function safeEncodeMenu(items: MenuItem[]): string {
   }
 }
 
-/** Apply quick filter chips through the lib. */
-function safeFilterMenu(items: MenuItem[], active: QuickFilter[]): MenuItem[] {
-  if (active.length === 0) return items;
-  const allergenFree = [...new Set(active.flatMap((f) => f.allergenFree ?? []))];
-  const dietary = [...new Set(active.flatMap((f) => f.dietary ?? []))];
-  let result: MenuItem[];
-  try {
-    result = filterMenu(items, { allergenFree, dietary });
-  } catch {
-    result = items;
-  }
-  if (active.some((f) => f.excludeCaffeine)) {
-    result = result.filter((i) => !i.dietary.includes('caffeine'));
-  }
-  return approvedOnly(result);
-}
-
-interface AskResult {
-  answer: string;
-  matches: MenuItem[];
-  warning: string;
-  unanswered: boolean;
-}
-
-const NO_CAFFEINE_INTENT = /\b(no|without|avoid|free of)\s+caffeine\b|\bcaffeine[-\s]?free\b|\bdecaf\b|sin cafeína|kore caffeine|kore kawhe|बिना कैफीन|कैफीन नहीं/i;
-
-/** Ask the lib a question over approved items, in the chosen language. */
-function safeAskMenu(items: MenuItem[], question: string, language: AskLanguage): AskResult {
-  const approved = approvedOnly(items);
-  const s = getAskStrings(language);
-  // askMenu answers "no caffeine" itself now; this shortcut keeps the
-  // chip-combined question shape working the same way.
-  if (NO_CAFFEINE_INTENT.test(question) && !/\b(without|remove|make)\b[^.]*\b(?!caffeine\b)[a-z]+/i.test(question.replace(/no caffeine|without caffeine/gi, ''))) {
-    const matches = approved.filter((i) => !i.dietary.includes('caffeine'));
-    if (matches.length === 0) {
-      return {
-        answer: formatAsk(s.noMatchAnswer, { wanted: ` ${s.wantedNoCaffeine}` }),
-        matches,
-        warning: s.warning,
-        unanswered: true,
-      };
-    }
-    return {
-      answer: formatAsk(matches.length === 1 ? s.optionsAnswerOne : s.optionsAnswerMany, {
-        count: matches.length,
-        wanted: ` ${s.wantedNoCaffeine}`,
-        items: matches.map((i) => i.name).join(', '),
-      }),
-      matches,
-      warning: s.warning,
-      unanswered: false,
-    };
-  }
-  try {
-    const result = askMenu(approved, question, { language });
-    return {
-      answer: result.answer,
-      matches: approvedOnly(result.matches),
-      warning: result.warning,
-      unanswered: result.unanswered,
-    };
-  } catch {
-    return {
-      answer:
-        "Sorry, I couldn't answer that from the approved menu. Try asking about a dish, an allergen, or tap a filter below.",
-      matches: [],
-      warning: s.warning,
-      unanswered: true,
-    };
-  }
-}
 
 /* ------------------------------------------------------------------ */
 /* MenuItem display helpers                                            */
 /* ------------------------------------------------------------------ */
-
-const allergenLabels = (list: Allergen[], language: AskLanguage): string[] => {
-  const s = getAskStrings(language);
-  return list.map((a) => s.allergens[a] ?? a);
-};
-const dietaryLabels = (item: MenuItem, language: AskLanguage): string[] => {
-  const s = getAskStrings(language);
-  return item.dietary.map((tag) => {
-    const labelText = s.dietary[tag] ?? tag;
-    return labelText.charAt(0).toUpperCase() + labelText.slice(1);
-  });
-};
-const priceLabel = (item: MenuItem): string =>
-  item.price === undefined ? '' : `$${item.price.toFixed(2)}`;
 
 /* ------------------------------------------------------------------ */
 /* QR code — small self-contained encoder (byte mode, EC level M)      */
@@ -598,27 +486,6 @@ function menuFromHash(): MenuItem[] | null {
 /* Voice input (same one-shot pattern as VoiceTempButton, en-NZ)       */
 /* ------------------------------------------------------------------ */
 
-interface RecognitionLike {
-  lang: string;
-  interimResults: boolean;
-  maxAlternatives: number;
-  start: () => void;
-  stop: () => void;
-  onresult:
-    | ((e: {
-        results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }>;
-      }) => void)
-    | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-}
-
-function recognitionCtor(): (new () => RecognitionLike) | null {
-  if (typeof window === 'undefined') return null;
-  const w = window as unknown as Record<string, unknown>;
-  const ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-  return typeof ctor === 'function' ? (ctor as new () => RecognitionLike) : null;
-}
 
 /* ------------------------------------------------------------------ */
 /* Item card                                                           */
@@ -971,7 +838,7 @@ function AskScreen({
     [activeIds],
   );
   const filtered = useMemo(
-    () => safeFilterMenu(approved, activeFilters),
+    () => filterApprovedMenu(approved, activeFilters),
     [approved, activeFilters],
   );
   const displayItems = useMemo(() => {
@@ -1003,7 +870,7 @@ function AskScreen({
         ? `${q} (must be ${chipWords.join(' and ')})`
         : q
       : `What ${chipWords.length ? `${chipWords.join(' and ')} ` : ''}options do you have?`;
-    const result = safeAskMenu(filtered, fullQuestion, language);
+    const result = askApprovedMenu(filtered, fullQuestion, language);
     setAnswer(result.answer);
     setAnswerWarning(result.warning);
     setAskedMatches(result.matches);

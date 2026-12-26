@@ -48,6 +48,7 @@ const AskKaio = lazy(() => import('./components/AskKaio').then(m => ({ default: 
 const MenuSetup = lazy(() => import('./components/MenuSetup').then(m => ({ default: m.MenuSetup })));
 const CustomerAskView = lazy(() => import('./components/AskKaio').then(m => ({ default: m.CustomerAskView })));
 const ManagerOps = lazy(() => import('./components/manager-ops/ManagerOps'));
+const AskKaioChat = lazy(() => import('./components/AskKaioChat'));
 
 const DAILY_MODULES: Tab[] = ['temps', 'diary', 'cleaning', 'cooking', 'cooling'];
 const MODULE_IDS = MODULES.map((m) => m.id);
@@ -465,6 +466,16 @@ function App() {
           })}
         </div>
       </div>)}
+
+      {/* Ask Kaio floating chat — manager + staff pages, hidden on the
+          full Ask page, customer view and guided checks (focused flow). */}
+      <Suspense fallback={null}>
+        <AskKaioChat
+          staffMode={isStaff}
+          hidden={view === 'ask' || view === 'ask-customer' || isGuided}
+          onOpenFullPage={() => go('ask')}
+        />
+      </Suspense>
 
       {themeAnim && <ThemeTransition animTarget={animTarget} />}
       {showManagerPin && <ManagerPinPrompt onSuccess={exitStaffMode} onCancel={() => setShowManagerPin(false)} />}

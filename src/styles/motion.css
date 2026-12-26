@@ -377,6 +377,172 @@
   font-feature-settings: 'tnum';
 }
 
+
+/* ---------- Ask Kaio floating chat ---------- */
+/* Revolving chat button: floats above the mobile bottom nav (manager)
+   or the screen edge (staff, no nav / desktop). Gentle bob so staff
+   notice it; never covers Start my shift (hero) or nav items. */
+.ask-chat-fab {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 18px 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--mock-grad, var(--kaio-primary));
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(13, 148, 136, 0.45), 0 2px 8px rgba(0,0,0,0.25);
+  animation: kaio-float 3.6s ease-in-out infinite, kaio-pop-in var(--motion-dur) var(--motion-ease-spring) backwards;
+  transition: transform var(--motion-dur-fast) var(--motion-ease-spring);
+}
+.ask-chat-fab:active { transform: scale(0.94); }
+.ask-chat-fab--staff { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+.ask-chat-fab-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.22);
+  animation: kaio-spin-slow 9s linear infinite;
+}
+@keyframes kaio-spin-slow { to { transform: rotate(360deg); } }
+
+.ask-chat-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(2, 12, 27, 0.38);
+  animation: kaio-fade-in var(--motion-dur-fast) var(--motion-ease-out) backwards;
+}
+.ask-chat-panel {
+  position: fixed;
+  z-index: 60;
+  left: 12px;
+  right: 12px;
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  max-height: min(620px, calc(100dvh - 120px));
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--kaio-surface, var(--bg-card));
+  border: 1px solid var(--kaio-border, var(--border));
+  box-shadow: 0 24px 60px rgba(0,0,0,0.4);
+  transform-origin: bottom right;
+  animation: kaio-chat-in 340ms var(--motion-ease-spring) backwards;
+}
+.ask-chat-panel--staff { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); max-height: min(620px, calc(100dvh - 72px)); }
+@keyframes kaio-chat-in {
+  from { opacity: 0; transform: translateY(24px) scale(0.92); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.ask-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 8px 10px 14px;
+  background: var(--mock-grad, var(--kaio-primary));
+}
+.ask-chat-avatar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.22);
+  color: #fff;
+}
+.ask-chat-scroll {
+  flex: 1;
+  min-height: 160px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  scroll-behavior: smooth;
+}
+.ask-chat-bubble {
+  max-width: 88%;
+  padding: 10px 13px;
+  border-radius: 18px;
+  animation: kaio-bubble-in 260ms var(--motion-ease-out) backwards;
+}
+@keyframes kaio-bubble-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.ask-chat-bubble--kaio {
+  align-self: flex-start;
+  border-bottom-left-radius: 6px;
+  background: var(--kaio-surface-muted, var(--bg-content));
+  color: var(--kaio-text, var(--text));
+}
+.ask-chat-bubble--user {
+  align-self: flex-end;
+  border-bottom-right-radius: 6px;
+  background: var(--mock-grad, var(--kaio-primary));
+  color: #fff;
+}
+.ask-chat-typing {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  padding: 14px 16px;
+}
+.ask-chat-typing span {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--kaio-primary-text);
+  animation: kaio-typing-dot 1s ease-in-out infinite;
+}
+.ask-chat-typing span:nth-child(2) { animation-delay: 0.15s; }
+.ask-chat-typing span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes kaio-typing-dot {
+  0%, 100% { opacity: 0.35; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-3px); }
+}
+.ask-chat-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 8px 12px 2px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.ask-chat-chips::-webkit-scrollbar { display: none; }
+.ask-chat-inputrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 768px) {
+  .ask-chat-fab, .ask-chat-fab--staff { right: 24px; bottom: 24px; }
+  .ask-chat-backdrop { background: transparent; }
+  .ask-chat-panel, .ask-chat-panel--staff {
+    left: auto;
+    right: 24px;
+    bottom: 92px;
+    width: 392px;
+    max-height: min(640px, calc(100dvh - 120px));
+  }
+}
+
 /* ---------- Reduced motion: everything settles instantly ----------
    Animations off (base = final state, so nothing is hidden),
    transitions off (tab pill / progress / ring jump to value),
@@ -399,6 +565,12 @@
   .motion-progress-fill--shimmer::after,
   .motion-skeleton::after,
   .motion-ripple:active::after,
+  .ask-chat-fab,
+  .ask-chat-fab-icon,
+  .ask-chat-backdrop,
+  .ask-chat-panel,
+  .ask-chat-bubble,
+  .ask-chat-typing span,
   .motion-tab-item[aria-current='page'] .bar-icon svg,
   .motion-tab-item.is-active .bar-icon svg {
     animation: none !important;
