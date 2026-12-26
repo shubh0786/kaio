@@ -507,6 +507,7 @@ const NUTRITION_BASE: Array<{
   match: RegExp;
   kcal: number; proteinG: number; carbsG: number; fatG: number;
 }> = [
+  { match: /^tea$|herbal/, kcal: 5, proteinG: 0, carbsG: 1, fatG: 0 },
   { match: /coffee|espresso/, kcal: 120, proteinG: 6, carbsG: 12, fatG: 6 },
   { match: /drink|smoothie|juice|shake/, kcal: 180, proteinG: 4, carbsG: 32, fatG: 3 },
   { match: /salad/, kcal: 420, proteinG: 18, carbsG: 36, fatG: 20 },
@@ -559,7 +560,7 @@ export function estimateNutrition(
   const cat = category.toLowerCase();
   // Black coffee / espresso with no milk or sugar is near-zero.
   if (
-    /coffee|espresso/.test(cat) &&
+    /coffee|espresso|cold|drink/.test(cat) &&
     /\b(long black|espresso|americano|black coffee|filter coffee)\b/.test(text) &&
     !/\b(milk|cream|sugar|syrup|honey)\b/.test(text)
   ) {

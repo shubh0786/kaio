@@ -8,6 +8,7 @@ import {
   seedDemoMenu,
   type Allergen, type DietaryTag, type MenuItem, type NutritionInfo,
 } from '../lib/menuAssistant';
+import { seedMajesticMenu } from '../lib/majesticMenu';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff } from '../lib/pinAuth';
@@ -39,7 +40,7 @@ const LABELS: Record<string, string> = {
 
 const DEFAULT_CATEGORIES = [
   'Breakfast', 'Brunch', 'Lunch', 'Mains', 'Cabinet', 'Sides',
-  'Desserts', 'Coffee', 'Drinks', 'Kids',
+  'Desserts', 'Tea', 'Coffee', 'Cold Drinks', 'Drinks', 'Kids',
 ];
 
 const CUSTOM_CATEGORY = '__custom__';
@@ -461,6 +462,38 @@ export function MenuSetup() {
     setMessage(`Demo menu loaded — ${seeded.length} items, pre-approved and visible to staff and customers. Unapprove or delete any you don't want shown.`);
   };
 
+  const loadMajestic = () => {
+    if (items.length > 0 && !window.confirm(
+      `Load the Majestic Whangaparaoa menu? This replaces your current ${items.length} item${items.length === 1 ? '' : 's'}. ` +
+      'Ingredients and allergen profiles are drafted for you to check, so every item starts unapproved and hidden from staff and customers.',
+    )) {
+      return;
+    }
+    const seeded = seedMajesticMenu();
+    persist(seeded);
+    setSearch('');
+    setStatusFilter('unapproved');
+    setMessage(
+      `Majestic menu loaded — ${seeded.length} items with prices. Check ingredients and allergen profiles, ` +
+      'then approve items one by one or use Approve all. Until then they are hidden from staff and customers.',
+    );
+  };
+
+  const approveAll = () => {
+    if (unapprovedCount === 0) return;
+    if (!window.confirm(
+      `Approve all ${unapprovedCount} waiting item${unapprovedCount === 1 ? '' : 's'}? ` +
+      'Only do this after checking ingredients and allergen profiles — approved items become visible to staff and customers in Ask Kaio. ' +
+      'Nutrition values stay hidden until approved separately on each item.',
+    )) {
+      return;
+    }
+    const now = new Date().toISOString();
+    persist(items.map((item) => (item.approved ? item : { ...item, approved: true, updatedAt: now })));
+    setStatusFilter('all');
+    setMessage(`All ${items.length} items approved — now visible to staff and customers in Ask Kaio.`);
+  };
+
   const checkboxGrid = <T extends string>(
     legend: string,
     hint: string,
@@ -565,6 +598,22 @@ export function MenuSetup() {
           >
             <Sparkles size={16} /> Load demo menu
           </button>
+          <button
+            type="button"
+            onClick={loadMajestic}
+            className="btn-outline flex-1 min-w-[140px] min-h-[44px] rounded-xl text-sm flex items-center justify-center gap-2"
+          >
+            <UtensilsCrossed size={16} /> Load Majestic menu
+          </button>
+          {unapprovedCount > 0 && (
+            <button
+              type="button"
+              onClick={approveAll}
+              className="btn-primary flex-1 min-w-[140px] min-h-[44px] rounded-xl text-sm flex items-center justify-center gap-2"
+            >
+              <Check size={16} /> Approve all ({unapprovedCount})
+            </button>
+          )}
         </div>
       </div>
 
@@ -614,7 +663,7 @@ export function MenuSetup() {
           <UtensilsCrossed size={28} className="mx-auto" style={{ color: 'var(--text-faint)' }} />
           <p className="text-sm mt-3" style={{ color: 'var(--text-faint)' }}>No menu items yet</p>
           <p className="text-xs mt-1 break-words" style={{ color: 'var(--text-faint)' }}>
-            Add your first item, or load the demo menu to see how it works.
+            Add your first item, load the Majestic menu, or load the demo menu to see how it works.
           </p>
         </div>
       )}
