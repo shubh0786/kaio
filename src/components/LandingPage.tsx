@@ -6,7 +6,7 @@ import {
   Sun, Thermometer, Truck, Users, WifiOff,
 } from 'lucide-react';
 import { KAIO_WEBSITE_LOGO, KAIO_WEBSITE_LOGO_DARK } from '../lib/kaioWebsiteLogo';
-import { displayPhoto, fridgePhoto, freezerPhoto } from '../lib/kaioPhotos';
+import { cafeHero, displayPhoto, fridgePhoto, freezerPhoto } from '../lib/kaioPhotos';
 
 /**
  * Kaio WEBSITE landing only. White/black + lime palette is forced by the
@@ -316,14 +316,25 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
   const stepRefs = useRef<Array<HTMLElement | null>>([]);
   const [activeStep, setActiveStep] = useState(0);
   const [openFaq, setOpenFaq] = useState(0);
-  /* Website-only theme: light by default, saved choice wins. */
+  /* Website-only theme: saved choice wins, else prefers-color-scheme. */
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       const saved = window.localStorage.getItem('kaio-website-theme');
       if (saved === 'light' || saved === 'dark') return saved;
     } catch { /* storage unavailable */ }
-    return 'light';
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => {
+      try {
+        if (window.localStorage.getItem('kaio-website-theme')) return;
+      } catch { /* storage unavailable */ }
+      setTheme(e.matches ? 'dark' : 'light');
+    };
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
   const toggleTheme = () => {
     setTheme((t) => {
       const next = t === 'dark' ? 'light' : 'dark';
@@ -341,11 +352,8 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
     window.location.href = 'mailto:hello@kaio.app?subject=Kaio%20Pro%20waitlist&body=Please%20notify%20me%20when%20Kaio%20Pro%20launches.%0A%0AVenue%20name%3A%20%0ACity%3A%20';
   };
 
-
-  /* Scroll reveals (IntersectionObserver) + parallax layers.
-     Parallax: geometry cached on resize (no layout reads per frame),
-     positions lerped toward target in one rAF loop for smooth motion,
-     transform only. Both respect reduced motion. */
+  /* Scroll reveals (IntersectionObserver) + parallax layers
+     (rAF-throttled, transform only). Both respect reduced motion. */
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
@@ -367,50 +375,33 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
     const layers = reduce
       ? []
       : Array.from(root.querySelectorAll<HTMLElement>('[data-parallax]')).map((el) => ({
-          el, speed: Number(el.dataset.parallax) || 0, center: 0, current: 0, target: 0,
+          el, speed: Number(el.dataset.parallax) || 0,
         }));
-    const measure = () => {
-      const y = window.scrollY;
-      for (const layer of layers) {
-        layer.el.style.transform = '';
-        const r = layer.el.getBoundingClientRect();
-        layer.center = r.top + y + r.height / 2;
-      }
-    };
     let raf = 0;
-    let running = false;
-    const frame = () => {
+    let ticking = false;
+    const update = () => {
+      ticking = false;
       const vh = window.innerHeight;
-      const mid = window.scrollY + vh / 2;
-      let moving = false;
-      for (const layer of layers) {
-        layer.target = (layer.center - mid) * layer.speed;
-        layer.current += (layer.target - layer.current) * 0.12;
-        if (Math.abs(layer.target - layer.current) > 0.05) moving = true;
-        else layer.current = layer.target;
-        layer.el.style.transform = `translate3d(0, ${layer.current.toFixed(2)}px, 0)`;
+      for (const { el, speed } of layers) {
+        const r = el.getBoundingClientRect();
+        if (r.bottom < -80 || r.top > vh + 80) continue;
+        const offset = (r.top + r.height / 2 - vh / 2) * speed;
+        el.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0)`;
       }
-      if (moving) raf = requestAnimationFrame(frame);
-      else running = false;
     };
-    const kick = () => {
-      if (!running) { running = true; raf = requestAnimationFrame(frame); }
+    const onScroll = () => {
+      if (!ticking) { ticking = true; raf = requestAnimationFrame(update); }
     };
-    const onResize = () => { measure(); kick(); };
     if (layers.length) {
-      measure();
-      for (const layer of layers) {
-        layer.current = layer.target = (layer.center - (window.scrollY + window.innerHeight / 2)) * layer.speed;
-      }
-      kick();
-      window.addEventListener('scroll', kick, { passive: true });
-      window.addEventListener('resize', onResize, { passive: true });
+      update();
+      window.addEventListener('scroll', onScroll, { passive: true });
+      window.addEventListener('resize', onScroll, { passive: true });
     }
     return () => {
       revealIO?.disconnect();
       cancelAnimationFrame(raf);
-      window.removeEventListener('scroll', kick);
-      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
     };
   }, []);
 
@@ -430,10 +421,6 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
 
   return (
     <div ref={rootRef} className="kaio-landing" data-theme={theme}>
-      {/* ---------- cream / near-black-green glow + dot-grid background ---------- */}
-      <div className="kl-bg" aria-hidden="true">
-        <div className="kl-bg-shade" />
-      </div>
       {/* ---------- nav ---------- */}
       <header className="kl-nav">
         <div className="kl-wrap kl-nav-inner">
@@ -461,6 +448,9 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
 
       {/* ---------- hero ---------- */}
       <section className="kl-hero">
+        <div className="kl-hero-media kl-parallax" data-parallax="-0.08" aria-hidden="true">
+          <img src={cafeHero.src} alt="" loading="eager" decoding="async" />
+        </div>
         <div className="kl-hero-shade" aria-hidden="true" />
         <SunRays className="kl-deco kl-deco--sun" />
         <DotGrid className="kl-deco kl-deco--dots" />
@@ -915,7 +905,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
               Kaio Pro cloud features and pricing from NZ$39/month are planned and
               not yet available.
             </p>
-                      </div>
+          </div>
         </div>
       </footer>
     </div>
