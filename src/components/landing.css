@@ -850,3 +850,37 @@
 .kaio-landing[data-theme='dark'] .kl-stats,
 .kaio-landing[data-theme='dark'] .kl-pricing { background:#0d1309; }
 .kaio-landing[data-theme='dark'] .kl-how { background:#050805; color:#fff; }
+
+/* ===== hero contrast final: opaque hero both themes (website only) =====
+   Hero must never sit transparent over the fixed background layer:
+   light = cream + dark text, dark = black-green + white text. */
+.kaio-landing[data-theme='light'] section.kl-hero {
+  background-color:#fdfbe8 !important;
+  background-image:
+    radial-gradient(58% 46% at 78% -6%, rgba(200,245,66,.55), rgba(200,245,66,0) 68%),
+    radial-gradient(46% 38% at 8% 18%, rgba(168,224,46,.30), rgba(168,224,46,0) 70%),
+    linear-gradient(180deg,#fdfbe8 0%,#f7fbd9 55%,#f2f9d8 100%) !important;
+  color:#141a0c !important;
+}
+.kaio-landing[data-theme='dark'] section.kl-hero {
+  background-color:#070a05 !important;
+  background-image:
+    radial-gradient(58% 46% at 78% -6%, rgba(200,245,66,.30), rgba(200,245,66,0) 68%),
+    linear-gradient(180deg,#0b1007 0%,#070a05 100%) !important;
+  color:#fff !important;
+}
+.kaio-landing[data-theme='light'] .kl-hero h1 { color:#141a0c !important; }
+.kaio-landing[data-theme='dark'] .kl-hero h1 { color:#fff !important; }
+.kaio-landing[data-theme='light'] .kl-hero .kl-hero-sub { color:rgba(20,26,12,.82) !important; }
+.kaio-landing[data-theme='dark'] .kl-hero .kl-hero-sub { color:rgba(255,255,255,.88) !important; }
+.kaio-landing[data-theme='light'] .kl-hero .kl-hero-note { color:rgba(20,26,12,.72) !important; }
+.kaio-landing[data-theme='dark'] .kl-hero .kl-hero-note { color:rgba(255,255,255,.75) !important; }
+.kaio-landing .kl-hero .kl-hero-shade { background:none !important; }
+.kaio-landing .kl-hero .kl-hero-media { display:none !important; }
+/* cafe photo caption: dark text on pale glass in light, white on smoked glass in dark */
+.kaio-landing[data-theme='light'] .kl-photo-caption { color:#141a0c; }
+.kaio-landing[data-theme='light'] .kl-photo-caption small { color:rgba(20,26,12,.75); }
+.kaio-landing[data-theme='dark'] .kl-photo-caption { color:#fff; }
+.kaio-landing[data-theme='dark'] .kl-photo-caption small { color:rgba(255,255,255,.82); }
+.kaio-landing[data-theme='light'] .kl-hero h1 .kl-lime-word { color:#4a7a06 !important; }
+.kaio-landing[data-theme='dark'] .kl-hero h1 .kl-lime-word { color:var(--kl-lime) !important; }
