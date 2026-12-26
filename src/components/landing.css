@@ -622,3 +622,79 @@
 .kaio-landing[data-theme='dark'] .kl-btn--outline:hover { background: #22300f; }
 /* CTA (lime) and footer/hero/how (dark) already read well in both themes;
    logos there are transparent with no white pill behind them. */
+
+/* ===== fixed video background + smooth parallax (website only) ===== */
+/* Video/poster pinned behind the whole landing; content scrolls over it.
+   Sections are translucent so the cafe scene stays visible throughout,
+   cards stay near-opaque for readability. */
+.kaio-landing { background: #0a0a0a; position: relative; isolation: isolate; }
+.kaio-landing .kl-bg {
+  position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+  background: #0a0a0a;
+}
+.kaio-landing .kl-bg img,
+.kaio-landing .kl-bg-video {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; display: block;
+}
+.kaio-landing .kl-bg-video { animation: kl-bg-in 1.2s ease both; }
+@keyframes kl-bg-in { from { opacity: 0; } to { opacity: 1; } }
+.kaio-landing .kl-bg-shade {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(60% 50% at 82% 8%, rgba(200, 245, 66, 0.16), transparent 65%),
+    linear-gradient(180deg, rgba(5, 5, 5, 0.42), rgba(5, 5, 5, 0.30) 40%, rgba(5, 5, 5, 0.48));
+}
+.kaio-landing > *:not(.kl-bg) { position: relative; z-index: 1; }
+.kaio-landing > .kl-nav { position: sticky; z-index: 60; }
+
+/* hero sits directly on the video */
+.kaio-landing .kl-hero { background: transparent; }
+.kaio-landing .kl-hero-shade {
+  background:
+    linear-gradient(100deg, rgba(5, 5, 5, 0.72) 25%, rgba(5, 5, 5, 0.38) 62%, rgba(5, 5, 5, 0.14)),
+    linear-gradient(0deg, rgba(5, 5, 5, 0.55), transparent 45%);
+}
+/* light sections: frosted paper over video */
+.kaio-landing .kl-section { background: rgba(255, 255, 255, 0.9); }
+.kaio-landing .kl-stats,
+.kaio-landing .kl-pricing { background: rgba(246, 246, 243, 0.9); }
+.kaio-landing .kl-neu-card { background: rgba(246, 246, 243, 0.96); }
+.kaio-landing .kl-tile { background: rgba(246, 246, 243, 0.96); }
+.kaio-landing .kl-tile--black { background: rgba(10, 10, 10, 0.94); }
+.kaio-landing .kl-tile--lime { background: rgba(200, 245, 66, 0.96); }
+.kaio-landing .kl-price-card,
+.kaio-landing .kl-compare { background: rgba(255, 255, 255, 0.96); }
+.kaio-landing .kl-price-card--hero { background: rgba(10, 10, 10, 0.94); }
+.kaio-landing .kl-module-cloud span { background: rgba(255, 255, 255, 0.94); }
+/* dark sections: smoked glass over video */
+.kaio-landing .kl-how { background: rgba(8, 10, 7, 0.86); }
+.kaio-landing .kl-band { background: transparent; }
+.kaio-landing .kl-band-media { opacity: 0.55; }
+.kaio-landing .kl-cta { background: rgba(200, 245, 66, 0.93); }
+.kaio-landing .kl-footer { background: rgba(8, 8, 8, 0.92); }
+
+/* dark theme: deeper glass, same fixed video */
+.kaio-landing[data-theme='dark'] { background: #0a0a0a; }
+.kaio-landing[data-theme='dark'] .kl-bg-shade {
+  background:
+    radial-gradient(60% 50% at 82% 8%, rgba(200, 245, 66, 0.12), transparent 65%),
+    linear-gradient(180deg, rgba(5, 5, 5, 0.58), rgba(5, 5, 5, 0.46) 40%, rgba(5, 5, 5, 0.62));
+}
+.kaio-landing[data-theme='dark'] .kl-section { background: rgba(12, 14, 11, 0.88); }
+.kaio-landing[data-theme='dark'] .kl-stats,
+.kaio-landing[data-theme='dark'] .kl-pricing { background: rgba(17, 20, 14, 0.88); }
+.kaio-landing[data-theme='dark'] .kl-neu-card,
+.kaio-landing[data-theme='dark'] .kl-tile { background: rgba(22, 26, 17, 0.95); }
+.kaio-landing[data-theme='dark'] .kl-tile--lime { background: rgba(200, 245, 66, 0.96); }
+.kaio-landing[data-theme='dark'] .kl-price-card,
+.kaio-landing[data-theme='dark'] .kl-compare { background: rgba(22, 26, 17, 0.95); }
+.kaio-landing[data-theme='dark'] .kl-price-card--hero { background: rgba(5, 6, 5, 0.94); }
+.kaio-landing[data-theme='dark'] .kl-module-cloud span { background: rgba(22, 26, 17, 0.94); }
+.kaio-landing[data-theme='dark'] .kl-how { background: rgba(5, 6, 5, 0.88); }
+
+/* parallax layers: compositor-only, no paint on scroll */
+.kaio-landing .kl-parallax { will-change: transform; backface-visibility: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .kaio-landing .kl-bg-video { display: none; }
+}

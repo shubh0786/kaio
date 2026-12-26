@@ -76,6 +76,9 @@ export default defineConfig({
           '**/html2canvas*.js',
           '**/purify*.js',
           '**/index.es-*.js',
+          // Website background video chunk: only fetched when motion/data
+          // settings allow it, so never precache it for app installs.
+          '**/kaioBgVideo*.js',
         ],
         runtimeCaching: [
           {

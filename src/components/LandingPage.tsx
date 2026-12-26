@@ -313,6 +313,8 @@ function PhoneMockup({ step }: { step: number }) {
 
 export default function LandingPage({ onEnterApp }: LandingPageProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const bgVideoRef = useRef<HTMLVideoElement>(null);
+  const [bgVideoSrc, setBgVideoSrc] = useState<string | null>(null);
   const stepRefs = useRef<Array<HTMLElement | null>>([]);
   const [activeStep, setActiveStep] = useState(0);
   const [openFaq, setOpenFaq] = useState(0);
@@ -352,8 +354,37 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
     window.location.href = 'mailto:hello@kaio.app?subject=Kaio%20Pro%20waitlist&body=Please%20notify%20me%20when%20Kaio%20Pro%20launches.%0A%0AVenue%20name%3A%20%0ACity%3A%20';
   };
 
-  /* Scroll reveals (IntersectionObserver) + parallax layers
-     (rAF-throttled, transform only). Both respect reduced motion. */
+  /* Fixed video background: the clip lives in its own chunk and is only
+     downloaded when motion + data settings allow it. Reduced motion,
+     Save-Data and slow connections keep the poster photo instead. */
+  useEffect(() => {
+    if (reducedMotion()) return;
+    const conn = (navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }).connection;
+    if (conn?.saveData || conn?.effectiveType === 'slow-2g' || conn?.effectiveType === '2g') return;
+    let cancelled = false;
+    import('../lib/kaioBgVideo')
+      .then((m) => { if (!cancelled) setBgVideoSrc(m.default); })
+      .catch(() => { /* poster fallback stays */ });
+    return () => { cancelled = true; };
+  }, []);
+  useEffect(() => {
+    const video = bgVideoRef.current;
+    if (!video || !bgVideoSrc) return;
+    video.play().catch(() => { /* autoplay blocked: poster stays */ });
+    const onVisibility = () => {
+      if (document.hidden) video.pause();
+      else video.play().catch(() => { /* ignore */ });
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [bgVideoSrc]);
+
+  /* Scroll reveals (IntersectionObserver) + parallax layers.
+     Parallax: geometry cached on resize (no layout reads per frame),
+     positions lerped toward target in one rAF loop for smooth motion,
+     transform only. Both respect reduced motion. */
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
@@ -375,33 +406,50 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
     const layers = reduce
       ? []
       : Array.from(root.querySelectorAll<HTMLElement>('[data-parallax]')).map((el) => ({
-          el, speed: Number(el.dataset.parallax) || 0,
+          el, speed: Number(el.dataset.parallax) || 0, center: 0, current: 0, target: 0,
         }));
-    let raf = 0;
-    let ticking = false;
-    const update = () => {
-      ticking = false;
-      const vh = window.innerHeight;
-      for (const { el, speed } of layers) {
-        const r = el.getBoundingClientRect();
-        if (r.bottom < -80 || r.top > vh + 80) continue;
-        const offset = (r.top + r.height / 2 - vh / 2) * speed;
-        el.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0)`;
+    const measure = () => {
+      const y = window.scrollY;
+      for (const layer of layers) {
+        layer.el.style.transform = '';
+        const r = layer.el.getBoundingClientRect();
+        layer.center = r.top + y + r.height / 2;
       }
     };
-    const onScroll = () => {
-      if (!ticking) { ticking = true; raf = requestAnimationFrame(update); }
+    let raf = 0;
+    let running = false;
+    const frame = () => {
+      const vh = window.innerHeight;
+      const mid = window.scrollY + vh / 2;
+      let moving = false;
+      for (const layer of layers) {
+        layer.target = (layer.center - mid) * layer.speed;
+        layer.current += (layer.target - layer.current) * 0.12;
+        if (Math.abs(layer.target - layer.current) > 0.05) moving = true;
+        else layer.current = layer.target;
+        layer.el.style.transform = `translate3d(0, ${layer.current.toFixed(2)}px, 0)`;
+      }
+      if (moving) raf = requestAnimationFrame(frame);
+      else running = false;
     };
+    const kick = () => {
+      if (!running) { running = true; raf = requestAnimationFrame(frame); }
+    };
+    const onResize = () => { measure(); kick(); };
     if (layers.length) {
-      update();
-      window.addEventListener('scroll', onScroll, { passive: true });
-      window.addEventListener('resize', onScroll, { passive: true });
+      measure();
+      for (const layer of layers) {
+        layer.current = layer.target = (layer.center - (window.scrollY + window.innerHeight / 2)) * layer.speed;
+      }
+      kick();
+      window.addEventListener('scroll', kick, { passive: true });
+      window.addEventListener('resize', onResize, { passive: true });
     }
     return () => {
       revealIO?.disconnect();
       cancelAnimationFrame(raf);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('scroll', kick);
+      window.removeEventListener('resize', onResize);
     };
   }, []);
 
@@ -421,6 +469,22 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
 
   return (
     <div ref={rootRef} className="kaio-landing" data-theme={theme}>
+      {/* ---------- fixed video background (whole website) ---------- */}
+      <div className="kl-bg" aria-hidden="true">
+        <img src={cafeHero.src} alt="" loading="eager" decoding="async" />
+        {bgVideoSrc && (
+          <video
+            ref={bgVideoRef}
+            className="kl-bg-video"
+            src={bgVideoSrc}
+            poster={cafeHero.src}
+            autoPlay muted loop playsInline preload="auto"
+            disablePictureInPicture
+            onError={() => setBgVideoSrc(null)}
+          />
+        )}
+        <div className="kl-bg-shade" />
+      </div>
       {/* ---------- nav ---------- */}
       <header className="kl-nav">
         <div className="kl-wrap kl-nav-inner">
@@ -448,9 +512,6 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
 
       {/* ---------- hero ---------- */}
       <section className="kl-hero">
-        <div className="kl-hero-media kl-parallax" data-parallax="-0.08" aria-hidden="true">
-          <img src={cafeHero.src} alt="" loading="eager" decoding="async" />
-        </div>
         <div className="kl-hero-shade" aria-hidden="true" />
         <SunRays className="kl-deco kl-deco--sun" />
         <DotGrid className="kl-deco kl-deco--dots" />
@@ -905,6 +966,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
               Kaio Pro cloud features and pricing from NZ$39/month are planned and
               not yet available.
             </p>
+            <p>Background video: Kelly via Pexels (free stock footage).</p>
           </div>
         </div>
       </footer>
