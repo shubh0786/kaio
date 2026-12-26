@@ -1,442 +1,876 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
-  Thermometer, ClipboardCheck, SprayCan, Users, Truck, AlertTriangle,
-  CalendarCheck, Download, Smartphone, Shield, ChevronDown, Check, ArrowRight,
-  BookOpen, Snowflake, Settings, MessageSquareWarning,
+  ArrowRight, BadgeCheck, BookOpen, CalendarCheck, Check, ChevronDown,
+  ClipboardCheck, Download, FileText, LayoutDashboard, ListChecks, Lock, MessagesSquare,
+  Mic, PackageCheck, QrCode, ShieldCheck, Smartphone, Snowflake, Sparkles, SprayCan,
+  Thermometer, Truck, Users, WifiOff,
 } from 'lucide-react';
 import { KaioLogo } from './KaioLogo';
-import { loadStr } from '../lib/storage';
-import { cafeHero } from '../lib/kaioPhotos';
-import { STORAGE_KEYS } from '../lib/storageKeys';
+import { cafeHero, displayPhoto, fridgePhoto, freezerPhoto } from '../lib/kaioPhotos';
+import './landing.css';
 
+/**
+ * Kaio WEBSITE landing only. White/black + lime palette is forced by the
+ * scoped .kaio-landing styles in landing.css regardless of the app theme;
+ * the app UI, routes and data are untouched. Original sun logo via KaioLogo.
+ */
 interface LandingPageProps {
   onEnterApp: () => void;
 }
 
-const FEATURES = [
-  { icon: Thermometer, title: 'Temperature logging', desc: 'Log fridge, freezer, and hot-hold temps. See what\'s missing before service starts.' },
-  { icon: ClipboardCheck, title: 'Daily diary', desc: 'Opening and closing checks, pest control, cleaning — one place, every shift.' },
-  { icon: Users, title: 'Staff & training', desc: 'Track who was trained, when, and on what. Audit view ready for verifiers.' },
-  { icon: Truck, title: 'Suppliers & deliveries', desc: 'Record incoming goods and supplier details.' },
-  { icon: MessageSquareWarning, title: 'Complaints & incidents', desc: 'Document customer complaints and food safety incidents properly.' },
-  { icon: CalendarCheck, title: '4-week review', desc: 'Never miss your self-audit. Kaio tracks when you\'re overdue.' },
-  { icon: Download, title: 'Audit-ready exports', desc: 'PDF and Excel per section. Hand your verifier a complete pack in minutes.' },
-  { icon: Smartphone, title: 'Works offline', desc: 'Installs on any phone or tablet. No app store. No WiFi required in the kitchen.' },
+const cssVars = (vars: Record<string, string>) => vars as CSSProperties;
+const reducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- decorative SVG vectors ---------- */
+function SunRays({ className = '' }: { className?: string }) {
+  const rays = Array.from({ length: 24 }, (_, i) => (i * 360) / 24);
+  return (
+    <svg className={className} viewBox="0 0 200 200" fill="none" aria-hidden="true" focusable="false">
+      <circle cx="100" cy="100" r="34" stroke="#c8f542" strokeWidth="2" />
+      <circle cx="100" cy="100" r="52" stroke="#c8f542" strokeWidth="1" strokeDasharray="3 7" opacity="0.7" />
+      {rays.map((deg) => (
+        <line
+          key={deg} x1="100" y1="18" x2="100" y2={deg % 45 === 0 ? '44' : '34'}
+          stroke="#c8f542" strokeWidth="2.5" strokeLinecap="round"
+          transform={`rotate(${deg} 100 100)`} opacity={deg % 45 === 0 ? 0.95 : 0.45}
+        />
+      ))}
+    </svg>
+  );
+}
+
+function DotGrid({ className = '', style }: { className?: string; style?: CSSProperties }) {
+  const dots = Array.from({ length: 48 }, (_, i) => ({ x: (i % 8) * 24 + 6, y: Math.floor(i / 8) * 24 + 6 }));
+  return (
+    <svg className={className} style={style} viewBox="0 0 180 144" fill="none" aria-hidden="true" focusable="false">
+      {dots.map((d) => <circle key={`${d.x}-${d.y}`} cx={d.x} cy={d.y} r="3" fill="#c8f542" />)}
+    </svg>
+  );
+}
+
+function Squiggle({ className = '' }: { className?: string }) {
+  return (
+    <svg className={className} style={{ width: '180px', height: 'auto', margin: '0 auto 1rem', display: 'block' }} viewBox="0 0 220 24" fill="none" aria-hidden="true" focusable="false">
+      <path d="M4 14 C 34 4, 58 22, 88 12 S 148 4, 178 13 S 208 18, 216 10" stroke="#a8e02e" strokeWidth="5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/* ---------- animated CSS phone mockup screens ---------- */
+function DrawTick({ delay }: { delay: string }) {
+  return (
+    <span className="kl-tick" aria-hidden="true">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+        <path className="kl-draw-check" style={cssVars({ '--d': delay })} d="M4 12.5 L9.5 18 L20 6.5" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
+  );
+}
+
+function ScreenGuided() {
+  const rows = [
+    { name: 'Main fridge', sub: 'Chilled · target ≤ 5°C', temp: '3.8°C' },
+    { name: 'Display cabinet', sub: 'Chilled · target ≤ 5°C', temp: '4.2°C' },
+    { name: 'Freezer', sub: 'Frozen · target ≤ −18°C', temp: '−19.4°C' },
+  ];
+  return (
+    <div className="kl-screen">
+      <span className="kl-screen-kicker">Guided checks · 7:02am</span>
+      <h4>Morning fridge round</h4>
+      <div className="kl-ui-progress" aria-hidden="true"><i style={cssVars({ '--w': '75%' })} /></div>
+      {rows.map((r, i) => (
+        <div key={r.name} className="kl-ui-card kl-anim" style={cssVars({ '--d': `${0.15 + i * 0.18}s` })}>
+          <div className="kl-ui-row">
+            <DrawTick delay={`${0.45 + i * 0.25}s`} />
+            <span>{r.name}<small>{r.sub}</small></span>
+            <span className="kl-temp">{r.temp}</span>
+          </div>
+        </div>
+      ))}
+      <div className="kl-ui-card kl-anim" style={cssVars({ '--d': '0.75s' })}>
+        <div className="kl-ui-row">
+          <span className="kl-ui-icon"><Thermometer size={19} /></span>
+          <span>Hot hold<small>Next up — one tap, no hunting</small></span>
+          <ArrowRight size={18} style={{ marginLeft: 'auto' }} />
+        </div>
+      </div>
+      <div className="kl-ui-btn kl-ui-btn--lime kl-anim" style={cssVars({ '--d': '0.9s' })}>Continue checks</div>
+    </div>
+  );
+}
+
+function ScreenAsk() {
+  return (
+    <div className="kl-screen">
+      <span className="kl-screen-kicker">Ask Kaio</span>
+      <h4>Answers from your own menu</h4>
+      <div className="kl-bubble kl-bubble--me kl-anim" style={cssVars({ '--d': '0.15s' })}>
+        Does the chicken sandwich contain egg?
+      </div>
+      <div className="kl-bubble kl-bubble--kaio kl-anim" style={cssVars({ '--d': '0.55s' })}>
+        Yes — the mayo contains egg. The chicken, bun and salad don&apos;t.
+        <span className="kl-chip">Owner-approved profile</span>
+      </div>
+      <div className="kl-bubble kl-bubble--me kl-anim" style={cssVars({ '--d': '1s' })}>
+        Anything gluten-free for a coeliac guest?
+      </div>
+      <div className="kl-bubble kl-bubble--kaio kl-typing kl-anim" style={cssVars({ '--d': '1.35s' })} aria-hidden="true">
+        <i /><i /><i />
+      </div>
+      <div className="kl-ui-btn kl-anim" style={cssVars({ '--d': '1.5s' })}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+          <QrCode size={18} /> Customer QR mode
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function ScreenManager() {
+  const bars = [42, 58, 50, 72, 64, 88, 96];
+  return (
+    <div className="kl-screen">
+      <span className="kl-screen-kicker">Manager dashboard</span>
+      <h4>Today at a glance</h4>
+      <div className="kl-ui-card kl-anim" style={cssVars({ '--d': '0.15s' })}>
+        <div className="kl-ui-row">
+          <svg className="kl-score-ring" width="86" height="86" viewBox="0 0 96 96" aria-hidden="true">
+            <circle className="kl-ring-bg" cx="48" cy="48" r="42" />
+            <circle className="kl-ring-fg" cx="48" cy="48" r="42" style={cssVars({ '--off': '34' })} />
+          </svg>
+          <span style={{ fontSize: '1.7rem', fontWeight: 700 }}>
+            92<small style={{ fontSize: '0.8rem', color: 'var(--kl-grey-2)', fontWeight: 500 }}> / 100</small>
+            <small>Verifier score · checks on time</small>
+          </span>
+        </div>
+      </div>
+      <div className="kl-ui-card kl-anim" style={cssVars({ '--d': '0.4s' })}>
+        <div className="kl-ui-row"><span>Checks completed<small>Last 7 days</small></span></div>
+        <div className="kl-chart" aria-hidden="true">
+          {bars.map((h, i) => (
+            <i key={h} className={i >= 5 ? 'kl-hot' : ''} style={cssVars({ '--h': `${h}%`, '--d': `${0.45 + i * 0.09}s` })} />
+          ))}
+        </div>
+      </div>
+      <div className="kl-ui-card kl-anim" style={cssVars({ '--d': '0.8s' })}>
+        <div className="kl-ui-row">
+          <span className="kl-ui-icon kl-ui-icon--black"><BadgeCheck size={19} /></span>
+          <span>Nothing overdue<small>4-week review due in 9 days</small></span>
+        </div>
+      </div>
+      <div className="kl-ui-btn kl-anim" style={cssVars({ '--d': '0.95s' })}>See what needs attention</div>
+    </div>
+  );
+}
+
+function ScreenVerifier() {
+  return (
+    <div className="kl-screen">
+      <span className="kl-screen-kicker">Verifier pack</span>
+      <h4>Hand it over, sorted</h4>
+      <div className="kl-doc-stack" aria-hidden="true">
+        <div className="kl-doc" style={cssVars({ '--r': '-7deg', '--x': '-46px', '--d': '0.1s' })}>
+          <b>Temperatures</b><i className="kl-lime-line" /><i /><i /><i style={{ width: '70%' }} />
+        </div>
+        <div className="kl-doc" style={cssVars({ '--r': '6deg', '--x': '46px', '--d': '0.25s' })}>
+          <b>Daily diary</b><i className="kl-lime-line" /><i /><i style={{ width: '80%' }} /><i />
+        </div>
+        <div className="kl-doc" style={cssVars({ '--r': '0deg', '--x': '0px', '--d': '0.45s' })}>
+          <b>Training &amp; cleaning</b><i className="kl-lime-line" /><i /><i /><i style={{ width: '60%' }} />
+        </div>
+      </div>
+      {['PDF & Excel per section', 'PIN sign-off audit trail', 'Four years of records, searchable'].map((t, i) => (
+        <div key={t} className="kl-ui-card kl-anim" style={cssVars({ '--d': `${0.65 + i * 0.16}s` })}>
+          <div className="kl-ui-row"><DrawTick delay={`${0.9 + i * 0.2}s`} /><span>{t}</span></div>
+        </div>
+      ))}
+      <div className="kl-ui-btn kl-ui-btn--lime kl-anim" style={cssVars({ '--d': '1.2s' })}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+          <Download size={18} /> Export verifier pack
+        </span>
+      </div>
+    </div>
+  );
+}
+
+const STEP_SCREENS = [ScreenGuided, ScreenAsk, ScreenManager, ScreenVerifier];
+
+const STEPS = [
+  {
+    kicker: 'Step 1 · Guided checks',
+    title: 'Staff just follow the phone, fridge by fridge',
+    body: 'Kaio walks your team through each check one at a time — no menus to hunt through at 6am. Out-of-range temps prompt the corrective action on the spot, and voice logging keeps hands free.',
+    tags: ['One check at a time', 'Corrective actions', 'Voice logging', 'Works offline'],
+  },
+  {
+    kicker: 'Step 2 · Ask Kaio',
+    title: 'Allergen answers your team can trust',
+    body: 'Ask Kaio answers from allergen and dietary profiles you approve for your own menu — so a new starter gives the same safe answer as you would. Guests can scan a QR code and ask for themselves.',
+    tags: ['Owner-approved profiles', 'Staff Ask', 'Customer QR mode'],
+  },
+  {
+    kicker: 'Step 3 · Manager dashboard',
+    title: 'See the whole day before service starts',
+    body: 'What is done, what is overdue, and your verifier score — one screen for the owner or duty manager. PIN sign-off keeps a clear audit trail of who did what, and when.',
+    tags: ['Verifier score', 'Overdue alerts in-app', 'PIN sign-off'],
+  },
+  {
+    kicker: 'Step 4 · Verifier pack',
+    title: 'Verification day, minus the scramble',
+    body: 'Export a tidy PDF and Excel pack per section — temperatures, diary, cleaning, training, suppliers and more. Records stay searchable for the four years MPI expects you to keep them.',
+    tags: ['PDF & Excel exports', 'Audit mode', '4-year records'],
+  },
 ];
 
-const EXTRAS = ['Cooking validation', 'Cooling records', 'Calibration', 'Allergen register', 'Cleaning & maintenance'];
+const MODULES = [
+  'Temperature logging', 'Daily diary', 'Cleaning & maintenance', 'Staff training',
+  'Suppliers & deliveries', 'Allergen register', 'Cooking validation', 'Cooling records',
+  'Calibration', 'Complaints & incidents', '4-week review', 'Ask Kaio',
+];
 
 const FREE_FEATURES = [
-  'All 13 compliance modules',
-  'Offline PWA',
-  'PDF & Excel export',
-  'Manual JSON backup',
-  'Operator & audit modes',
+  'All compliance modules, guided checks included',
+  'Ask Kaio with owner-approved menu profiles',
+  'Manager dashboard & verifier score',
+  'Offline PWA — installs on any phone or tablet',
+  'PDF & Excel verifier pack exports',
+  'PIN sign-off audit trail',
+  'Manual backup export — your data stays on your device',
 ];
 
-const PRO_FEATURES = [
+const PLANNED_FEATURES = [
   'Automatic cloud backup',
-  'Multi-device sync',
-  'Staff accounts + PIN sign-off',
-  'Photo evidence',
-  'Email & push alerts',
-  'Verifier share link',
+  'Multi-device sync for the whole team',
+  'Read-only verifier share link',
+  'Email & push reminders',
+  'Photo evidence attached to checks',
 ];
 
 const FAQ = [
   {
     q: 'Is Kaio approved by MPI?',
-    a: 'Kaio helps you keep records required under the Food Act 2014 and MPI\'s Simply Safe & Suitable template. It is not affiliated with or endorsed by MPI. You remain responsible for your registered Food Control Plan.',
+    a: 'Kaio helps you keep records required under the Food Act 2014 and MPI\u2019s Simply Safe & Suitable template. It is not affiliated with or endorsed by MPI. You remain responsible for your registered Food Control Plan.',
   },
   {
-    q: 'Is my data safe?',
-    a: 'On the free plan, all records stay on your device in your browser. Nothing is sent to any server. Kaio Pro will add optional encrypted cloud backup — you choose when to sync.',
-  },
-  {
-    q: 'Do I need to create an account?',
-    a: 'No. Open the app, enter your name, and start logging. Pro features will require an account for cloud sync.',
-  },
-  {
-    q: 'Does it work on iPhone and Android?',
-    a: 'Yes. Kaio is a Progressive Web App — install it from your browser to your home screen. No app store required.',
-  },
-  {
-    q: 'Can my verifier use it?',
-    a: 'Yes. Switch to Audit mode for verifier-friendly navigation, then export PDFs for each section. Kaio Pro will add a read-only share link for remote verification.',
+    q: 'Is the pilot really free?',
+    a: 'Yes. The pilot is free, with no account and no credit card. A paid plan is planned from NZ$39/month for cloud features that are not available yet — pilot users will hear about it well before anything changes, and the on-device app you start with stays yours to use.',
   },
   {
     q: 'How is this different from Chomp or Safe Food Pro?',
-    a: 'Those are excellent tools for larger operations and multi-site groups. Kaio is free for independents who need full MPI record-keeping without a $80–90/month subscription.',
+    a: 'They are established tools, priced around NZ$80\u201392/month (Chomp) and NZ$102/month (Safe Food Pro) at the time of writing. Kaio is built for independent caf\u00e9s first: free to pilot, guided staff checks, Ask Kaio for allergen questions, and a planned paid tier from NZ$39/month. Check each provider for current pricing and plans.',
+  },
+  {
+    q: 'Is my data safe?',
+    a: 'On the free pilot, records stay on your device in your browser — nothing is sent to a server. Use Backup & Export regularly to keep a copy. Optional encrypted cloud backup is planned for the paid tier; you will choose if and when to sync.',
+  },
+  {
+    q: 'Do I need to create an account?',
+    a: 'No. Open the app, enter your name, and start logging. Planned cloud features will need an account for sync — the free pilot never will.',
+  },
+  {
+    q: 'Does it work on iPhone and Android, offline?',
+    a: 'Yes. Kaio is a Progressive Web App — install it from your browser to your home screen, no app store required. Checks work fully offline in the kitchen and stay on the device.',
+  },
+  {
+    q: 'Can my verifier use it?',
+    a: 'Yes. Audit mode gives verifier-friendly navigation across every record category, and you can export a PDF and Excel pack per section. A read-only share link for remote verification is planned, not available yet.',
   },
   {
     q: 'What if I lose my phone?',
-    a: 'On the free plan, use Backup & Export regularly to download a JSON file. Kaio Pro adds automatic cloud backup so your records survive device changes.',
+    a: 'On the free pilot, your records live on that device, so export a backup regularly — it takes seconds. Automatic cloud backup is planned for the paid tier so records survive device changes.',
   },
 ];
 
-function FaqItem({ q, a }: { q: string; a: string }) {
-  const [open, setOpen] = useState(false);
+function FaqItem({ q, a, open, onToggle, id }: {
+  q: string; a: string; open: boolean; onToggle: () => void; id: string;
+}) {
   return (
-    <div className="border-b" style={{ borderColor: 'var(--border)' }}>
+    <div className={`kl-faq-item${open ? ' is-open' : ''}`}>
       <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        className="w-full min-h-[52px] flex items-center justify-between gap-4 py-4 text-left"
+        type="button" className="kl-faq-q" aria-expanded={open}
+        aria-controls={`${id}-panel`} id={`${id}-button`} onClick={onToggle}
       >
-        <span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{q}</span>
-        <ChevronDown
-          size={18}
-          className="shrink-0 transition-transform duration-200"
-          style={{ color: 'var(--text-faint)', transform: open ? 'rotate(180deg)' : undefined }}
-        />
+        <span>{q}</span>
+        <span className="kl-faq-icon" aria-hidden="true"><ChevronDown size={19} /></span>
       </button>
-      {open && (
-        <p className="text-sm pb-4 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{a}</p>
-      )}
+      <div className="kl-faq-a" id={`${id}-panel`} role="region" aria-labelledby={`${id}-button`} aria-hidden={!open} inert={!open}>
+        <div><p>{a}</p></div>
+      </div>
+    </div>
+  );
+}
+
+function PhoneMockup({ step }: { step: number }) {
+  const Screen = STEP_SCREENS[step];
+  return (
+    <div className="kl-phone" aria-hidden="true">
+      <div className="kl-phone-screen">
+        <Screen key={step} />
+      </div>
     </div>
   );
 }
 
 export default function LandingPage({ onEnterApp }: LandingPageProps) {
-  const dark = loadStr(STORAGE_KEYS.theme) !== 'light';
+  const rootRef = useRef<HTMLDivElement>(null);
+  const stepRefs = useRef<Array<HTMLElement | null>>([]);
+  const [activeStep, setActiveStep] = useState(0);
+  const [openFaq, setOpenFaq] = useState(0);
 
   const scrollTo = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+    document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' });
   };
 
   const joinWaitlist = () => {
     window.location.href = 'mailto:hello@kaio.app?subject=Kaio%20Pro%20waitlist&body=Please%20notify%20me%20when%20Kaio%20Pro%20launches.%0A%0AVenue%20name%3A%20%0ACity%3A%20';
   };
 
+  /* Scroll reveals (IntersectionObserver) + parallax layers
+     (rAF-throttled, transform only). Both respect reduced motion. */
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const reduce = reducedMotion();
+    const revealEls = Array.from(root.querySelectorAll<HTMLElement>('.kl-reveal'));
+    let revealIO: IntersectionObserver | null = null;
+    if (reduce || !('IntersectionObserver' in window)) {
+      revealEls.forEach((el) => el.classList.add('is-in'));
+    } else {
+      revealIO = new IntersectionObserver(
+        (entries) => entries.forEach((e) => {
+          if (e.isIntersecting) { e.target.classList.add('is-in'); revealIO?.unobserve(e.target); }
+        }),
+        { threshold: 0.12, rootMargin: '0px 0px -6% 0px' },
+      );
+      revealEls.forEach((el) => revealIO?.observe(el));
+    }
+
+    const layers = reduce
+      ? []
+      : Array.from(root.querySelectorAll<HTMLElement>('[data-parallax]')).map((el) => ({
+          el, speed: Number(el.dataset.parallax) || 0,
+        }));
+    let raf = 0;
+    let ticking = false;
+    const update = () => {
+      ticking = false;
+      const vh = window.innerHeight;
+      for (const { el, speed } of layers) {
+        const r = el.getBoundingClientRect();
+        if (r.bottom < -80 || r.top > vh + 80) continue;
+        const offset = (r.top + r.height / 2 - vh / 2) * speed;
+        el.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0)`;
+      }
+    };
+    const onScroll = () => {
+      if (!ticking) { ticking = true; raf = requestAnimationFrame(update); }
+    };
+    if (layers.length) {
+      update();
+      window.addEventListener('scroll', onScroll, { passive: true });
+      window.addEventListener('resize', onScroll, { passive: true });
+    }
+    return () => {
+      revealIO?.disconnect();
+      cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, []);
+
+  /* How-it-works scroll story: the step crossing mid-viewport drives
+     the sticky phone mockup. */
+  useEffect(() => {
+    if (!('IntersectionObserver' in window)) return;
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((e) => {
+        if (e.isIntersecting) setActiveStep(Number((e.target as HTMLElement).dataset.step) || 0);
+      }),
+      { rootMargin: '-42% 0px -42% 0px' },
+    );
+    stepRefs.current.forEach((el) => el && io.observe(el));
+    return () => io.disconnect();
+  }, []);
+
   return (
-    <div className="min-h-dvh w-full min-w-0 overflow-x-clip" style={{ background: 'var(--bg)' }}>
-      {/* Nav */}
-      <header
-        className="sticky top-0 z-50"
-        style={{ background: 'var(--bg-bar)', borderBottom: '1px solid var(--border)', paddingTop: 'env(safe-area-inset-top, 0px)' }}
-      >
-        <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center min-w-0">
-            <KaioLogo dark={dark} className="h-9 w-auto max-w-[132px] object-contain" />
-          </div>
-          <nav className="hidden sm:flex items-center gap-6">
-            <button type="button" onClick={() => scrollTo('features')} className="text-sm" style={{ color: 'var(--text-muted)' }}>Features</button>
-            <button type="button" onClick={() => scrollTo('pricing')} className="text-sm" style={{ color: 'var(--text-muted)' }}>Pricing</button>
-            <button type="button" onClick={() => scrollTo('faq')} className="text-sm" style={{ color: 'var(--text-muted)' }}>FAQ</button>
+    <div ref={rootRef} className="kaio-landing">
+      {/* ---------- nav ---------- */}
+      <header className="kl-nav">
+        <div className="kl-wrap kl-nav-inner">
+          <span className="kl-nav-logo"><KaioLogo className="h-[38px]" /></span>
+          <nav className="kl-nav-links" aria-label="Website">
+            <button type="button" onClick={() => scrollTo('how')}>How it works</button>
+            <button type="button" onClick={() => scrollTo('features')}>Features</button>
+            <button type="button" onClick={() => scrollTo('pricing')}>Pricing</button>
+            <button type="button" onClick={() => scrollTo('faq')}>FAQ</button>
           </nav>
-          <button
-            type="button"
-            onClick={onEnterApp}
-            className="shrink-0 whitespace-nowrap min-h-[44px] text-sm font-semibold px-4 py-2 rounded-xl transition-opacity hover:opacity-90"
-            style={{ background: 'var(--navy)', color: 'var(--btn-primary-text)' }}
-          >
-            Open app
+          <button type="button" className="kl-btn kl-btn--black kl-btn--sm" onClick={onEnterApp}>
+            Start free pilot <ArrowRight size={16} />
           </button>
         </div>
       </header>
 
-      {/* Hero */}
-      <section className="relative overflow-hidden">
-        <img src={cafeHero.src} alt="" aria-hidden="true" loading="lazy" decoding="async"
-          className="absolute inset-0 w-full h-full object-cover pointer-events-none" style={{ opacity: 0.16 }} />
-        <div
-          className="absolute inset-0 pointer-events-none"
-          style={{ background: 'linear-gradient(180deg, color-mix(in srgb, var(--bg) 55%, transparent), var(--bg) 92%), radial-gradient(ellipse 80% 60% at 50% -10%, rgba(34, 197, 94, 0.12), transparent)' }}
-        />
-        <div className="max-w-5xl mx-auto px-4 pt-10 pb-14 sm:pt-16 sm:pb-20 md:pt-24 md:pb-28 text-center relative">
-          <p className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: 'var(--gold)' }}>
-            Free MPI compliance for NZ hospitality
-          </p>
-          <h1
-            className="text-[2rem] leading-tight sm:text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight mb-4"
-            style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}
-          >
-            Food safety, sorted.
+      {/* ---------- hero ---------- */}
+      <section className="kl-hero">
+        <div className="kl-hero-media kl-parallax" data-parallax="-0.08" aria-hidden="true">
+          <img src={cafeHero.src} alt="" loading="eager" decoding="async" />
+        </div>
+        <div className="kl-hero-shade" aria-hidden="true" />
+        <SunRays className="kl-deco kl-deco--sun" />
+        <DotGrid className="kl-deco kl-deco--dots" />
+        <div className="kl-float kl-float--check kl-parallax" data-parallax="0.1" aria-hidden="true">
+          <div className="kl-glass kl-rise" style={{ ...cssVars({ '--d': '0.7s' }), padding: '1rem 1.1rem' }}>
+            <div className="kl-float-title"><span>Morning checks</span><span>6 / 8</span></div>
+            {[
+              { n: 'Main fridge', t: '3.8°C' },
+              { n: 'Display cabinet', t: '4.2°C' },
+              { n: 'Freezer', t: '−19.4°C' },
+            ].map((r) => (
+              <div key={r.n} className="kl-float-row">
+                <span className="kl-tick"><Check size={12} strokeWidth={3.5} /></span>
+                {r.n}<span className="kl-temp">{r.t}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="kl-float kl-float--score kl-parallax" data-parallax="-0.06" aria-hidden="true">
+          <div className="kl-glass kl-rise" style={{ ...cssVars({ '--d': '0.9s' }), padding: '0.95rem 1.1rem' }}>
+            <div className="kl-float-title"><span>Verifier score</span><ShieldCheck size={15} /></div>
+            <div className="kl-float-score-num">92<small> / 100</small></div>
+            <div className="kl-bar"><i style={cssVars({ '--w': '92%' })} /></div>
+          </div>
+        </div>
+
+        <div className="kl-wrap kl-hero-inner">
+          <span className="kl-hero-badge kl-rise">
+            <span className="kl-dot" aria-hidden="true" />
+            Free pilot for NZ cafés &amp; restaurants
+          </span>
+          <h1 className="kl-rise" style={cssVars({ '--d': '0.12s' })}>
+            Food safety, <span className="kl-lime-word">sorted.</span>
           </h1>
-          <p className="text-base sm:text-lg md:text-xl max-w-2xl mx-auto mb-8 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            The free Food Control Plan app for NZ cafes and restaurants. Log temperatures, daily checks,
-            training, and more — on any phone, offline, with audit-ready PDF exports.
+          <p className="kl-hero-sub kl-rise" style={cssVars({ '--d': '0.24s' })}>
+            The Food Control Plan app built for independent NZ cafés. Guided temperature
+            checks, allergen answers, a manager dashboard and a verifier-ready pack —
+            on any phone, offline, free to pilot.
           </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-6">
-            <button
-              type="button"
-              onClick={onEnterApp}
-              className="w-full sm:w-auto min-h-[52px] inline-flex items-center justify-center gap-2 text-center text-base font-semibold px-5 sm:px-8 py-3.5 rounded-xl transition-opacity hover:opacity-90"
-              style={{ background: 'var(--navy)', color: 'var(--btn-primary-text)', boxShadow: 'var(--shadow-fab)' }}
-            >
-              Install free — no account needed
-              <ArrowRight size={18} />
+          <div className="kl-hero-ctas kl-rise" style={cssVars({ '--d': '0.36s' })}>
+            <button type="button" className="kl-btn kl-btn--lime" onClick={onEnterApp}>
+              Start the free pilot <ArrowRight size={18} />
             </button>
-            <button
-              type="button"
-              onClick={() => scrollTo('modes')}
-              className="w-full sm:w-auto min-h-[52px] text-center text-base font-medium px-5 sm:px-8 py-3.5 rounded-xl"
-              style={{ color: 'var(--navy)', border: '1px solid var(--border)' }}
-            >
-              See how audit mode works
+            <button type="button" className="kl-btn kl-btn--ghost" onClick={() => scrollTo('how')}>
+              See how it works
             </button>
           </div>
-          <p className="text-xs" style={{ color: 'var(--text-faint)' }}>
-            Built for MPI Simply Safe &amp; Suitable template FCPs · Works offline · Your data stays on your device
+          <p className="kl-hero-note kl-rise" style={cssVars({ '--d': '0.48s' })}>
+            <span><Check size={15} /> No account needed</span>
+            <span><WifiOff size={15} /> Works offline</span>
+            <span><Smartphone size={15} /> Installs from your browser</span>
           </p>
-          <figure className="relative overflow-hidden rounded-3xl mt-10 mx-auto max-w-3xl shadow-lg" style={{ aspectRatio: '16 / 9' }}>
-            <img src={cafeHero.src} alt={cafeHero.alt} loading="lazy" decoding="async"
-              className="absolute inset-0 w-full h-full object-cover" />
-            <figcaption className="absolute inset-x-0 bottom-0 text-left px-4 py-3 sm:px-5 sm:py-4 text-xs sm:text-sm font-semibold text-white"
-              style={{ background: 'linear-gradient(180deg, transparent, rgba(6, 42, 52, 0.82))' }}>
-              Built for real cafés — checks done between coffees, not after close.
+        </div>
+      </section>
+
+      {/* ---------- marquee ---------- */}
+      <div className="kl-marquee" aria-hidden="true">
+        <div className="kl-marquee-track">
+          {[0, 1].map((copy) => (
+            <div key={copy} className="kl-marquee-group">
+              {MODULES.map((m) => (
+                <span key={m}>{m}<Sparkles size={15} /></span>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ---------- stats (neumorphism) ---------- */}
+      <section className="kl-section kl-stats" style={{ paddingTop: 'clamp(3rem, 6vw, 4.5rem)', paddingBottom: 'clamp(3rem, 6vw, 4.5rem)' }}>
+        <div className="kl-wrap">
+          <div className="kl-stats-grid">
+            {[
+              { icon: ListChecks, num: <>13<em>+</em></>, label: 'compliance modules in one app — temps to training' },
+              { icon: WifiOff, num: <>100<em>%</em></>, label: 'offline in the kitchen, no WiFi required' },
+              { icon: CalendarCheck, num: <>4<em> yrs</em></>, label: 'of records kept searchable, as MPI expects' },
+              { icon: Sparkles, num: <><em>$</em>0</>, label: 'free pilot — no account, no credit card' },
+            ].map(({ icon: Icon, num, label }, i) => (
+              <div key={label} className="kl-neu-card kl-reveal" style={cssVars({ '--d': `${i * 0.1}s` })}>
+                <div className="kl-neu-icon"><Icon size={22} /></div>
+                <div className="kl-stat-num">{num}</div>
+                <p className="kl-stat-label">{label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- problem / split ---------- */}
+      <section className="kl-section">
+        <div className="kl-wrap kl-split">
+          <div className="kl-reveal kl-reveal--left">
+            <span className="kl-eyebrow">The clipboard problem</span>
+            <h2 className="kl-h2">Paper binders don&apos;t pass verifications. <span className="kl-mark">$90-a-month apps</span> don&apos;t fit small cafés.</h2>
+            <p className="kl-lede">
+              Every NZ café on a Food Control Plan keeps daily records for at least four
+              years. Most independents still use clipboards and ring binders — messy,
+              easy to lose, stressful when the verifier walks in. The digital tools
+              are priced for groups and chains.
+            </p>
+            <ul className="kl-check-list">
+              <li><span className="kl-tick"><Check size={14} strokeWidth={3.5} /></span><span><strong>Built for one-site cafés first</strong> — guided checks a new starter can follow on day one.</span></li>
+              <li><span className="kl-tick"><Check size={14} strokeWidth={3.5} /></span><span><strong>NZ-native</strong> — shaped around MPI&apos;s Simply Safe &amp; Suitable template.</span></li>
+              <li><span className="kl-tick"><Check size={14} strokeWidth={3.5} /></span><span><strong>Free to pilot</strong> — prove it on your own floor before paying anyone anything.</span></li>
+            </ul>
+          </div>
+          <figure className="kl-photo-frame kl-reveal kl-reveal--right" style={{ margin: 0 }}>
+            <div className="kl-parallax" data-parallax="-0.05">
+              <img src={displayPhoto.src} alt={displayPhoto.alt} loading="lazy" decoding="async" />
+            </div>
+            <figcaption className="kl-glass kl-photo-caption">
+              Checks done between coffees, not after close.
+              <small>Guided rounds take minutes — even mid-rush.</small>
             </figcaption>
           </figure>
         </div>
       </section>
 
-      {/* Problem */}
-      <section className="py-12 sm:py-16 md:py-20" style={{ background: 'var(--bg-card)' }}>
-        <div className="max-w-3xl mx-auto px-4 text-center">
-          <h2 className="text-2xl md:text-3xl font-bold mb-4" style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}>
-            Paper binders don&apos;t pass verifications.<br className="hidden sm:block" /> $90/month apps don&apos;t fit small cafes.
-          </h2>
-          <p className="text-base leading-relaxed mb-4" style={{ color: 'var(--text-muted)' }}>
-            Every NZ cafe on a Food Control Plan must keep daily records for at least four years. Most independents
-            still use clipboards and ring binders — messy, easy to lose, stressful when the verifier arrives.
-          </p>
-          <p className="text-base leading-relaxed mb-4" style={{ color: 'var(--text-muted)' }}>
-            Digital tools exist, but they&apos;re priced for groups and chains. If you&apos;re a 1-site cafe with tight
-            margins, you need something that actually works without another subscription eating your smoko break.
-          </p>
-          <p className="text-base font-semibold" style={{ color: 'var(--navy)' }}>
-            Kaio is that tool. Free. NZ-native. Ready in minutes.
-          </p>
+      {/* ---------- how it works: scroll story ---------- */}
+      <section id="how" className="kl-section kl-how" style={{ scrollMarginTop: '72px' }}>
+        <DotGrid className="kl-deco" style={{ right: '2%', top: '3rem', opacity: 0.35 }} />
+        <div className="kl-wrap">
+          <div className="kl-reveal" style={{ maxWidth: '44rem' }}>
+            <span className="kl-eyebrow kl-eyebrow--on-dark">How the app works</span>
+            <h2 className="kl-h2">From 6am fridge round to verifier pack.</h2>
+            <p className="kl-lede">
+              Four moments, one app. Scroll through a day with Kaio — the phone
+              follows along.
+            </p>
+          </div>
+          <div className="kl-how-grid">
+            <div className="kl-phone-col">
+              <div style={{ position: 'relative' }}>
+                <div className="kl-phone-glow" aria-hidden="true" />
+                <PhoneMockup step={activeStep} />
+              </div>
+              <div className="kl-step-dots" role="group" aria-label="Jump to a step">
+                {STEPS.map((s, i) => (
+                  <button
+                    key={s.kicker} type="button" className="kl-step-dot"
+                    aria-current={activeStep === i} aria-label={`Go to ${s.kicker}`}
+                    onClick={() => stepRefs.current[i]?.scrollIntoView({
+                      behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center',
+                    })}
+                  >
+                    <i />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="kl-steps">
+              {STEPS.map((s, i) => (
+                <article
+                  key={s.kicker}
+                  ref={(el) => { stepRefs.current[i] = el; }}
+                  data-step={i}
+                  className={`kl-step${activeStep === i ? ' is-active' : ''}`}
+                >
+                  <span className="kl-step-num"><i>{i + 1}</i>{s.kicker}</span>
+                  <h3>{s.title}</h3>
+                  <p>{s.body}</p>
+                  <div className="kl-step-tags">
+                    {s.tags.map((t) => <span key={t} className="kl-tag">{t}</span>)}
+                  </div>
+                  <div className="kl-step-phone">
+                    <PhoneMockup step={i} />
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Features */}
-      <section id="features" className="py-12 sm:py-16 md:py-20 scroll-mt-20">
-        <div className="max-w-5xl mx-auto px-4">
-          <div className="text-center mb-12">
-            <h2 className="text-2xl md:text-3xl font-bold mb-3" style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}>
-              Everything MPI expects. Nothing you don&apos;t.
-            </h2>
+      {/* ---------- features bento ---------- */}
+      <section id="features" className="kl-section" style={{ scrollMarginTop: '72px' }}>
+        <div className="kl-wrap">
+          <div className="kl-reveal" style={{ textAlign: 'center', maxWidth: '44rem', marginInline: 'auto' }}>
+            <span className="kl-eyebrow" style={{ justifyContent: 'center' }}>Features</span>
+            <h2 className="kl-h2">Everything MPI expects. Nothing you don&apos;t.</h2>
+            <Squiggle />
+            <p className="kl-lede" style={{ marginInline: 'auto' }}>
+              One app for the whole Food Control Plan — designed for the pass,
+              not the office.
+            </p>
           </div>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {FEATURES.map(({ icon: Icon, title, desc }) => (
-              <div key={title} className="card rounded-2xl p-4 sm:p-5 shadow-sm min-w-0">
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-3" style={{ background: 'var(--bg-check)' }}>
-                  <Icon size={20} style={{ color: 'var(--navy)' }} />
-                </div>
-                <h3 className="text-sm font-bold mb-1.5" style={{ color: 'var(--text)' }}>{title}</h3>
-                <p className="text-[13px] sm:text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>{desc}</p>
+
+          <div className="kl-bento">
+            <article className="kl-tile kl-tile--wide kl-tile--photo kl-reveal">
+              <div className="kl-tile-media kl-parallax" data-parallax="-0.04" aria-hidden="true">
+                <img src={fridgePhoto.src} alt="" loading="lazy" decoding="async" />
               </div>
+              <div className="kl-glass kl-tile-body">
+                <h3>Guided temperature checks</h3>
+                <p>Fridge by fridge, one tap at a time. Out-of-range readings prompt the corrective action immediately — no blank boxes discovered at verification.</p>
+              </div>
+            </article>
+
+            <article className="kl-tile kl-tile--black kl-reveal" style={cssVars({ '--d': '0.08s' })}>
+              <div className="kl-tile-icon"><LayoutDashboard size={22} /></div>
+              <h3>Manager dashboard</h3>
+              <p>Verifier score, overdue items and today&apos;s progress on one screen.</p>
+              <div className="kl-mini-bars" aria-hidden="true">
+                {[38, 55, 48, 70, 62, 86, 100].map((h, i) => (
+                  <i key={h} className={i >= 5 ? 'kl-hot' : ''} style={cssVars({ '--h': `${h}%` })} />
+                ))}
+              </div>
+            </article>
+
+            <article className="kl-tile kl-tile--lime kl-reveal" style={cssVars({ '--d': '0.16s' })}>
+              <div className="kl-tile-icon"><MessagesSquare size={22} /></div>
+              <h3>Ask Kaio</h3>
+              <p>Allergen and dietary answers from profiles you approve — for staff, and for guests via QR.</p>
+              <div className="kl-qr" aria-hidden="true"><QrCode size={46} strokeWidth={1.6} /></div>
+            </article>
+
+            <article className="kl-tile kl-tile--neu kl-reveal">
+              <div className="kl-tile-icon"><WifiOff size={22} /></div>
+              <h3>Offline-first</h3>
+              <p>Installs on any phone or tablet. No app store, no kitchen WiFi required.</p>
+            </article>
+
+            <article className="kl-tile kl-tile--neu kl-reveal" style={cssVars({ '--d': '0.08s' })}>
+              <div className="kl-tile-icon"><Lock size={22} /></div>
+              <h3>PIN sign-off</h3>
+              <p>Every check signed by the person who did it — a clean audit trail.</p>
+            </article>
+
+            <article className="kl-tile kl-tile--wide kl-tile--black kl-reveal" style={cssVars({ '--d': '0.16s' })}>
+              <div className="kl-tile-icon"><FileText size={22} /></div>
+              <h3>Verifier pack exports</h3>
+              <p>PDF and Excel per section, plus an audit mode that mirrors how verifiers navigate. Hand over a complete pack in minutes, not a weekend of photocopying.</p>
+            </article>
+
+            {[
+              { icon: BookOpen, title: 'Allergen register', desc: 'Keep allergen info current and consistent across the menu.' },
+              { icon: SprayCan, title: 'Cleaning & maintenance', desc: 'Schedules, sign-offs and the jobs everyone forgets.' },
+              { icon: Users, title: 'Staff & training', desc: 'Who was trained, when, and on what — ready to show.' },
+              { icon: Mic, title: 'Voice logging', desc: 'Call out temps hands-free while your hands stay on the job.' },
+            ].map(({ icon: Icon, title, desc }, i) => (
+              <article key={title} className="kl-tile kl-reveal" style={cssVars({ '--d': `${i * 0.07}s` })}>
+                <div className="kl-tile-icon"><Icon size={22} /></div>
+                <h3>{title}</h3>
+                <p>{desc}</p>
+              </article>
             ))}
           </div>
-          <div className="flex flex-wrap justify-center gap-2 mt-8">
-            {EXTRAS.map((label) => (
-              <span
-                key={label}
-                className="text-xs font-medium px-3 py-1.5 rounded-full"
-                style={{ background: 'var(--bg-check)', color: 'var(--text-secondary)' }}
-              >
-                {label}
+
+          <div className="kl-module-cloud kl-reveal" aria-label="All modules">
+            {[
+              { icon: ClipboardCheck, label: 'Daily diary' },
+              { icon: Truck, label: 'Suppliers & deliveries' },
+              { icon: Snowflake, label: 'Cooling records' },
+              { icon: Thermometer, label: 'Cooking validation' },
+              { icon: CalendarCheck, label: '4-week review' },
+              { icon: PackageCheck, label: 'Calibration' },
+              { icon: Download, label: 'Backup & export' },
+            ].map(({ icon: Icon, label }) => (
+              <span key={label} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                <Icon size={15} />{label}
               </span>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Two modes */}
-      <section id="modes" className="py-12 sm:py-16 md:py-20 scroll-mt-20" style={{ background: 'var(--bg-card)' }}>
-        <div className="max-w-5xl mx-auto px-4">
-          <h2 className="text-2xl md:text-3xl font-bold text-center mb-10" style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}>
-            Two modes. One app.
-          </h2>
-          <div className="grid md:grid-cols-2 gap-6">
-            <div className="card rounded-2xl p-6 shadow-sm" style={{ borderLeft: '4px solid var(--navy)' }}>
-              <div className="flex items-center gap-3 mb-3">
-                <ClipboardCheck size={22} style={{ color: 'var(--navy)' }} />
-                <h3 className="text-lg font-bold" style={{ color: 'var(--navy)' }}>Operator mode</h3>
-              </div>
-              <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                Your team&apos;s daily dashboard. Log temps, complete diary checks, see what&apos;s overdue.
-                Built for the 6am shift when nobody wants to think about compliance.
-              </p>
-            </div>
-            <div className="card rounded-2xl p-6 shadow-sm" style={{ borderLeft: '4px solid var(--gold)' }}>
-              <div className="flex items-center gap-3 mb-3">
-                <Shield size={22} style={{ color: 'var(--gold)' }} />
-                <h3 className="text-lg font-bold" style={{ color: 'var(--navy)' }}>Audit mode</h3>
-              </div>
-              <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                Your verifier&apos;s navigation map. Every MPI record category in one screen — refrigeration,
-                cleaning, staff, proven cooking methods, self-audit. Export and go.
-              </p>
-            </div>
+      {/* ---------- parallax band ---------- */}
+      <section className="kl-band">
+        <div className="kl-band-media kl-parallax" data-parallax="-0.07" aria-hidden="true">
+          <img src={freezerPhoto.src} alt="" loading="lazy" decoding="async" />
+        </div>
+        <div className="kl-band-shade" aria-hidden="true" />
+        <div className="kl-wrap">
+          <div className="kl-band-inner kl-reveal kl-reveal--left">
+            <span className="kl-eyebrow kl-eyebrow--on-dark">Verification day</span>
+            <h2>The verifier walks in. You just open Kaio.</h2>
+            <p>
+              No hunting through binders, no missing weeks, no mystery handwriting.
+              Every record signed, dated and exportable — the way it should have
+              been all along.
+            </p>
+            <button type="button" className="kl-btn kl-btn--lime" onClick={onEnterApp}>
+              Try it on your next shift <ArrowRight size={18} />
+            </button>
           </div>
         </div>
       </section>
 
-      {/* Urgency */}
-      <section className="py-14" style={{ background: 'var(--navy)' }}>
-        <div className="max-w-3xl mx-auto px-4 text-center">
-          <p className="text-xs font-semibold uppercase tracking-widest mb-2" style={{ color: 'var(--gold-light)' }}>
-            Paperless food safety
-          </p>
-          <h2 className="text-xl md:text-2xl font-bold mb-3 text-white" style={{ fontFamily: "'Poppins', sans-serif" }}>
-            Ditch the clipboard and ring binder
-          </h2>
-          <p className="text-sm leading-relaxed mb-6" style={{ color: 'rgba(255,255,255,0.75)' }}>
-            Every NZ cafe on a Food Control Plan must keep daily records for at least four years. Kaio makes it fast, digital, and audit-ready — free, on any phone, offline.
-          </p>
-          <button
-            type="button"
-            onClick={onEnterApp}
-            className="inline-flex items-center gap-2 text-sm font-semibold px-6 py-3 rounded-xl transition-opacity hover:opacity-90"
-            style={{ background: 'white', color: 'var(--navy)' }}
-          >
-            Start free — no account needed
-            <ArrowRight size={16} />
-          </button>
-        </div>
-      </section>
+      {/* ---------- pricing ---------- */}
+      <section id="pricing" className="kl-section kl-pricing" style={{ scrollMarginTop: '72px' }}>
+        <div className="kl-wrap">
+          <div className="kl-reveal" style={{ textAlign: 'center', maxWidth: '44rem', marginInline: 'auto' }}>
+            <span className="kl-eyebrow" style={{ justifyContent: 'center' }}>Pricing</span>
+            <h2 className="kl-h2">Free pilot now. Honest pricing later.</h2>
+            <p className="kl-lede" style={{ marginInline: 'auto' }}>
+              Start with the full app at no cost. Cloud features are planned from
+              NZ$39/month — labelled as planned because they are not live yet.
+            </p>
+          </div>
 
-      {/* Pricing */}
-      <section id="pricing" className="py-12 sm:py-16 md:py-20 scroll-mt-20">
-        <div className="max-w-4xl mx-auto px-4">
-          <h2 className="text-2xl md:text-3xl font-bold text-center mb-3" style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}>
-            Free forever. Upgrade when you need more.
-          </h2>
-          <p className="text-center text-sm mb-10" style={{ color: 'var(--text-muted)' }}>
-            Start with the full app at no cost. Add cloud backup and team features when your cafe grows.
-          </p>
-          <div className="grid md:grid-cols-2 gap-6">
-            <div className="card rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col min-w-0">
-              <p className="text-xs font-bold uppercase tracking-widest mb-1" style={{ color: 'var(--text-faint)' }}>Kaio Free</p>
-              <p className="text-3xl font-bold mb-4" style={{ color: 'var(--navy)' }}>$0</p>
-              <ul className="space-y-2.5 mb-6 flex-1">
+          <div className="kl-price-grid">
+            <article className="kl-price-card kl-price-card--hero kl-reveal">
+              <p className="kl-price-name">Kaio pilot <span className="kl-pill">Free now</span></p>
+              <p className="kl-price-num">NZ$0<small> /month</small></p>
+              <p className="kl-price-sub">The full app on your device. No account, no credit card, no trial countdown.</p>
+              <ul className="kl-price-list">
                 {FREE_FEATURES.map((f) => (
-                  <li key={f} className="flex items-start gap-2 text-sm" style={{ color: 'var(--text)' }}>
-                    <Check size={16} className="shrink-0 mt-0.5" style={{ color: 'var(--gold)' }} />
-                    {f}
-                  </li>
+                  <li key={f}><Check size={17} strokeWidth={3} />{f}</li>
                 ))}
               </ul>
-              <button
-                type="button"
-                onClick={onEnterApp}
-                className="w-full text-sm font-semibold py-3 rounded-xl transition-opacity hover:opacity-90"
-                style={{ background: 'var(--navy)', color: 'var(--btn-primary-text)' }}
-              >
-                Start free — no credit card
+              <button type="button" className="kl-btn kl-btn--lime" onClick={onEnterApp}>
+                Start the free pilot <ArrowRight size={17} />
               </button>
-            </div>
-            <div
-              className="card rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col relative overflow-hidden min-w-0"
-              style={{ border: '2px solid var(--gold)' }}
-            >
-              <span
-                className="absolute top-4 right-4 text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full"
-                style={{ background: 'var(--bg-check)', color: 'var(--navy)' }}
-              >
-                Coming soon
-              </span>
-              <p className="text-xs font-bold uppercase tracking-widest mb-1" style={{ color: 'var(--text-faint)' }}>Kaio Pro</p>
-              <p className="text-3xl font-bold mb-1" style={{ color: 'var(--navy)' }}>
-                $29<span className="text-base font-medium" style={{ color: 'var(--text-muted)' }}>/mo</span>
+            </article>
+
+            <article className="kl-price-card kl-reveal" style={cssVars({ '--d': '0.1s' })}>
+              <p className="kl-price-name">Kaio Pro <span className="kl-pill kl-pill--grey">Planned</span></p>
+              <p className="kl-price-num">from NZ$39<small> /month</small></p>
+              <p className="kl-price-sub">
+                Planned pricing for cloud features still in development. Nothing to
+                pay today — join the waitlist and we will email before launch.
               </p>
-              <p className="text-xs mb-4" style={{ color: 'var(--text-faint)' }}>or $299/year · NZD ex GST</p>
-              <ul className="space-y-2.5 mb-6 flex-1">
-                {PRO_FEATURES.map((f) => (
-                  <li key={f} className="flex items-start gap-2 text-sm" style={{ color: 'var(--text)' }}>
-                    <Check size={16} className="shrink-0 mt-0.5" style={{ color: 'var(--gold)' }} />
-                    {f}
-                  </li>
+              <ul className="kl-price-list">
+                {PLANNED_FEATURES.map((f) => (
+                  <li key={f}><Sparkles size={16} />{f} <span style={{ color: 'var(--kl-grey-2)' }}>(planned)</span></li>
                 ))}
               </ul>
-              <button
-                type="button"
-                onClick={joinWaitlist}
-                className="w-full text-sm font-semibold py-3 rounded-xl transition-opacity hover:opacity-90"
-                style={{ background: 'var(--bg-check)', color: 'var(--navy)', border: '1px solid var(--border)' }}
-              >
-                Join Pro waitlist — 3 months free at launch
+              <button type="button" className="kl-btn kl-btn--outline" onClick={joinWaitlist}>
+                Join the Pro waitlist
               </button>
-            </div>
+            </article>
+
+            <article className="kl-price-card kl-reveal" style={cssVars({ '--d': '0.2s' })}>
+              <p className="kl-price-name">The usual alternatives</p>
+              <p className="kl-price-num">NZ$80–102<small> /month</small></p>
+              <p className="kl-price-sub">
+                What established tools cost NZ venues today, before you have logged
+                a single temperature.
+              </p>
+              <ul className="kl-price-list">
+                <li><Check size={17} strokeWidth={3} />Chomp — around NZ$80–92/month</li>
+                <li><Check size={17} strokeWidth={3} />Safe Food Pro — around NZ$102/month</li>
+                <li><Check size={17} strokeWidth={3} />Priced for groups and multi-site operations</li>
+                <li><Check size={17} strokeWidth={3} />Kaio pilot: NZ$0 while you prove it works</li>
+              </ul>
+              <button type="button" className="kl-btn kl-btn--black" onClick={() => scrollTo('faq')}>
+                Compare in the FAQ
+              </button>
+            </article>
+          </div>
+
+          <div className="kl-compare kl-reveal">
+            <h3>Monthly cost, side by side</h3>
+            <p>
+              Indicative NZ monthly pricing at the time of writing. Competitor prices
+              vary by plan and number of sites — check each provider for current
+              pricing. Kaio Pro is planned, not yet available or charged.
+            </p>
+            {[
+              { name: 'Kaio pilot (today)', price: 'NZ$0', w: '1.5%', kaio: true },
+              { name: 'Kaio Pro (planned, from)', price: 'NZ$39', w: '38%', kaio: true },
+              { name: 'Chomp', price: 'NZ$80–92', w: '90%', kaio: false },
+              { name: 'Safe Food Pro', price: 'NZ$102', w: '100%', kaio: false },
+            ].map((row, i) => (
+              <div key={row.name} className={`kl-compare-row${row.kaio ? ' kl-compare-row--kaio' : ''}`}>
+                <span className="kl-compare-name">
+                  {row.name}
+                  {row.kaio && <span className="kl-pill">{i === 0 ? 'Free now' : 'Planned'}</span>}
+                </span>
+                <span className="kl-compare-price">{row.price}<span style={{ color: 'var(--kl-grey-2)', fontWeight: 500 }}>/mo</span></span>
+                <span className="kl-compare-track" aria-hidden="true">
+                  <i style={cssVars({ '--w': row.w, '--d': `${i * 0.12}s` })} />
+                </span>
+              </div>
+            ))}
+            <p className="kl-fineprint">
+              Bars are scaled to NZ$102/month; the Chomp bar reaches the top of its
+              NZ$80–92 range. Kaio&apos;s planned NZ$39 starting price may change
+              before launch — pilot users will be told well in advance, and nothing
+              is charged without you choosing to upgrade.
+            </p>
           </div>
         </div>
       </section>
 
-      {/* Module icons strip */}
-      <section className="py-10 border-t border-b" style={{ borderColor: 'var(--border)', background: 'var(--bg-card)' }}>
-        <div className="max-w-5xl mx-auto px-4 flex flex-wrap justify-center gap-8 md:gap-12">
-          {[
-            { icon: Snowflake, label: 'Refrigeration' },
-            { icon: BookOpen, label: 'Training' },
-            { icon: Settings, label: 'Calibration' },
-            { icon: SprayCan, label: 'Cleaning' },
-            { icon: AlertTriangle, label: 'Incidents' },
-          ].map(({ icon: Icon, label }) => (
-            <div key={label} className="flex flex-col items-center gap-2">
-              <Icon size={22} style={{ color: 'var(--text-faint)' }} />
-              <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>{label}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* FAQ */}
-      <section id="faq" className="py-12 sm:py-16 md:py-20 scroll-mt-20">
-        <div className="max-w-2xl mx-auto px-4">
-          <h2 className="text-2xl md:text-3xl font-bold text-center mb-8" style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}>
-            Frequently asked questions
-          </h2>
-          <div>
-            {FAQ.map(({ q, a }) => (
-              <FaqItem key={q} q={q} a={a} />
+      {/* ---------- FAQ ---------- */}
+      <section id="faq" className="kl-section" style={{ scrollMarginTop: '72px' }}>
+        <div className="kl-wrap" style={{ maxWidth: '860px' }}>
+          <div className="kl-reveal" style={{ textAlign: 'center' }}>
+            <span className="kl-eyebrow" style={{ justifyContent: 'center' }}>FAQ</span>
+            <h2 className="kl-h2">Straight answers.</h2>
+          </div>
+          <div className="kl-faq-list kl-reveal">
+            {FAQ.map(({ q, a }, i) => (
+              <FaqItem
+                key={q} id={`kl-faq-${i}`} q={q} a={a}
+                open={openFaq === i}
+                onToggle={() => setOpenFaq(openFaq === i ? -1 : i)}
+              />
             ))}
           </div>
         </div>
       </section>
 
-      {/* Final CTA */}
-      <section className="py-12 sm:py-16 text-center" style={{ background: 'var(--bg-alt)' }}>
-        <div className="max-w-xl mx-auto px-4">
-          <h2 className="text-2xl font-bold mb-3" style={{ color: 'var(--navy)', fontFamily: "'Poppins', sans-serif" }}>
-            Ready to go paperless?
-          </h2>
-          <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }}>
-            Open Kaio on your phone, add it to your home screen, and log your first temperature check in under five minutes.
+      {/* ---------- pilot CTA ---------- */}
+      <section className="kl-cta">
+        <SunRays className="kl-deco kl-deco--sun" />
+        <div className="kl-wrap kl-cta-inner kl-reveal kl-reveal--zoom">
+          <span className="kl-cta-logo"><KaioLogo className="h-[46px]" /></span>
+          <h2>Your next fridge round could already be sorted.</h2>
+          <p>
+            Open Kaio on your phone, add it to your home screen, and log your first
+            guided check in under five minutes. Free pilot, no account.
           </p>
-          <button
-            type="button"
-            onClick={onEnterApp}
-            className="max-w-full min-h-[52px] inline-flex items-center justify-center gap-2 text-center text-base font-semibold px-6 sm:px-8 py-3.5 rounded-xl transition-opacity hover:opacity-90"
-            style={{ background: 'var(--navy)', color: 'var(--btn-primary-text)', boxShadow: 'var(--shadow-fab)' }}
-          >
-            Open Kaio free
-            <ArrowRight size={18} />
+          <button type="button" className="kl-btn kl-btn--black" onClick={onEnterApp}>
+            Start the free pilot <ArrowRight size={18} />
           </button>
+          <p className="kl-hero-note">
+            <span><Check size={15} /> No credit card</span>
+            <span><WifiOff size={15} /> Works offline</span>
+            <span><ShieldCheck size={15} /> Your data stays on your device</span>
+          </p>
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="pt-10 px-4" style={{ background: 'var(--bg-card)', borderTop: '1px solid var(--border)', paddingBottom: 'max(2.5rem, env(safe-area-inset-bottom, 0px))' }}>
-        <div className="max-w-5xl mx-auto">
-          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-6 mb-6">
+      {/* ---------- footer ---------- */}
+      <footer className="kl-footer">
+        <div className="kl-wrap">
+          <div className="kl-footer-grid">
             <div>
-              <KaioLogo dark={dark} className="h-10 w-auto max-w-[150px] object-contain mb-2" />
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Food safety, sorted.</p>
-              <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>Built in Aotearoa New Zealand</p>
+              <span className="kl-footer-logo"><KaioLogo className="h-[38px]" /></span>
+              <p className="kl-footer-tag">Food safety, sorted. Built in Aotearoa New Zealand.</p>
             </div>
-            <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-              <button type="button" onClick={onEnterApp} className="hover:underline">Open app</button>
-              <button type="button" onClick={() => scrollTo('pricing')} className="hover:underline">Pricing</button>
-              <button type="button" onClick={() => scrollTo('faq')} className="hover:underline">FAQ</button>
-              <a href="mailto:hello@kaio.app?subject=Kaio%20feedback" className="hover:underline">Contact</a>
-            </div>
+            <nav className="kl-footer-links" aria-label="Footer">
+              <button type="button" onClick={onEnterApp}>Open app</button>
+              <button type="button" onClick={() => scrollTo('how')}>How it works</button>
+              <button type="button" onClick={() => scrollTo('features')}>Features</button>
+              <button type="button" onClick={() => scrollTo('pricing')}>Pricing</button>
+              <button type="button" onClick={() => scrollTo('faq')}>FAQ</button>
+              <a href="mailto:hello@kaio.app?subject=Kaio%20feedback">Contact</a>
+            </nav>
           </div>
-          <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-faint)' }}>
-            Kaio assists with food safety record-keeping but does not guarantee MPI compliance.
-            Not affiliated with the Ministry for Primary Industries.
-          </p>
+          <div className="kl-footer-legal">
+            <p>
+              Kaio assists with food safety record-keeping but does not guarantee MPI
+              compliance. Not affiliated with or endorsed by the Ministry for Primary
+              Industries. You remain responsible for your registered Food Control Plan.
+            </p>
+            <p>
+              Competitor prices are indicative NZ monthly figures at the time of
+              writing and may change; check each provider for current pricing.
+              Kaio Pro cloud features and pricing from NZ$39/month are planned and
+              not yet available.
+            </p>
+          </div>
         </div>
       </footer>
     </div>
