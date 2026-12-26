@@ -16,7 +16,7 @@ import GuidedFlow from './components/GuidedFlow';
 import StaffHome, { type StaffEvent } from './components/StaffHome';
 import type { StaffGroupId } from './lib/staffGroups';
 import type { ChompKind } from './lib/chompRecords';
-import { exitDemoMode, isDemoVenueActive } from './lib/demoMode';
+import { exitDemoMode, hasDemoSnapshot, isDemoVenueActive } from './lib/demoMode';
 import { loadGuidedQueue } from './lib/guidedQueue';
 import RecordsHome from './components/RecordsHome';
 import VerifyHome from './components/VerifyHome';
@@ -179,6 +179,7 @@ function App() {
   const updateRecorder = (v: string) => { setRecorder(v); saveStr(STORAGE_KEYS.recorder, v); };
 
   const enterStaffMode = () => {
+    setShowExport(false); // backup/restore is manager-only
     saveScrollPosition(scrollKey, window.scrollY);
     saveStaffMode(true);
     setStaffMode(true);
@@ -289,10 +290,12 @@ function App() {
     }
   };
 
-  const demoBanner = isDemoVenueActive() && (
+  const demoBanner = hasDemoSnapshot() && (
     <div className="w-full min-w-0 px-3 min-[400px]:px-4 pt-3">
-      <AlertBanner variant="warning" title="DEMO venue — test data only">
-        Your real data is snapshotted and untouched.{' '}
+      <AlertBanner variant="warning" title={isDemoVenueActive() ? 'DEMO venue — test data only' : 'Real data snapshot saved on this device'}>
+        {isDemoVenueActive()
+          ? 'Your real data is snapshotted and untouched.'
+          : 'Demo mode is off, but a snapshot of your real data is still saved. Exit to restore it.'}{' '}
         <button
           type="button"
           className="font-semibold underline inline-flex min-h-11 items-center"
@@ -316,9 +319,13 @@ function App() {
     <div className="w-full min-w-0 px-3 min-[400px]:px-4 pt-3">
       <AlertBanner variant="warning" title={storageError.quota ? 'Device storage is full' : "Couldn't save on this device"}>
         {storageError.message}{' '}
-        <button type="button" onClick={() => setShowExport(true)} className="font-semibold underline inline-flex min-h-11 items-center">
-          Download a backup
-        </button>{' '}
+        {isStaff ? (
+          <span className="font-semibold">Ask a manager to download a backup.</span>
+        ) : (
+          <button type="button" onClick={() => setShowExport(true)} className="font-semibold underline inline-flex min-h-11 items-center">
+            Download a backup
+          </button>
+        )}{' '}
         <button type="button" onClick={() => setStorageError(null)} className="underline inline-flex min-h-11 items-center px-1">
           Dismiss
         </button>
@@ -332,7 +339,7 @@ function App() {
         {storageBanner}
         <SetupWizard onComplete={() => setSetupDone(true)} />
         <Suspense fallback={null}>
-          {showExport && <GlobalExport recorder={recorder} onClose={() => setShowExport(false)} />}
+          {showExport && !isStaff && <GlobalExport recorder={recorder} onClose={() => setShowExport(false)} />}
         </Suspense>
       </>
     );
@@ -481,7 +488,7 @@ function App() {
       {showManagerPin && <ManagerPinPrompt onSuccess={exitStaffMode} onCancel={() => setShowManagerPin(false)} />}
 
       <Suspense fallback={null}>
-        {showExport && <GlobalExport recorder={recorder} onClose={() => setShowExport(false)} />}
+        {showExport && !isStaff && <GlobalExport recorder={recorder} onClose={() => setShowExport(false)} />}
         {showAbout && <AboutPage onClose={() => setShowAbout(false)} />}
         {overlay === 'proven' && (
           <div className="fixed inset-0 z-[200] overflow-y-auto overflow-x-clip" style={{ background: 'var(--bg)' }}>

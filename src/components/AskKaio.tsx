@@ -13,16 +13,21 @@ import {
 } from 'lucide-react';
 import {
   approvedNutrition,
-  decodeMenuHash,
-  encodeMenuHash,
+  askMenu,
+  decodeMenuLink,
+  encodeMenuLink,
   formatNutrition,
   type AskLanguage,
+  type DecodedMenuLink,
+  type EncodedMenuLink,
   type MenuItem,
+  type MenuProvenance,
 } from '../lib/menuAssistant';
 import {
   ASK_LANGUAGES,
   formatAsk,
   getAskStrings,
+  getProvenanceStrings,
   saveAskLanguage,
 } from '../lib/askKaioI18n';
 import {
@@ -37,7 +42,6 @@ import {
   QUICK_FILTERS,
   allergenLabels,
   approvedOnly,
-  askApprovedMenu,
   dietaryLabels,
   filterApprovedMenu,
   priceLabel,
@@ -54,11 +58,17 @@ import { Button } from './ui/Button';
  * Staff view: big question box (typed or spoken), quick dietary filter
  * chips, plain-English answer + matching item cards, and a QR / copyable
  * link customers can open on their own phone (#/ask-customer, with the
- * menu encoded in the link when encodeMenuHash can fit it).
+ * signed menu encoded in the link when it fits).
  *
  * Customer view (CustomerAskView, or AskKaio with customerMode): the same
  * ask UI, read-only and simplified — no QR/manager controls. The menu
  * comes from the link hash when present, otherwise from this device.
+ * Link menus are signature-checked (audit H6): verified links show the
+ * venue, generated date and fingerprint to compare with the café's printed
+ * card; unsigned/legacy links are labelled unverified with no "approved"
+ * trust language; a failed signature blocks allergen answers entirely.
+ * A valid signature is tamper-evidence, not proof of venue (see
+ * payloadSign.ts) — the fingerprint comparison is the anchor.
  *
  * The severe-allergy warning is always on screen: answers are a guide
  * from the approved menu data, never a safety guarantee.
@@ -70,29 +80,23 @@ import { Button } from './ui/Button';
 /* menuAssistant wrappers (lib is source of truth; approved-only here)  */
 /* ------------------------------------------------------------------ */
 
-/** Decode a menu carried in the customer link, or null. */
 const SHOW_SIMPLIFIED_HIDDEN = false;
-function safeDecodeMenu(payload: string): MenuItem[] | null {
-  if (!payload) return null;
-  try {
-    return decodeMenuHash(payload) ?? decodeMenuHash(`menu=${payload}`);
-  } catch {
-    return null;
-  }
-}
 
-/**
- * Encoded menu payload for the customer link, or '' when the menu is too
- * large to fit in a link (then the link only works on this device).
- */
-function safeEncodeMenu(items: MenuItem[]): string {
-  const approved = approvedOnly(items);
-  if (approved.length === 0) return '';
+/** Venue/business name for signed links (plain-string storage key). */
+function venueName(): string {
   try {
-    return encodeMenuHash(approved);
+    const raw = (localStorage.getItem('kaio-venue-title') ?? '').trim();
+    return raw.startsWith('"') ? raw.replace(/^"|"$/g, '') : raw;
   } catch {
     return '';
   }
+}
+
+function formatMenuDate(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime())
+    ? iso
+    : date.toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 
@@ -104,10 +108,9 @@ function safeEncodeMenu(items: MenuItem[]): string {
 /* QR code — small self-contained encoder (byte mode, EC level M)      */
 /*                                                                     */
 /* No qrcode dependency exists in this project, and the customer link  */
-/* can carry the encoded menu, so the QR is generated locally as SVG   */
-/* rather than sending the link to a third-party image service. Only   */
-/* links too long for this encoder fall back to an api.qrserver.com    */
-/* image (with the copyable link always shown either way).             */
+/* can carry the encoded menu, so the QR is generated locally as SVG.  */
+/* The menu link is never sent to a third-party QR image service       */
+/* (audit M8): links too long for this encoder are copyable-link only. */
 /* ------------------------------------------------------------------ */
 
 // QR-ENCODER-START (extracted by tests; keep dependency-free)
@@ -120,7 +123,7 @@ const QR_NUM_BLOCKS_M = [
   18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 38, 40, 43, 45, 47, 49, 51,
 ];
 // Verified against a reference encoder for versions 1-33 (byte mode, EC M);
-// longer links fall back to the qrserver image / copyable link below.
+// longer links are copyable-link only (no third-party QR fallback, M8).
 const QR_MAX_VERSION = 33;
 
 interface QrMatrix {
@@ -449,21 +452,23 @@ interface CustomerLink {
   url: string;
   /** true when the menu itself is encoded in the link */
   encoded: boolean;
+  /** Signed-link details for the owner card (fingerprint/date), if any. */
+  menuLink: EncodedMenuLink | null;
 }
 
-function buildCustomerLink(items: MenuItem[]): CustomerLink {
+function buildCustomerLink(menuLink: EncodedMenuLink | null): CustomerLink {
   const base =
     typeof window === 'undefined' ? '' : `${window.location.origin}${window.location.pathname}`;
-  const payload = safeEncodeMenu(items);
-  if (!payload) return { url: `${base}#/ask-customer`, encoded: false };
+  if (!menuLink) return { url: `${base}#/ask-customer`, encoded: false, menuLink: null };
   return {
-    url: `${base}#/ask-customer?menu=${encodeURIComponent(payload)}`,
+    url: `${base}#/ask-customer?menu=${encodeURIComponent(menuLink.payload)}`,
     encoded: true,
+    menuLink,
   };
 }
 
-/** Menu encoded in the current #/ask-customer link, if any. */
-function menuFromHash(): MenuItem[] | null {
+/** Raw menu payload carried in the current #/ask-customer link, if any. */
+function menuPayloadFromHash(): string | null {
   if (typeof window === 'undefined') return null;
   const hash = window.location.hash;
   const queryStart = hash.indexOf('?');
@@ -477,10 +482,9 @@ function menuFromHash(): MenuItem[] | null {
     const m = hash.match(/ask-customer\/([A-Za-z0-9_-]+={0,2})/);
     if (m) payload = m[1];
   }
-  if (!payload) return null;
-  const items = safeDecodeMenu(payload);
-  return items && items.length > 0 ? items : null;
+  return payload || null;
 }
+
 
 /* ------------------------------------------------------------------ */
 /* Voice input (same one-shot pattern as VoiceTempButton, en-NZ)       */
@@ -601,11 +605,38 @@ function MenuItemCard({ item, language }: { item: MenuItem; language: AskLanguag
 /* ------------------------------------------------------------------ */
 
 function CustomerQrSection({ items }: { items: MenuItem[] }) {
-  const link = useMemo(() => buildCustomerLink(items), [items]);
+  const [menuLink, setMenuLink] = useState<EncodedMenuLink | null>(null);
+  const [linkReady, setLinkReady] = useState(false);
+  const businessName = venueName();
+
+  // Signing is async (WebCrypto). Regenerate when the menu changes so the
+  // generated date in the payload is the print date customers will see.
+  useEffect(() => {
+    let cancelled = false;
+    setLinkReady(false);
+    encodeMenuLink(approvedOnly(items), { businessName })
+      .then((encoded) => {
+        if (!cancelled) {
+          setMenuLink(encoded);
+          setLinkReady(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setMenuLink(null);
+          setLinkReady(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // businessName is read from storage at render; items drive regeneration.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items]);
+
+  const link = useMemo(() => buildCustomerLink(menuLink), [menuLink]);
   const [copiedUrl, setCopiedUrl] = useState('');
-  const [failedUrl, setFailedUrl] = useState('');
   const copied = copiedUrl === link.url;
-  const imgFailed = failedUrl === link.url;
   const localQr = useMemo(() => qrEncode(link.url), [link.url]);
 
   const copyLink = async () => {
@@ -645,24 +676,23 @@ function CustomerQrSection({ items }: { items: MenuItem[] }) {
 
       <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
         <div className="w-full max-w-[240px] shrink-0">
-          {localQr ? (
+          {!linkReady ? (
+            <div
+              className="flex min-h-[120px] items-center justify-center rounded-xl p-4 text-center text-sm"
+              style={{ background: 'var(--kaio-surface-muted)', color: 'var(--kaio-text-muted)' }}
+            >
+              Preparing signed menu link…
+            </div>
+          ) : localQr ? (
             <QrSvg text={link.url} label="QR code linking to the customer menu assistant" />
-          ) : link.url.length <= 2000 && !imgFailed ? (
-            <img
-              src={`https://api.qrserver.com/v1/create-qr-code/?size=480x480&margin=16&data=${encodeURIComponent(link.url)}`}
-              alt="QR code linking to the customer menu assistant"
-              className="block h-auto w-full rounded-xl"
-              style={{ background: '#ffffff' }}
-              onError={() => setFailedUrl(link.url)}
-            />
           ) : (
             <div
               className="flex min-h-[120px] items-center justify-center rounded-xl p-4 text-center text-sm"
               style={{ background: 'var(--kaio-surface-muted)', color: 'var(--kaio-text-muted)' }}
             >
-              {link.url.length > 2000
-                ? 'This menu link is too long for a scannable QR code. Copy the link to share it instead — it still opens the full menu on any phone.'
-                : 'QR image unavailable — share the link below instead.'}
+              This menu link is too long for a locally generated QR code. Copy the link to
+              share it instead — it still opens the full menu on any phone. (Kaio never sends
+              your menu link to a third-party QR service.)
             </div>
           )}
         </div>
@@ -695,15 +725,44 @@ function CustomerQrSection({ items }: { items: MenuItem[] }) {
               ? 'The approved menu is encoded in this link, so it works on any phone. Print the QR for tables or the counter — reprint it when the approved menu changes. Photos are not carried in the link.'
               : 'This menu is too large to encode in a link, so the QR/link only works on this device (same-device menu). Customers opening it elsewhere will not see this menu.'}
           </p>
+          {link.menuLink?.signed && link.menuLink.fingerprint && (
+            <div
+              className="mt-3 rounded-xl p-3 text-xs leading-relaxed"
+              style={{ background: 'var(--kaio-surface-muted)', color: 'var(--kaio-text)' }}
+            >
+              <p className="text-sm font-bold">
+                Menu code: {link.menuLink.fingerprint}
+              </p>
+              <p className="mt-1" style={{ color: 'var(--kaio-text-muted)' }}>
+                Signed menu for {link.menuLink.businessName || 'your café'}, generated{' '}
+                {formatMenuDate(link.menuLink.generatedAt)}. Print this menu code on the
+                physical QR card next to the QR — customers check the code on their phone
+                matches the printed card, which is how they spot a swapped QR sticker.
+                Reprint the QR and code when the menu changes; customers are warned when a
+                menu link is over 30 days old.
+              </p>
+            </div>
+          )}
+          {link.menuLink && !link.menuLink.signed && (
+            <p
+              className="mt-3 rounded-xl p-3 text-xs font-semibold leading-relaxed"
+              role="alert"
+              style={{ background: 'var(--kaio-warning-bg)', color: 'var(--kaio-warning-text)' }}
+            >
+              This link could not be signed on this device/browser, so customers will see it
+              labelled “not verified”. Open Kaio over HTTPS in a current browser to generate a
+              signed link with a menu code.
+            </p>
+          )}
+          {link.encoded && !businessName && (
+            <p className="mt-2 text-xs font-semibold" style={{ color: 'var(--kaio-warning-text)' }}>
+              No venue name is set, so the signed menu will not show your café name. Set it in
+              Settings, then reprint the QR.
+            </p>
+          )}
           {localQr && localQr.version >= 16 && (
             <p className="mt-2 text-xs" style={{ color: 'var(--kaio-text-muted)' }}>
               This is a dense QR code — print it large, or share the copyable link instead.
-            </p>
-          )}
-          {!localQr && link.url.length <= 2000 && !imgFailed && (
-            <p className="mt-2 text-xs" style={{ color: 'var(--kaio-text-muted)' }}>
-              This link is long, so the QR image is generated by api.qrserver.com; the copyable
-              link always works.
             </p>
           )}
         </div>
@@ -800,12 +859,16 @@ function UnansweredPanel({
 function AskScreen({
   items,
   customerMode,
-  fromLink,
+  link,
+  verifyingLink,
   onRefreshMenu,
 }: {
   items: MenuItem[];
   customerMode: boolean;
-  fromLink: boolean;
+  /** Decoded customer-link menu + verification state, when from a link. */
+  link: DecodedMenuLink | null;
+  /** True while a link payload's signature is being checked. */
+  verifyingLink: boolean;
   onRefreshMenu: () => void;
 }) {
   const [question, setQuestion] = useState('');
@@ -831,7 +894,14 @@ function AskScreen({
     [],
   );
 
-  const s = getAskStrings(language);
+  const provenance: MenuProvenance =
+    customerMode && link
+      ? link.verification === 'verified'
+        ? 'verified'
+        : 'unverified'
+      : 'device';
+  const s = getProvenanceStrings(language, provenance);
+  const linkFailed = customerMode && link?.verification === 'failed';
   const approved = useMemo(() => approvedOnly(items), [items]);
   const activeFilters = useMemo(
     () => QUICK_FILTERS.filter((f) => activeIds.includes(f.id)),
@@ -848,6 +918,8 @@ function AskScreen({
   }, [askedMatches, filtered]);
 
   const ask = (rawQuestion: string) => {
+    // Tampered/unchecked link menus never answer allergen questions (H6).
+    if (linkFailed || verifyingLink) return;
     const q = rawQuestion.trim();
     const chipLabels = activeFilters.map((f) => s.filters[f.id] ?? f.id);
     if (!q && chipLabels.length === 0) return;
@@ -870,7 +942,7 @@ function AskScreen({
         ? `${q} (must be ${chipWords.join(' and ')})`
         : q
       : `What ${chipWords.length ? `${chipWords.join(' and ')} ` : ''}options do you have?`;
-    const result = askApprovedMenu(filtered, fullQuestion, language);
+    const result = askMenu(filtered, fullQuestion, { language, provenance });
     setAnswer(result.answer);
     setAnswerWarning(result.warning);
     setAskedMatches(result.matches);
@@ -974,7 +1046,9 @@ function AskScreen({
                 style={{ color: 'var(--kaio-text)' }}
               >
                 <Sparkles size={24} style={{ color: 'var(--kaio-primary-text)' }} aria-hidden />
-                {s.greeting}
+                {link?.businessName
+                  ? formatAsk(s.venueMenuHeading, { venue: link.businessName })
+                  : s.greeting}
               </h1>
             )}
             <p className="mt-1 text-sm" style={{ color: 'var(--kaio-text-muted)' }}>
@@ -994,10 +1068,88 @@ function AskScreen({
             </Button>
           )}
         </div>
-        {customerMode && (
+        {customerMode && !link && !verifyingLink && (
           <p className="mt-2 text-xs" style={{ color: 'var(--kaio-text-muted)' }}>
-            {fromLink ? s.menuFromLink : s.menuFromDevice}
+            {s.menuFromDevice}
           </p>
+        )}
+        {customerMode && verifyingLink && (
+          <p className="mt-2 text-sm font-semibold" aria-live="polite" style={{ color: 'var(--kaio-text-muted)' }}>
+            Checking this menu link…
+          </p>
+        )}
+        {customerMode && link && link.verification === 'verified' && (
+          <div
+            className="mt-3 rounded-2xl border p-3.5"
+            style={{
+              background: 'var(--kaio-primary-soft)',
+              borderColor: 'var(--kaio-primary)',
+              color: 'var(--kaio-text)',
+            }}
+          >
+            <p className="text-sm font-bold">
+              {formatAsk(s.menuSignedLine, {
+                venue: link.businessName || 'this café',
+                date: link.generatedAt ? formatMenuDate(link.generatedAt) : '',
+              })}
+            </p>
+            {link.fingerprint && (
+              <p className="mt-1 text-sm">
+                {formatAsk(s.fingerprintHint, { fingerprint: link.fingerprint })}
+              </p>
+            )}
+          </div>
+        )}
+        {customerMode && link && link.verification === 'unverified' && (
+          <div
+            role="alert"
+            className="mt-3 rounded-2xl border p-3.5"
+            style={{
+              background: 'var(--kaio-warning-bg)',
+              borderColor: 'var(--kaio-warning-text)',
+              color: 'var(--kaio-warning-text)',
+            }}
+          >
+            <p className="text-sm font-bold">{s.menuUnverifiedLine}</p>
+            {link.businessName && (
+              <p className="mt-1 text-xs">
+                {formatAsk(s.venueMenuHeading, { venue: link.businessName })}
+                {link.generatedAt
+                  ? ` · ${formatAsk(s.generatedOnLine, { date: formatMenuDate(link.generatedAt) })}`
+                  : ''}
+              </p>
+            )}
+          </div>
+        )}
+        {customerMode && link?.stale && link.generatedAt && link.verification !== 'failed' && (
+          <p
+            role="alert"
+            className="mt-3 rounded-2xl border p-3.5 text-sm font-semibold"
+            style={{
+              background: 'var(--kaio-warning-bg)',
+              borderColor: 'var(--kaio-warning-text)',
+              color: 'var(--kaio-warning-text)',
+            }}
+          >
+            {formatAsk(s.menuStaleLine, { date: formatMenuDate(link.generatedAt) })}
+          </p>
+        )}
+        {linkFailed && (
+          <div
+            role="alert"
+            className="mt-3 rounded-2xl border p-4"
+            style={{
+              background: 'var(--kaio-danger-bg)',
+              borderColor: 'var(--kaio-danger-text)',
+              color: 'var(--kaio-danger-text)',
+            }}
+          >
+            <p className="flex items-center gap-2 text-base font-bold">
+              <AlertTriangle size={20} aria-hidden />
+              {s.menuFailedTitle}
+            </p>
+            <p className="mt-1 text-sm leading-relaxed">{s.menuFailedBody}</p>
+          </div>
         )}
       </header>
 
@@ -1049,6 +1201,8 @@ function AskScreen({
         </div>
       </div>
 
+      {!linkFailed && !verifyingLink && (
+        <>
       {/* Question box */}
       <Card size="lg" className="mt-4">
         <label htmlFor="ask-kaio-question" className="kfield-label">
@@ -1232,6 +1386,9 @@ function AskScreen({
         )}
       </section>
 
+        </>
+      )}
+
       {!customerMode && (
         <UnansweredPanel entries={unanswered} onChange={setUnanswered} />
       )}
@@ -1250,32 +1407,77 @@ function AskScreen({
  * customer screen when customerMode is set.
  */
 export function AskKaio({ customerMode = false }: { customerMode?: boolean }) {
-  const [state, setState] = useState<{ items: MenuItem[]; fromLink: boolean }>(() => {
-    if (!customerMode) return { items: safeLoadMenu(), fromLink: false };
-    const linked = menuFromHash();
-    return linked
-      ? { items: linked, fromLink: true }
-      : { items: safeLoadMenu(), fromLink: false };
+  const [state, setState] = useState<{
+    items: MenuItem[];
+    link: DecodedMenuLink | null;
+    verifyingLink: boolean;
+  }>(() => {
+    if (!customerMode) return { items: safeLoadMenu(), link: null, verifyingLink: false };
+    // A link payload must be signature-checked before any item is shown;
+    // never flash this device's menu in its place.
+    return menuPayloadFromHash()
+      ? { items: [], link: null, verifyingLink: true }
+      : { items: safeLoadMenu(), link: null, verifyingLink: false };
   });
 
-  // A customer opening a fresh QR link while this view is mounted should
-  // see that link's menu.
+  // Decode + verify the link menu on mount and whenever a fresh QR link is
+  // opened while this view is mounted. A payload that does not decode at
+  // all (garbage/oversized) is shown as a verification failure, not
+  // silently replaced with this device's menu.
   useEffect(() => {
     if (!customerMode) return;
-    const onHash = () => {
-      const linked = menuFromHash();
-      if (linked) setState({ items: linked, fromLink: true });
+    let cancelled = false;
+    const loadFromHash = () => {
+      const payload = menuPayloadFromHash();
+      if (!payload) return;
+      setState({ items: [], link: null, verifyingLink: true });
+      decodeMenuLink(payload)
+        .then((decoded) => {
+          if (cancelled) return;
+          const link: DecodedMenuLink = decoded ?? {
+            items: [],
+            businessName: '',
+            generatedAt: null,
+            verification: 'failed',
+            fingerprint: null,
+            stale: false,
+          };
+          setState({ items: link.items, link, verifyingLink: false });
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setState({
+              items: [],
+              link: {
+                items: [],
+                businessName: '',
+                generatedAt: null,
+                verification: 'failed',
+                fingerprint: null,
+                stale: false,
+              },
+              verifyingLink: false,
+            });
+          }
+        });
     };
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    loadFromHash();
+    window.addEventListener('hashchange', loadFromHash);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('hashchange', loadFromHash);
+    };
   }, [customerMode]);
 
   return (
     <AskScreen
       items={state.items}
       customerMode={customerMode}
-      fromLink={state.fromLink}
-      onRefreshMenu={() => setState({ items: safeLoadMenu(), fromLink: false })}
+      link={state.link}
+      verifyingLink={state.verifyingLink}
+      onRefreshMenu={() =>
+        setState({ items: safeLoadMenu(), link: null, verifyingLink: false })
+      }
     />
   );
 }

@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { gatherBackupData } from '../lib/backup';
+import { BACKUP_PIN_EXCLUSION_NOTE, gatherBackupData } from '../lib/backup';
+import { loadStaffMode } from '../lib/staffMode';
 import { KAIO_SCHEMA_VERSION, saveStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 
@@ -38,6 +39,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
           exportedAt: new Date().toISOString(),
           exportedBy: 'Kaio recovery screen',
           keyCount: Object.keys(data).length,
+          excludes: ['staff PINs', 'manager PIN', 'PIN settings', 'staff mode', 'demo mode'],
+          note: BACKUP_PIN_EXCLUSION_NOTE,
         },
         ...data,
       };
@@ -60,6 +63,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
 
   render() {
     if (!this.state.error) return this.props.children;
+    // Backup download is a manager action: in staff mode the recovery
+    // screen offers reload only (the backup itself never contains PINs).
+    let staffMode = false;
+    try { staffMode = loadStaffMode(); } catch { staffMode = false; }
 
     return (
       <main
@@ -127,6 +134,18 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
           >
             Reload Kaio
           </button>
+          {staffMode ? (
+            <p style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.55, color: 'var(--text-muted, #55677C)' }}>
+              If reloading does not help, ask a manager for help — downloading a
+              backup is a manager action.
+            </p>
+          ) : (
+            <>
+          <p style={{ margin: '0 0 10px', fontSize: 13, lineHeight: 1.5, color: 'var(--text-muted, #55677C)' }}>
+            A backup file contains personal data — staff contact details, sickness
+            records and customer complaint names. Keep it private. PINs are not
+            included and must be re-set on a new device.
+          </p>
           <button
             type="button"
             onClick={this.downloadBackup}
@@ -144,6 +163,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
           >
             Download backup (JSON)
           </button>
+            </>
+          )}
           {this.state.backupError && (
             <p style={{ margin: '14px 0 0', fontSize: 14, color: '#dc2626' }}>{this.state.backupError}</p>
           )}

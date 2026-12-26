@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { installLocalStorageStub } from './localStorageStub';
 import {
   DEMO_SNAPSHOT_KEY, DEMO_VENUE_NAME, clearTodaysRecords, enterDemoMode,
-  exitDemoMode, fullReset, hasDemoSnapshot, isDemoVenueActive,
+  exitDemoMode, fullReset, hasDemoSnapshot, hasOrphanedDemoSnapshot, isDemoVenueActive,
 } from '../src/lib/demoMode';
 import { loadGuidedQueue } from '../src/lib/guidedQueue';
 import { STORAGE_KEYS } from '../src/lib/storageKeys';
@@ -56,11 +56,44 @@ test('enter demo seeds due demo venue; exit restores real data exactly', () => {
 });
 
 test('enter demo twice is refused without touching snapshot', () => {
-  seedReal();
+  const stub = seedReal();
   enterDemoMode(NOW);
+  const snapshotBefore = stub.getItem(DEMO_SNAPSHOT_KEY);
   assert.throws(() => enterDemoMode(NOW), /already on/);
+  assert.equal(stub.getItem(DEMO_SNAPSHOT_KEY), snapshotBefore);
   exitDemoMode();
   assert.equal(isDemoVenueActive(), false);
+});
+
+test('H5: enter demo with orphaned snapshot is refused, snapshot and current data intact', () => {
+  const stub = seedReal();
+  const realBefore = allEntries(stub);
+  enterDemoMode(NOW);
+  const snapshotBefore = stub.getItem(DEMO_SNAPSHOT_KEY);
+  // Simulate restore-in-demo orphaning: demo flag cleared, venue renamed.
+  stub.removeItem(STORAGE_KEYS.demoMode);
+  stub.setItem(STORAGE_KEYS.venueTitle, 'Restored Venue');
+  assert.equal(isDemoVenueActive(), false);
+  assert.equal(hasDemoSnapshot(), true);
+  assert.equal(hasOrphanedDemoSnapshot(), true);
+  const currentBefore = allEntries(stub);
+
+  assert.throws(() => enterDemoMode(NOW), /snapshot of your real data/);
+  assert.equal(stub.getItem(DEMO_SNAPSHOT_KEY), snapshotBefore);
+  assert.deepEqual(allEntries(stub), currentBefore);
+
+  // Exit still works from the orphaned state and restores real data.
+  exitDemoMode();
+  assert.deepEqual(allEntries(stub), realBefore);
+});
+
+test('H5: exit works after venue rename during demo', () => {
+  const stub = seedReal();
+  const realBefore = allEntries(stub);
+  enterDemoMode(NOW);
+  stub.setItem(STORAGE_KEYS.venueTitle, 'Renamed Demo Venue');
+  exitDemoMode();
+  assert.deepEqual(allEntries(stub), realBefore);
 });
 
 test('exit without snapshot throws and changes nothing', () => {
@@ -89,20 +122,72 @@ test('clear today removes only today-dated records', () => {
   ]));
 
   const { removed } = clearTodaysRecords(NOW);
-  assert.equal(removed, 5);
+  // Audit entries are not removed or counted (M1).
+  assert.equal(removed, 4);
   const temps = JSON.parse(stub.getItem(STORAGE_KEYS.tempRecords)!);
   assert.deepEqual(temps.map((t: { date: string }) => t.date), ['2026-12-24']);
   assert.deepEqual(Object.keys(JSON.parse(stub.getItem(STORAGE_KEYS.diaryChecks)!)), ['2026-12-24']);
+  // Both audit entries kept, tombstone prepended recording the clear.
+  const audit = JSON.parse(stub.getItem(STORAGE_KEYS.auditTrail)!);
+  assert.equal(audit.length, 3);
+  assert.equal(audit[0].refId, 'clear-today-2026-12-25');
+  assert.match(audit[0].detail, /removed 4 records dated 2026-12-25/);
+  assert.deepEqual(audit.slice(1).map((e: { at: string }) => e.at), [
+    '2026-12-25T09:00:00.000Z',
+    '2026-12-24T09:00:00.000Z',
+  ]);
   // Setup/units/staff untouched.
   assert.equal(stub.getItem(STORAGE_KEYS.venueTitle), 'Majestic Cafe');
   assert.ok(stub.getItem(STORAGE_KEYS.tempUnits));
 });
 
-test('full reset clears Kaio keys and snapshot, keeps other apps', () => {
+test('H5: clear today in demo clears demo data only, snapshot intact', () => {
   const stub = seedReal();
+  const realBefore = allEntries(stub);
   enterDemoMode(NOW);
+  const snapshotBefore = stub.getItem(DEMO_SNAPSHOT_KEY);
+  stub.setItem(STORAGE_KEYS.tempRecords, JSON.stringify([
+    { unitId: 'demo-1', date: '2026-12-25', temperature: '3.5', recorder: 'Demo Staff' },
+  ]));
+
+  const { removed } = clearTodaysRecords(NOW);
+  assert.equal(removed, 1);
+  assert.deepEqual(JSON.parse(stub.getItem(STORAGE_KEYS.tempRecords)!), []);
+  assert.equal(stub.getItem(DEMO_SNAPSHOT_KEY), snapshotBefore);
+
+  exitDemoMode();
+  assert.deepEqual(allEntries(stub), realBefore);
+});
+
+test('full reset outside demo clears Kaio keys, keeps other apps', () => {
+  const stub = seedReal();
   fullReset();
   assert.equal(stub.getItem(DEMO_SNAPSHOT_KEY), null);
   assert.equal(stub.getItem(STORAGE_KEYS.venueTitle), null);
+  assert.equal(stub.getItem(STORAGE_KEYS.tempRecords), null);
   assert.equal(stub.getItem('other-app-key'), 'keep-me');
+});
+
+test('H5: full reset in demo is refused, snapshot preserved, real data restorable', () => {
+  const stub = seedReal();
+  const realBefore = allEntries(stub);
+  enterDemoMode(NOW);
+  const snapshotBefore = stub.getItem(DEMO_SNAPSHOT_KEY);
+  const demoBefore = allEntries(stub);
+
+  assert.throws(() => fullReset(), /Full reset was not done/);
+  assert.equal(stub.getItem(DEMO_SNAPSHOT_KEY), snapshotBefore);
+  assert.deepEqual(allEntries(stub), demoBefore);
+
+  exitDemoMode();
+  assert.deepEqual(allEntries(stub), realBefore);
+});
+
+test('H5: full reset with orphaned snapshot is refused too', () => {
+  const stub = seedReal();
+  enterDemoMode(NOW);
+  const snapshotBefore = stub.getItem(DEMO_SNAPSHOT_KEY);
+  stub.removeItem(STORAGE_KEYS.demoMode);
+  assert.throws(() => fullReset(), /Full reset was not done/);
+  assert.equal(stub.getItem(DEMO_SNAPSHOT_KEY), snapshotBefore);
 });

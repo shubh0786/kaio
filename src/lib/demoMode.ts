@@ -18,8 +18,15 @@ import { majesticUnits } from './chompTemplate';
  *   snapshot. If the restore write fails, the snapshot is kept so the
  *   user can retry.
  * - Clear-today only removes records dated today; everything else stays.
+ *   It never deletes audit entries — it appends a tombstone instead (M1).
  * - Full reset is gated in the UI behind a backup download + typed
- *   confirmation; this module only performs the clear.
+ *   confirmation, and refused outright while a demo snapshot exists:
+ *   the pre-reset backup gathers only current (demo) keys, so resetting
+ *   in demo would destroy the real-data snapshot with no way back (H5).
+ * - Snapshot existence is the source of truth, not the demo flag or
+ *   venue name: entering demo is refused whenever a snapshot exists
+ *   (never overwrite one, even an orphaned one left by a restore during
+ *   demo), and exiting is offered whenever one exists.
  *
  * The snapshot key deliberately does NOT start with `kaio-`/`cafe-`, so
  * backups, restores and the demo clear itself never sweep it up.
@@ -59,6 +66,16 @@ export function hasDemoSnapshot(): boolean {
 /** True when the demo venue is active and a real-data snapshot is held. */
 export function isDemoVenueActive(): boolean {
   return isDemoMode() && hasDemoSnapshot();
+}
+
+/**
+ * True when a real-data snapshot exists but the demo flag is off — e.g.
+ * a backup was restored during demo, orphaning the snapshot. The
+ * snapshot is still the only copy of the real data: offer Exit (which
+ * restores it) and refuse enter-demo / full reset until it is gone.
+ */
+export function hasOrphanedDemoSnapshot(): boolean {
+  return hasDemoSnapshot() && !isDemoMode();
 }
 
 function readSnapshot(): DemoSnapshot | null {
@@ -119,7 +136,14 @@ export function seedDemoVenue(now = new Date()): void {
  * Throws a user-facing Error without touching real data on failure.
  */
 export function enterDemoMode(now = new Date()): void {
-  if (isDemoVenueActive()) throw new Error('Demo mode is already on. Exit demo first to restore your real data.');
+  // Never overwrite an existing snapshot — it is the only copy of the
+  // real data, even if the demo flag/venue name no longer says "demo"
+  // (orphaned by a restore during demo, venue renamed, ...).
+  if (hasDemoSnapshot()) {
+    throw new Error(isDemoMode()
+      ? 'Demo mode is already on. Exit demo first to restore your real data.'
+      : 'A saved snapshot of your real data is still on this device, so demo mode was not started — starting again would overwrite it. Exit demo first to restore your real data. Nothing was changed.');
+  }
   const snapshot: DemoSnapshot = { takenAt: now.toISOString(), entries: snapshotKaioKeys() };
   try {
     localStorage.setItem(DEMO_SNAPSHOT_KEY, JSON.stringify(snapshot));
@@ -140,8 +164,15 @@ export function enterDemoMode(now = new Date()): void {
  * On write failure the snapshot is kept and an Error is thrown.
  */
 export function exitDemoMode(): void {
+  // Snapshot existence is the source of truth: this works whenever a
+  // snapshot is held, even if the venue was renamed or a restore during
+  // demo cleared the demo flag.
   const snapshot = readSnapshot();
-  if (!snapshot) throw new Error('No demo snapshot found on this device, so there is nothing to restore.');
+  if (!snapshot) {
+    throw new Error(hasDemoSnapshot()
+      ? 'A demo snapshot was found on this device but could not be read, so it was left exactly as it is. Nothing was changed.'
+      : 'No demo snapshot found on this device, so there is nothing to restore.');
+  }
   try {
     clearKaioKeys();
     for (const [key, value] of snapshot.entries) localStorage.setItem(key, value);
@@ -181,8 +212,12 @@ export interface ClearTodayResult {
 
 /**
  * Remove only records dated today (temps, diary, cleaning, corrective
- * actions, audit entries, snoozes). Setup, units, staff and all earlier
- * records stay exactly as they were. Returns how many were removed.
+ * actions, snoozes). Setup, units, staff and all earlier records stay
+ * exactly as they were. Audit entries are never deleted (M1): when
+ * anything is removed, a tombstone entry recording the clear is
+ * appended to the trail instead. Operates only on current keys, so in
+ * demo it clears demo data and cannot touch the real-data snapshot.
+ * Returns how many records were removed (audit entries not counted).
  */
 export function clearTodaysRecords(now = new Date()): ClearTodayResult {
   const today = format(now, 'yyyy-MM-dd');
@@ -214,19 +249,28 @@ export function clearTodaysRecords(now = new Date()): ClearTodayResult {
     } catch { /* leave unparseable data alone */ }
   }
 
-  // Audit entries timestamped today.
-  const auditRaw = localStorage.getItem(STORAGE_KEYS.auditTrail);
-  if (auditRaw) {
-    try {
-      const audit = JSON.parse(auditRaw) as { at?: string }[];
-      if (Array.isArray(audit)) {
-        const kept = audit.filter((e) => !(typeof e?.at === 'string' && e.at.slice(0, 10) === today));
-        if (kept.length !== audit.length) {
-          removed += audit.length - kept.length;
-          save(STORAGE_KEYS.auditTrail, kept);
-        }
-      }
-    } catch { /* leave unparseable data alone */ }
+  // Audit trail: never delete entries (M1). Append a tombstone so the
+  // clear itself is on the record. Unparseable trail is left alone.
+  if (removed > 0) {
+    const tombstone = {
+      id: `audit-${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`,
+      at: now.toISOString(),
+      who: localStorage.getItem(STORAGE_KEYS.recorder) || 'Recorder',
+      signed: false,
+      module: 'demo-reset',
+      refId: `clear-today-${today}`,
+      action: 'delete',
+      detail: `Clear-today removed ${removed} record${removed === 1 ? '' : 's'} dated ${today}. Audit entries were kept.`,
+    };
+    const auditRaw = localStorage.getItem(STORAGE_KEYS.auditTrail);
+    if (!auditRaw) {
+      save(STORAGE_KEYS.auditTrail, [tombstone]);
+    } else {
+      try {
+        const audit = JSON.parse(auditRaw) as unknown;
+        if (Array.isArray(audit)) save(STORAGE_KEYS.auditTrail, [tombstone, ...audit]);
+      } catch { /* leave unparseable data alone */ }
+    }
   }
 
   // Guided snoozes for today would hide due checks after clearing.
@@ -245,10 +289,20 @@ export function clearTodaysRecords(now = new Date()): ClearTodayResult {
 }
 
 /**
- * Full reset: clear every Kaio key (and any demo snapshot). The UI must
- * download a backup and get explicit confirmation before calling this.
+ * Full reset: clear every Kaio key. The UI must download a backup and
+ * get explicit confirmation before calling this.
+ *
+ * Refused while a demo snapshot exists (H5): in demo the current keys
+ * are demo data, so the pre-reset backup protects the wrong dataset
+ * and resetting would permanently destroy the snapshotted real data.
+ * Exit demo first (restoring the real data), then reset if still
+ * wanted. There is deliberately no option to discard the snapshot
+ * here — exitDemoMode is the only path that deletes it, after a
+ * verified restore.
  */
 export function fullReset(): void {
+  if (hasDemoSnapshot()) {
+    throw new Error('Full reset was not done: a snapshot of your real data is saved on this device (demo mode). The backup you downloaded contains the current demo data, not your real data. Exit demo first to restore your real data, then reset if you still want to. Nothing was changed.');
+  }
   clearKaioKeys();
-  try { localStorage.removeItem(DEMO_SNAPSHOT_KEY); } catch { /* already gone */ }
 }

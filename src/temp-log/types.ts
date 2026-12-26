@@ -10,15 +10,28 @@ export interface TemperatureRecord {
   date: string;
   temperature: string;
   correctiveAction?: string;
+  /** Who recorded it (optional; older records have none). */
   recorder?: string;
+  /** True when the recorder confirmed with their PIN. */
   signed?: boolean;
-  signedAt?: string;
+  signedAt?: string; // ISO
+  /** When this record was first entered on this device (ISO). For imported
+   *  records this is the import time — import never carries a signature. */
+  enteredAt?: string;
+  /** When the value was last edited after creation (ISO). */
+  editedAt?: string;
+  /** True when the record arrived via Backup & Restore import (unsigned). */
+  imported?: boolean;
+  /** Reason given for a late/backfilled entry or a gated edit. */
+  lateReason?: string;
 }
 
 export interface DailyNote {
   date: string;
   note: string;
   recorder: string;
+  enteredAt?: string; // ISO
+  imported?: boolean;
 }
 
 export type TempScreen = 'landing' | 'logging' | 'complete' | 'records' | 'dashboard' | 'calendar';

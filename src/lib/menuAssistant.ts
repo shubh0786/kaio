@@ -2,11 +2,19 @@ import { load, save } from './storage';
 import {
   formatAsk,
   getAskStrings,
+  getProvenanceStrings,
   normalizeAskQuestion,
   type AskLanguage,
+  type MenuProvenance,
 } from './askKaioI18n';
+import {
+  canonicalJson,
+  payloadFingerprint,
+  signPayloadText,
+  verifyPayloadText,
+} from './payloadSign';
 
-export type { AskLanguage } from './askKaioI18n';
+export type { AskLanguage, MenuProvenance } from './askKaioI18n';
 
 /**
  * Customer menu + plain-English menu assistant (data/logic only; UI elsewhere).
@@ -819,10 +827,12 @@ function parseModification(
 export function askMenu(
   items: MenuItem[],
   question: string,
-  options?: { language?: AskLanguage },
+  options?: { language?: AskLanguage; provenance?: MenuProvenance },
 ): AskMenuResult {
   const language = options?.language ?? 'en';
-  const s = getAskStrings(language);
+  // Link menus must not borrow "approved menu" trust language (audit H6):
+  // unverified links say so, signed links say "signed" + fingerprint check.
+  const s = getProvenanceStrings(language, options?.provenance ?? 'device');
   const approved = items.filter((i) => i.approved);
   // Translate common non-English phrases to parser keywords; item names
   // (English, owner-entered) pass through unchanged.
@@ -1149,11 +1159,33 @@ export function askMenu(
 
 /* ------------------------------------------------------------------ */
 /* Shareable menu hash (base64url JSON, approved items, no photos)     */
+/*                                                                     */
+/* v2 envelope (encodeMenuLink): {v:2,b:business,g:generatedAt,        */
+/* i:[compact items],s:signature,k:publicKey,f:fingerprint}. The       */
+/* signature covers canonicalJson({v,b,g,i}). See payloadSign.ts for   */
+/* the honest limits: a valid signature is tamper-evidence, not proof  */
+/* of venue — an attacker can sign a false menu with their own key;    */
+/* protection is the fingerprint matching the café's printed card.     */
+/* Hosted menu (Cloudflare) is the real provenance fix. Legacy v1      */
+/* payloads (bare item array, already-printed QRs) still decode,       */
+/* labelled unverified.                                                */
 /* ------------------------------------------------------------------ */
 
 /** Encoded hashes longer than this are refused (return '') rather than
  *  producing an unusable URL. */
 const MAX_MENU_HASH_CHARS = 6000;
+
+/** Decode-side caps (audit M7): reject before decoding/rendering. Encode
+ *  already caps at 6000; allow a little headroom for legacy links. */
+export const MAX_MENU_DECODE_CHARS = 8000;
+export const MAX_MENU_LINK_ITEMS = 200;
+const MAX_LINK_NAME_CHARS = 200;
+const MAX_LINK_DESCRIPTION_CHARS = 1000;
+const MAX_LINK_CATEGORY_CHARS = 100;
+const MAX_LINK_ID_CHARS = 100;
+const MAX_LINK_INGREDIENTS = 50;
+const MAX_LINK_INGREDIENT_CHARS = 200;
+export const MENU_STALE_DAYS = 30;
 
 function bytesToBase64Url(bytes: Uint8Array): string {
   let binary = '';
@@ -1233,6 +1265,10 @@ function expandFromHash(value: unknown): unknown {
   return expanded;
 }
 
+/**
+ * Legacy v1 encoder (unsigned bare item array). Kept for compatibility and
+ * as the unsigned fallback shape; new customer links use encodeMenuLink.
+ */
 export function encodeMenuHash(items: MenuItem[]): string {
   const approved = sanitiseItems(items)
     .filter((i) => i.approved)
@@ -1242,24 +1278,251 @@ export function encodeMenuHash(items: MenuItem[]): string {
   return encoded.length > MAX_MENU_HASH_CHARS ? '' : encoded;
 }
 
-export function decodeMenuHash(hash: string): MenuItem[] | null {
+/** Strip any hash/query wrapping and enforce the decode size cap (M7)
+ *  before any base64/JSON work happens. */
+function extractMenuPayload(hash: string): string | null {
   if (typeof hash !== 'string') return null;
+  // Reject oversized input before trimming/decoding copies of it.
+  if (hash.length > MAX_MENU_DECODE_CHARS + 16) return null;
   let text = hash.trim();
   if (text.startsWith('#')) text = text.slice(1);
   if (text.startsWith('menu=')) text = text.slice('menu='.length);
+  if (text.length > MAX_MENU_DECODE_CHARS) return null;
   try {
     text = decodeURIComponent(text);
   } catch {
     return null;
   }
+  if (text.length > MAX_MENU_DECODE_CHARS) return null;
   if (!text || !/^[A-Za-z0-9_-]+={0,2}$/.test(text)) return null;
+  return text;
+}
+
+function parseMenuPayload(hash: string): unknown | null {
+  const text = extractMenuPayload(hash);
+  if (!text) return null;
   const bytes = base64UrlToBytes(text);
   if (!bytes) return null;
   try {
-    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
-    if (!Array.isArray(parsed)) return null;
-    return sanitiseItems(parsed.map(expandFromHash));
+    return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
   } catch {
     return null;
   }
+}
+
+/** Field-length / count caps for link items (M7). Oversized fields reject
+ *  the whole payload rather than truncating allergen-relevant text. */
+function linkItemsWithinCaps(rawItems: unknown[]): boolean {
+  if (rawItems.length > MAX_MENU_LINK_ITEMS) return false;
+  for (const raw of rawItems) {
+    if (!raw || typeof raw !== 'object') continue; // sanitiser drops these
+    const item = expandFromHash(raw) as Record<string, unknown>;
+    const tooLong = (v: unknown, max: number) => typeof v === 'string' && v.length > max;
+    if (
+      tooLong(item.id, MAX_LINK_ID_CHARS) ||
+      tooLong(item.name, MAX_LINK_NAME_CHARS) ||
+      tooLong(item.description, MAX_LINK_DESCRIPTION_CHARS) ||
+      tooLong(item.category, MAX_LINK_CATEGORY_CHARS)
+    ) {
+      return false;
+    }
+    const ingredients = item.ingredients;
+    if (Array.isArray(ingredients)) {
+      if (ingredients.length > MAX_LINK_INGREDIENTS) return false;
+      if (ingredients.some((v) => tooLong(v, MAX_LINK_INGREDIENT_CHARS))) return false;
+    } else if (tooLong(ingredients, MAX_LINK_INGREDIENTS * MAX_LINK_INGREDIENT_CHARS)) {
+      return false;
+    }
+    for (const key of ['removableIngredients', 'modifications'] as const) {
+      const list = item[key];
+      if (Array.isArray(list) && list.length > 30) return false;
+    }
+  }
+  return true;
+}
+
+function sanitiseLinkItems(rawItems: unknown[]): MenuItem[] | null {
+  if (!linkItemsWithinCaps(rawItems)) return null;
+  // Photos never travel in links; strip any a crafted/legacy payload
+  // carries so a link cannot load arbitrary external images (audit L1).
+  return sanitiseItems(rawItems.map(expandFromHash)).map((item) => {
+    const rest = { ...item };
+    delete rest.photo;
+    return rest;
+  });
+}
+
+/**
+ * Legacy synchronous decoder: v1 unsigned payloads only. A v2 signed
+ * envelope returns null here — it must go through decodeMenuLink so the
+ * signature is actually checked before items are shown.
+ */
+export function decodeMenuHash(hash: string): MenuItem[] | null {
+  const parsed = parseMenuPayload(hash);
+  if (!Array.isArray(parsed)) return null;
+  return sanitiseLinkItems(parsed);
+}
+
+export type MenuLinkVerification = 'verified' | 'unverified' | 'failed';
+
+export interface DecodedMenuLink {
+  /** Empty when verification failed — allergen answers are blocked. */
+  items: MenuItem[];
+  /** Venue name carried in the payload ('' for legacy links). Only trust
+   *  it as far as `verification` + fingerprint comparison allow. */
+  businessName: string;
+  /** ISO generated-at from the payload, null for legacy links. */
+  generatedAt: string | null;
+  verification: MenuLinkVerification;
+  /** Public-key fingerprint for signed links, null otherwise. */
+  fingerprint: string | null;
+  /** True when generatedAt is over MENU_STALE_DAYS old (or in the future). */
+  stale: boolean;
+}
+
+export interface EncodedMenuLink {
+  payload: string;
+  businessName: string;
+  generatedAt: string;
+  /** False when WebCrypto was unavailable and the link is unsigned —
+   *  the UI must label it unverified, never verified. */
+  signed: boolean;
+  fingerprint: string | null;
+}
+
+function isStaleMenu(generatedAt: string | null, now: Date): boolean {
+  if (!generatedAt) return false;
+  const generated = Date.parse(generatedAt);
+  if (!Number.isFinite(generated)) return true;
+  const ageMs = now.getTime() - generated;
+  return ageMs < 0 || ageMs > MENU_STALE_DAYS * 24 * 60 * 60 * 1000;
+}
+
+/**
+ * Encode the approved menu as a v2 link payload: business name +
+ * generated-at + items, signed with this device's key (payloadSign.ts).
+ * Returns null when there are no approved items or the payload would
+ * exceed the link cap. If signing is unavailable (non-secure context) the
+ * envelope is still produced unsigned with signed:false so the UI can
+ * warn honestly instead of claiming verification.
+ */
+export async function encodeMenuLink(
+  items: MenuItem[],
+  options: { businessName: string; generatedAt?: string },
+): Promise<EncodedMenuLink | null> {
+  const approved = sanitiseItems(items)
+    .filter((i) => i.approved)
+    .map(compactForHash);
+  if (approved.length === 0 || approved.length > MAX_MENU_LINK_ITEMS) return null;
+  const businessName = options.businessName.trim().slice(0, MAX_LINK_NAME_CHARS);
+  const generatedAt = options.generatedAt ?? new Date().toISOString();
+  const signedBody = { v: 2, b: businessName, g: generatedAt, i: approved };
+  let envelope: Record<string, unknown> = { ...signedBody };
+  let signed = false;
+  let fingerprint: string | null = null;
+  try {
+    const result = await signPayloadText(canonicalJson(signedBody));
+    envelope = {
+      ...signedBody,
+      s: result.signature,
+      k: result.publicKey,
+      f: result.fingerprint,
+    };
+    signed = true;
+    fingerprint = result.fingerprint;
+  } catch {
+    // WebCrypto unavailable: unsigned envelope, labelled unverified by UI.
+  }
+  const encoded = bytesToBase64Url(
+    new TextEncoder().encode(JSON.stringify(envelope)),
+  );
+  if (encoded.length > MAX_MENU_HASH_CHARS) return null;
+  return { payload: encoded, businessName, generatedAt, signed, fingerprint };
+}
+
+/**
+ * Decode a customer menu link (v2 signed/unsigned envelope or legacy v1).
+ * - Signature present and valid (+ fingerprint matches): 'verified'.
+ * - Signature present but invalid/mismatched: 'failed', items withheld so
+ *   no allergen answer can be given from a tampered menu.
+ * - No signature (legacy printed QRs, unsigned fallback): 'unverified' —
+ *   items decode but the UI must label them unverified with no "approved"
+ *   trust language.
+ * Returns null for garbage/oversized payloads.
+ */
+export async function decodeMenuLink(
+  hash: string,
+  now: Date = new Date(),
+): Promise<DecodedMenuLink | null> {
+  const parsed = parseMenuPayload(hash);
+  if (parsed === null) return null;
+
+  if (Array.isArray(parsed)) {
+    const items = sanitiseLinkItems(parsed);
+    if (!items) return null;
+    return {
+      items,
+      businessName: '',
+      generatedAt: null,
+      verification: 'unverified',
+      fingerprint: null,
+      stale: false,
+    };
+  }
+
+  if (!parsed || typeof parsed !== 'object') return null;
+  const raw = parsed as Record<string, unknown>;
+  if (raw.v !== 2 || !Array.isArray(raw.i)) return null;
+  const businessName =
+    typeof raw.b === 'string' ? raw.b.trim().slice(0, MAX_LINK_NAME_CHARS) : '';
+  const generatedAt =
+    typeof raw.g === 'string' && Number.isFinite(Date.parse(raw.g)) ? raw.g : null;
+  const items = sanitiseLinkItems(raw.i);
+  if (!items) return null;
+
+  const hasSignature = typeof raw.s === 'string' && typeof raw.k === 'string';
+  if (!hasSignature) {
+    return {
+      items,
+      businessName,
+      generatedAt,
+      verification: 'unverified',
+      fingerprint: null,
+      stale: isStaleMenu(generatedAt, now),
+    };
+  }
+
+  const signature = raw.s as string;
+  const publicKey = raw.k as string;
+  // Verify over the payload exactly as received (canonical form), not the
+  // sanitised copy — any alteration to business/date/items breaks it.
+  const signedBody = { v: 2, b: raw.b, g: raw.g, i: raw.i };
+  let fingerprint: string | null = null;
+  let verified = false;
+  try {
+    fingerprint = await payloadFingerprint(publicKey);
+    verified =
+      (typeof raw.f !== 'string' || raw.f === fingerprint) &&
+      (await verifyPayloadText(canonicalJson(signedBody), signature, publicKey));
+  } catch {
+    verified = false;
+  }
+  if (!verified || !generatedAt) {
+    return {
+      items: [],
+      businessName: '',
+      generatedAt: null,
+      verification: 'failed',
+      fingerprint,
+      stale: false,
+    };
+  }
+  return {
+    items,
+    businessName,
+    generatedAt,
+    verification: 'verified',
+    fingerprint,
+    stale: isStaleMenu(generatedAt, now),
+  };
 }

@@ -49,6 +49,29 @@ export interface AskStrings {
   refresh: string;
   menuFromLink: string;
   menuFromDevice: string;
+  /** Customer subtitle when the link menu signature verified. */
+  subtitleCustomerSigned: string;
+  /** Customer subtitle when the link menu is unsigned/unverified. */
+  subtitleCustomerUnverified: string;
+  /** {venue} {date} — signed link provenance line. */
+  menuSignedLine: string;
+  /** {date} may be empty-ish; unverified link provenance line. */
+  menuUnverifiedLine: string;
+  /** {fingerprint} — compare-with-printed-card hint. */
+  fingerprintHint: string;
+  /** Verification-failed state (answers blocked). */
+  menuFailedTitle: string;
+  menuFailedBody: string;
+  /** {date} — menu generated over 30 days ago. */
+  menuStaleLine: string;
+  /** {venue} — prominent venue heading for link menus. */
+  venueMenuHeading: string;
+  /** {date} */
+  generatedOnLine: string;
+  /** Customer list heading (no "approved" trust claim). */
+  menuHeading: string;
+  /** {shown} {total} customer count (no "approved" trust claim). */
+  itemsCount: string;
   warningShort: string;
   warningSubCustomer: string;
   warningSubStaff: string;
@@ -123,6 +146,21 @@ const EN: AskStrings = {
   refresh: 'Refresh',
   menuFromLink: 'Menu loaded from this link.',
   menuFromDevice: 'Menu loaded from this device.',
+  subtitleCustomerSigned:
+    'Ask about allergens, dietary options or a dish — answers come from the signed menu in this link. Check the code below matches the café’s printed card.',
+  subtitleCustomerUnverified:
+    'Ask about allergens, dietary options or a dish — answers come from the menu in this link, which is not verified. Confirm allergens with staff.',
+  menuSignedLine: 'Signed menu from {venue}, generated {date}.',
+  menuUnverifiedLine: 'Menu supplied by this link — not verified. Confirm allergens with staff before ordering.',
+  fingerprintHint: 'Menu code {fingerprint} — check this code matches the café’s printed card. If it differs, do not trust this menu; ask staff.',
+  menuFailedTitle: 'This menu link failed verification',
+  menuFailedBody:
+    'The menu in this link does not match its signature, so it may have been changed. We will not answer allergen questions from it — please ask staff for allergen information.',
+  menuStaleLine: 'This menu was generated on {date}, over 30 days ago — recipes may have changed. Confirm allergens with staff.',
+  venueMenuHeading: '{venue} menu',
+  generatedOnLine: 'Generated {date}',
+  menuHeading: 'Menu',
+  itemsCount: '{shown} of {total} items',
   warningShort: 'Never guarantee safe — check with kitchen for severe allergy',
   warningSubCustomer: 'Tell our team about any allergy before ordering — recipes and cross-contact can change.',
   warningSubStaff: 'Answers are a guide from approved menu data, not a safety guarantee.',
@@ -220,6 +258,21 @@ const MI: AskStrings = {
   refresh: 'Whakahou',
   menuFromLink: 'Kua utaina te tahua mai i tēnei hononga.',
   menuFromDevice: 'Kua utaina te tahua mai i tēnei pūrere.',
+  subtitleCustomerSigned:
+    'Pātai mō ngā pāwera, ngā kōwhiringa kai, tētahi kai rānei — nō te tahua kua hainatia i tēnei hononga ngā whakautu. Tirohia mēnā e ōrite ana te waehere i raro ki te kāri ā-pepa a te wharekai.',
+  subtitleCustomerUnverified:
+    'Pātai mō ngā pāwera, ngā kōwhiringa kai, tētahi kai rānei — nō te tahua i tēnei hononga ngā whakautu, ā, kāore i manatokona. Whakaūngia ngā pāwera ki ngā kaimahi.',
+  menuSignedLine: 'Tahua kua hainatia nō {venue}, i hangaia {date}.',
+  menuUnverifiedLine: 'He tahua i tukuna mai e tēnei hononga — kāore i manatokona. Whakaūngia ngā pāwera ki ngā kaimahi i mua i te ota.',
+  fingerprintHint: 'Waehere tahua {fingerprint} — tirohia mēnā e ōrite ana tēnei waehere ki te kāri ā-pepa a te wharekai. Mēnā he rerekē, kaua e whakawhirinaki ki tēnei tahua; pātai ki ngā kaimahi.',
+  menuFailedTitle: 'I rahua te manatoko o tēnei hononga tahua',
+  menuFailedBody:
+    'Kāore te tahua i tēnei hononga e ōrite ki tōna hainatanga, nō reira tērā pea kua hurihia. E kore mātou e whakautu pātai pāwera mai i a ia — pātai ki ngā kaimahi mō ngā kōrero pāwera.',
+  menuStaleLine: 'I hangaia tēnei tahua i te {date}, neke atu i te 30 rā ki muri — kua huri pea ngā tohutao. Whakaūngia ngā pāwera ki ngā kaimahi.',
+  venueMenuHeading: 'Te tahua a {venue}',
+  generatedOnLine: 'I hangaia {date}',
+  menuHeading: 'Tahua kai',
+  itemsCount: '{shown} o ngā kai {total}',
   warningShort: 'Kaua e kī he haumaru — kōrero ki te kīhini mō te pāwera kino',
   warningSubCustomer: 'Kōrero ki tā mātou rōpū mō tētahi pāwera i mua i te ota — ka huri pea ngā tohutao me te pānga whakawhiti.',
   warningSubStaff: 'He ārahi noa ngā whakautu mai i ngā raraunga tahua kua whakaaetia, ehara i te taurangi haumaru.',
@@ -320,6 +373,21 @@ const ES: AskStrings = {
   refresh: 'Actualizar',
   menuFromLink: 'Menú cargado desde este enlace.',
   menuFromDevice: 'Menú cargado desde este dispositivo.',
+  subtitleCustomerSigned:
+    'Pregunta por alérgenos, opciones dietéticas o un plato — las respuestas vienen del menú firmado de este enlace. Comprueba que el código de abajo coincide con la tarjeta impresa de la cafetería.',
+  subtitleCustomerUnverified:
+    'Pregunta por alérgenos, opciones dietéticas o un plato — las respuestas vienen del menú de este enlace, que no está verificado. Confirma los alérgenos con el personal.',
+  menuSignedLine: 'Menú firmado de {venue}, generado el {date}.',
+  menuUnverifiedLine: 'Menú suministrado por este enlace — no verificado. Confirma los alérgenos con el personal antes de pedir.',
+  fingerprintHint: 'Código del menú {fingerprint} — comprueba que este código coincide con la tarjeta impresa de la cafetería. Si es distinto, no confíes en este menú; pregunta al personal.',
+  menuFailedTitle: 'Este enlace de menú no pasó la verificación',
+  menuFailedBody:
+    'El menú de este enlace no coincide con su firma, así que puede haber sido modificado. No responderemos preguntas sobre alérgenos desde él — pregunta al personal por la información de alérgenos.',
+  menuStaleLine: 'Este menú se generó el {date}, hace más de 30 días — las recetas pueden haber cambiado. Confirma los alérgenos con el personal.',
+  venueMenuHeading: 'Menú de {venue}',
+  generatedOnLine: 'Generado el {date}',
+  menuHeading: 'Menú',
+  itemsCount: '{shown} de {total} platos',
   warningShort: 'Nunca garantices que es seguro — consulta con la cocina si hay alergia grave',
   warningSubCustomer: 'Avisa a nuestro equipo de cualquier alergia antes de pedir — las recetas y el contacto cruzado pueden cambiar.',
   warningSubStaff: 'Las respuestas son una guía del menú aprobado, no una garantía de seguridad.',
@@ -417,6 +485,21 @@ const HI: AskStrings = {
   refresh: 'रिफ्रेश',
   menuFromLink: 'मेनू इस लिंक से लोड हुआ।',
   menuFromDevice: 'मेनू इस डिवाइस से लोड हुआ।',
+  subtitleCustomerSigned:
+    'एलर्जी, आहार विकल्पों या किसी डिश के बारे में पूछें — जवाब इस लिंक के हस्ताक्षरित मेनू से आते हैं। नीचे दिया कोड कैफ़े के छपे कार्ड से मिलता है या नहीं, यह जाँचें।',
+  subtitleCustomerUnverified:
+    'एलर्जी, आहार विकल्पों या किसी डिश के बारे में पूछें — जवाब इस लिंक के मेनू से आते हैं, जो सत्यापित नहीं है। एलर्जन स्टाफ़ से पुष्टि करें।',
+  menuSignedLine: '{venue} का हस्ताक्षरित मेनू, {date} को बनाया गया।',
+  menuUnverifiedLine: 'यह मेनू इस लिंक से मिला है — सत्यापित नहीं है। ऑर्डर से पहले एलर्जन स्टाफ़ से पुष्टि करें।',
+  fingerprintHint: 'मेनू कोड {fingerprint} — जाँचें कि यह कोड कैफ़े के छपे कार्ड से मिलता है। अगर अलग है, तो इस मेनू पर भरोसा न करें; स्टाफ़ से पूछें।',
+  menuFailedTitle: 'यह मेनू लिंक सत्यापन में विफल रहा',
+  menuFailedBody:
+    'इस लिंक का मेनू अपने हस्ताक्षर से मेल नहीं खाता, इसलिए इसे बदला गया हो सकता है। हम इससे एलर्जी के सवालों का जवाब नहीं देंगे — कृपया एलर्जन जानकारी स्टाफ़ से पूछें।',
+  menuStaleLine: 'यह मेनू {date} को बनाया गया था, 30 दिन से अधिक पहले — रेसिपी बदल सकती हैं। एलर्जन स्टाफ़ से पुष्टि करें।',
+  venueMenuHeading: '{venue} का मेनू',
+  generatedOnLine: '{date} को बनाया गया',
+  menuHeading: 'मेनू',
+  itemsCount: '{total} में से {shown} आइटम',
   warningShort: 'सुरक्षित होने की गारंटी कभी न दें — गंभीर एलर्जी हो तो किचन से पूछें',
   warningSubCustomer: 'ऑर्डर से पहले अपनी एलर्जी हमारी टीम को बताएँ — रेसिपी और क्रॉस-कॉन्टैक्ट बदल सकते हैं।',
   warningSubStaff: 'जवाब स्वीकृत मेनू डेटा से मार्गदर्शन हैं, सुरक्षा की गारंटी नहीं।',
@@ -503,6 +586,176 @@ const STRINGS: Record<AskLanguage, AskStrings> = { en: EN, mi: MI, es: ES, hi: H
 
 export function getAskStrings(language: AskLanguage | undefined): AskStrings {
   return STRINGS[language ?? 'en'] ?? EN;
+}
+
+/**
+ * Where the menu being answered from came from (audit H6).
+ * - device: this café device's own approved menu (staff view / chat).
+ * - verified: link menu whose device-key signature verified. Still not
+ *   proof of venue — the fingerprint must match the printed card.
+ * - unverified: legacy unsigned or unsigned-fallback link menu. Answers
+ *   must not use "approved menu" trust language for it.
+ */
+export type MenuProvenance = 'device' | 'verified' | 'unverified';
+
+/**
+ * Phrase swaps that remove/replace "approved menu" trust language in the
+ * answer templates for link menus, per language. Longest phrases first.
+ * Staff-only strings are left alone (they describe this device's menu).
+ */
+const PROVENANCE_SWAPS: Record<
+  AskLanguage,
+  Record<'verified' | 'unverified', Array<[string, string]>>
+> = {
+  en: {
+    verified: [
+      ['our approved menu', 'the signed menu in this link'],
+      ['the approved menu', 'the signed menu in this link'],
+      ['approved menu items', 'items on the signed menu'],
+      ['approved menu item', 'item on the signed menu'],
+      ['Approved items', 'Signed-menu items'],
+      ['approved items', 'signed-menu items'],
+      ['approved item', 'signed-menu item'],
+      ['approved options', 'signed-menu options'],
+      ['approved option', 'signed-menu option'],
+      ['approved menu', 'signed menu'],
+      ['Approved menu', 'Signed menu'],
+      ['{shown} of {total} approved', '{shown} of {total} items'],
+      ['owner-approved nutrition', 'nutrition values in the signed menu'],
+      ['has not been owner-approved for customers yet', 'is not included in the signed menu'],
+      ['the café has approved', 'the café signed into this link'],
+    ],
+    unverified: [
+      ['our approved menu', 'the menu in this link (not verified)'],
+      ['the approved menu', 'the menu in this link (not verified)'],
+      ['approved menu items', 'menu items in this link'],
+      ['approved menu item', 'menu item in this link'],
+      ['Approved items', 'Items in this link'],
+      ['approved items', 'items in this link'],
+      ['approved item', 'item in this link'],
+      ['approved options', 'options in this link'],
+      ['approved option', 'option in this link'],
+      ['approved menu', 'menu in this link (not verified)'],
+      ['Approved menu', 'Menu in this link (not verified)'],
+      ['{shown} of {total} approved', '{shown} of {total} items'],
+      ['owner-approved nutrition', 'nutrition values in this link'],
+      ['has not been owner-approved for customers yet', 'is not included in this link'],
+      ['the café has approved', 'this link provides'],
+      ['No approved menu items to show yet', 'No menu items in this link'],
+      ['There are no approved menu items to show yet', 'There are no menu items in this link'],
+    ],
+  },
+  mi: {
+    verified: [
+      ['tā mātou tahua kua whakaaetia', 'te tahua kua hainatia i tēnei hononga'],
+      ['te tahua kua whakaaetia', 'te tahua kua hainatia i tēnei hononga'],
+      ['ngā kai kua whakaaetia', 'ngā kai o te tahua kua hainatia'],
+      ['he kai kua whakaaetia', 'he kai o te tahua kua hainatia'],
+      ['kai kua whakaaetia', 'kai o te tahua kua hainatia'],
+      ['kōwhiringa kua whakaaetia', 'kōwhiringa o te tahua kua hainatia'],
+      ['Tahua kua whakaaetia', 'Tahua kua hainatia'],
+      ['{shown} o ngā {total} kua whakaaetia', '{shown} o ngā kai {total}'],
+      ['taiora kua whakaaetia e te rangatira', 'taiora o te tahua kua hainatia'],
+      ['Kāore anō te rangatira i whakaae ki te taiora mō', 'Kāore te taiora mō'],
+      ['ngā kōrero tahua kua whakaaetia e te wharekai', 'ngā kōrero tahua kua hainatia e te wharekai ki tēnei hononga'],
+    ],
+    unverified: [
+      ['tā mātou tahua kua whakaaetia', 'te tahua i tēnei hononga (kāore i manatokona)'],
+      ['te tahua kua whakaaetia', 'te tahua i tēnei hononga (kāore i manatokona)'],
+      ['ngā kai kua whakaaetia', 'ngā kai i tēnei hononga'],
+      ['he kai kua whakaaetia', 'he kai i tēnei hononga'],
+      ['kai kua whakaaetia', 'kai i tēnei hononga'],
+      ['kōwhiringa kua whakaaetia', 'kōwhiringa i tēnei hononga'],
+      ['Tahua kua whakaaetia', 'Tahua i tēnei hononga (kāore i manatokona)'],
+      ['{shown} o ngā {total} kua whakaaetia', '{shown} o ngā kai {total}'],
+      ['taiora kua whakaaetia e te rangatira', 'taiora i tēnei hononga'],
+      ['Kāore anō te rangatira i whakaae ki te taiora mō', 'Kāore te taiora mō'],
+      ['ngā kōrero tahua kua whakaaetia e te wharekai', 'ngā kōrero tahua i tēnei hononga'],
+    ],
+  },
+  es: {
+    verified: [
+      ['nuestro menú aprobado', 'el menú firmado de este enlace'],
+      ['el menú aprobado', 'el menú firmado de este enlace'],
+      ['platos aprobados', 'platos del menú firmado'],
+      ['plato aprobado', 'plato del menú firmado'],
+      ['opciones aprobadas', 'opciones del menú firmado'],
+      ['opción aprobada', 'opción del menú firmado'],
+      ['Menú aprobado', 'Menú firmado'],
+      ['menú aprobado', 'menú firmado'],
+      ['{shown} de {total} aprobados', '{shown} de {total} platos'],
+      ['nutrición aprobada por el dueño', 'nutrición del menú firmado'],
+      ['aún no está aprobada por el dueño para clientes', 'no está incluida en el menú firmado'],
+      ['la información del menú aprobada por la cafetería', 'la información del menú firmada por la cafetería en este enlace'],
+    ],
+    unverified: [
+      ['nuestro menú aprobado', 'el menú de este enlace (no verificado)'],
+      ['el menú aprobado', 'el menú de este enlace (no verificado)'],
+      ['platos aprobados', 'platos de este enlace'],
+      ['plato aprobado', 'plato de este enlace'],
+      ['opciones aprobadas', 'opciones de este enlace'],
+      ['opción aprobada', 'opción de este enlace'],
+      ['Menú aprobado', 'Menú de este enlace (no verificado)'],
+      ['menú aprobado', 'menú de este enlace (no verificado)'],
+      ['{shown} de {total} aprobados', '{shown} de {total} platos'],
+      ['nutrición aprobada por el dueño', 'nutrición de este enlace'],
+      ['aún no está aprobada por el dueño para clientes', 'no está incluida en este enlace'],
+      ['la información del menú aprobada por la cafetería', 'la información del menú de este enlace'],
+      ['Aún no hay platos aprobados para mostrar', 'No hay platos en este enlace'],
+    ],
+  },
+  hi: {
+    verified: [
+      ['हमारे स्वीकृत मेनू', 'इस लिंक के हस्ताक्षरित मेनू'],
+      ['स्वीकृत मेनू', 'हस्ताक्षरित मेनू'],
+      ['स्वीकृत आइटम', 'हस्ताक्षरित मेनू के आइटम'],
+      ['स्वीकृत विकल्प', 'हस्ताक्षरित मेनू के विकल्प'],
+      ['{total} स्वीकृत में से {shown}', '{total} में से {shown} आइटम'],
+      ['मालिक-स्वीकृत पोषण', 'हस्ताक्षरित मेनू का पोषण'],
+      ['मालिक द्वारा ग्राहकों के लिए स्वीकृत नहीं है', 'हस्ताक्षरित मेनू में शामिल नहीं है'],
+      ['कैफ़े द्वारा स्वीकृत मेनू जानकारी', 'कैफ़े द्वारा इस लिंक में हस्ताक्षरित मेनू जानकारी'],
+    ],
+    unverified: [
+      ['हमारे स्वीकृत मेनू', 'इस लिंक के मेनू (सत्यापित नहीं)'],
+      ['स्वीकृत मेनू', 'इस लिंक का मेनू (सत्यापित नहीं)'],
+      ['स्वीकृत आइटम', 'इस लिंक के आइटम'],
+      ['स्वीकृत विकल्प', 'इस लिंक के विकल्प'],
+      ['{total} स्वीकृत में से {shown}', '{total} में से {shown} आइटम'],
+      ['मालिक-स्वीकृत पोषण', 'इस लिंक का पोषण'],
+      ['मालिक द्वारा ग्राहकों के लिए स्वीकृत नहीं है', 'इस लिंक में शामिल नहीं है'],
+      ['कैफ़े द्वारा स्वीकृत मेनू जानकारी', 'इस लिंक की मेनू जानकारी'],
+      ['अभी दिखाने के लिए कोई स्वीकृत आइटम नहीं है', 'इस लिंक में कोई आइटम नहीं है'],
+    ],
+  },
+};
+
+const STAFF_ONLY_KEYS = new Set(['subtitleStaff', 'warningSubStaff', 'noApprovedStaff']);
+
+/** Strings adjusted for where the menu came from (see MenuProvenance). */
+export function getProvenanceStrings(
+  language: AskLanguage | undefined,
+  provenance: MenuProvenance,
+): AskStrings {
+  const base = getAskStrings(language);
+  if (provenance === 'device') return base;
+  const swaps = PROVENANCE_SWAPS[language ?? 'en']?.[provenance] ?? PROVENANCE_SWAPS.en[provenance];
+  const apply = (text: string): string => {
+    let out = text;
+    for (const [from, to] of swaps) out = out.split(from).join(to);
+    return out;
+  };
+  const result = { ...base } as unknown as Record<string, unknown>;
+  for (const [key, value] of Object.entries(base)) {
+    if (STAFF_ONLY_KEYS.has(key)) continue;
+    if (typeof value === 'string') result[key] = apply(value);
+    else if (Array.isArray(value)) result[key] = value.map((v) => (typeof v === 'string' ? apply(v) : v));
+  }
+  const strings = result as unknown as AskStrings;
+  strings.subtitleCustomer =
+    provenance === 'verified' ? base.subtitleCustomerSigned : base.subtitleCustomerUnverified;
+  strings.approvedMenu = base.menuHeading;
+  strings.approvedCount = base.itemsCount;
+  return strings;
 }
 
 /** Fill {placeholder} tokens in a template. */

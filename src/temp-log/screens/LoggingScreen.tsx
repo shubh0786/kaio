@@ -5,9 +5,10 @@ import { useTempLog } from '../useTempLog';
 import { FridgeIllustration, ColdVapor } from '../visuals';
 import { AddUnitModal, EditUnitModal, CorrectiveActionModal } from '../modals';
 import { ACCENT } from '../types';
+import { getPinSession } from '../../lib/pinAuth';
 
 export function LoggingScreen() {
-  const { units, records, recorder, getTemp, setTemp, getTempStatus, setScreen } = useTempLog();
+  const { units, records, recorder, getTemp, getRecord, setTemp, auditTempCommit, getTempStatus, setScreen } = useTempLog();
 
   const [selectedDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [idx, setIdx] = useState(0);
@@ -24,6 +25,7 @@ export function LoggingScreen() {
 
   const goNext = useCallback(() => {
     if (!unit) return;
+    auditTempCommit(unit.id, selectedDate);
     const temp = getTemp(unit.id, selectedDate);
     const status = getTempStatus(unit, temp);
     if (status === 'warn' && temp) {
@@ -32,7 +34,7 @@ export function LoggingScreen() {
     }
     if (safeIdx < units.length - 1) setIdx(safeIdx + 1);
     else setScreen('complete');
-  }, [unit, safeIdx, units.length, getTemp, getTempStatus, selectedDate, setScreen]);
+  }, [unit, safeIdx, units.length, getTemp, auditTempCommit, getTempStatus, selectedDate, setScreen]);
 
   const advanceAfterCa = useCallback(() => {
     setCaModal(null);
@@ -40,8 +42,8 @@ export function LoggingScreen() {
     else setScreen('complete');
   }, [safeIdx, units.length, setScreen]);
 
-  const goPrev = () => { if (safeIdx > 0) setIdx(safeIdx - 1); };
-  const jumpTo = (i: number) => { setIdx(i); };
+  const goPrev = () => { if (unit) auditTempCommit(unit.id, selectedDate); if (safeIdx > 0) setIdx(safeIdx - 1); };
+  const jumpTo = (i: number) => { if (unit) auditTempCommit(unit.id, selectedDate); setIdx(i); };
 
   return (
     <div className="p-4 pb-24">
@@ -100,9 +102,13 @@ export function LoggingScreen() {
                   {(() => {
                     const temp = getTemp(unit?.id || '', selectedDate);
                     const status = unit ? getTempStatus(unit, temp) : 'none';
+                    const existing = unit ? getRecord(unit.id, selectedDate) : undefined;
+                    const sessionName = getPinSession()?.staffName;
+                    const locked = !!existing && !!temp && (existing.signed ||
+                      (!!existing.recorder && existing.recorder !== recorder && existing.recorder !== sessionName));
                     return (
                       <>
-                        <input type="number" step="0.1" inputMode="decimal" value={temp}
+                        <input type="number" step="0.1" inputMode="decimal" value={temp} disabled={locked}
                           onChange={e => unit && setTemp(unit.id, selectedDate, e.target.value)}
                           onKeyDown={e => { if (e.key === 'Enter') goNext(); }}
                           className={`glass-input w-full text-center text-5xl md:text-6xl font-bold min-h-[88px] py-5 rounded-2xl outline-none transition-all ${status === 'warn' ? 'ring-2 ring-amber-400' : ''}`}
@@ -113,7 +119,14 @@ export function LoggingScreen() {
                             <AlertTriangle size={14} /><span className="text-xs font-bold">Out of safe range!</span>
                           </div>
                         )}
-                        {status === 'ok' && (
+                        {locked && (
+                          <div className="flex items-center justify-center gap-1.5 mt-2" style={{ color: 'var(--text-muted)' }}>
+                            <span className="text-xs font-bold">
+                              {existing?.signed ? `PIN-signed${existing.recorder ? ` by ${existing.recorder}` : ''}` : `Recorded by ${existing?.recorder}`} — change it in Records, with a reason.
+                            </span>
+                          </div>
+                        )}
+                        {status === 'ok' && !locked && (
                           <div className="flex items-center justify-center gap-1.5 mt-2 text-green-500">
                             <CheckCircle2 size={14} /><span className="text-xs font-bold">Within range</span>
                           </div>

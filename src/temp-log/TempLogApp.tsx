@@ -12,6 +12,7 @@ import { BackupRestoreModal } from './modals';
 import { FridgeIllustration } from './visuals';
 import { ACCENT } from './types';
 import { useState } from 'react';
+import { loadStaffMode } from '../lib/staffMode';
 
 function LandingView() {
   const { units, records, recorder, setScreen } = useTempLog();
@@ -35,9 +36,12 @@ function LandingView() {
             <h2 className="text-lg font-bold" style={{ color: 'var(--navy)' }}>Temperature Log</h2>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{format(new Date(), 'EEEE, d MMMM yyyy')}</p>
           </div>
-          <button onClick={() => setShowBackup(true)} className="p-3 rounded-xl transition-all" style={{ color: 'var(--text-faint)' }} title="Backup & Restore">
-            <Settings size={18} />
-          </button>
+          {/* H3: Backup & Restore (import/export) is manager-only. */}
+          {!loadStaffMode() && (
+            <button onClick={() => setShowBackup(true)} className="p-3 rounded-xl transition-all" style={{ color: 'var(--text-faint)' }} title="Backup & Restore">
+              <Settings size={18} />
+            </button>
+          )}
         </div>
 
         <div className="card rounded-2xl p-5 mb-4 shadow-sm">
@@ -105,7 +109,7 @@ function LandingView() {
         )}
       </div>
 
-      {showBackup && <BackupRestoreModal onClose={() => setShowBackup(false)} />}
+      {showBackup && !loadStaffMode() && <BackupRestoreModal onClose={() => setShowBackup(false)} />}
     </div>
   );
 }

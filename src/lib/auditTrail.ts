@@ -75,6 +75,8 @@ export const AUDIT_MODULE_LABELS: Record<string, string> = {
   'chomp-admin': 'Chomp admin',
   certificates: 'Certificates',
   'closed-days': 'Closed days',
+  backup: 'Backup & restore',
+  'demo-reset': 'Demo & reset',
 };
 
 /** Known audit modules, in viewer-filter order (even before any entry exists). */

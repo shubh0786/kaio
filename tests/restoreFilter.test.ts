@@ -126,7 +126,10 @@ test('restoreBackup writes only Kaio keys, clears stale Kaio keys, keeps foreign
     'evil-key': 'dropped',
   });
 
-  assert.deepEqual(result, { restored: 2, ignored: 1 });
+  assert.equal(result.restored, 2);
+  assert.equal(result.ignored, 1);
+  assert.deepEqual(result.pinKeysIgnored, []);
+  assert.deepEqual(result.unknownKeysIgnored, []);
   assert.equal(store.getItem('evil-key'), null);
   assert.equal(store.getItem('kaio-stale-key'), null);
   assert.equal(store.getItem('other-app'), 'keep-me');

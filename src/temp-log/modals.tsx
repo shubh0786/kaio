@@ -1,9 +1,19 @@
 import { useState, useRef } from 'react';
 import { Plus, Pencil, Calendar, Trash2, Download, Upload, AlertTriangle, FileSpreadsheet, CalendarDays, CalendarRange } from 'lucide-react';
 import { useTempLog } from './useTempLog';
-import { UNIT_PRESETS } from './types';
+import { UNIT_PRESETS, type TemperatureRecord } from './types';
 import { format, startOfWeek, startOfMonth, endOfMonth, addDays, parseISO } from 'date-fns';
 import { expireAllPendingDeletes } from '../lib/undoDelete';
+import { hasManagerPin, loadStaffMode, verifyManagerPin } from '../lib/staffMode';
+import {
+  getPinLockoutRemainingMs, getPinSession, pinLockoutMessage, pinsEnabled,
+  pinSessionSignOff, unsignedSignOff, MANAGER_PIN_SCOPE, type SignOff,
+} from '../lib/pinAuth';
+import PinSignOff from '../components/PinSignOff';
+import {
+  BULK_MAX_DAYS, exportSignatureLine, localToday, sanitizeTempImport,
+  validateBulkUpdate,
+} from './tempSecurity';
 
 function ModalShell({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
   return (
@@ -16,6 +26,131 @@ function ModalShell({ onClose, children }: { onClose: () => void; children: Reac
         {children}
       </div>
     </div>
+  );
+}
+
+
+/** Verify the manager PIN, returning a user-ready error or null on success. */
+async function managerPinError(pin: string): Promise<string | null> {
+  const locked = getPinLockoutRemainingMs(MANAGER_PIN_SCOPE);
+  if (locked > 0) return pinLockoutMessage(locked);
+  if (await verifyManagerPin(pin)) return null;
+  const remaining = getPinLockoutRemainingMs(MANAGER_PIN_SCOPE);
+  return remaining > 0 ? pinLockoutMessage(remaining) : 'That manager PIN doesn’t match. Try again.';
+}
+
+function ManagerPinField({ pin, setPin, error, label }: {
+  pin: string; setPin: (v: string) => void; error: string; label: string;
+}) {
+  return (
+    <div>
+      <label className="block text-sm font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>{label}</label>
+      <input type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={pin}
+        onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+        className="glass-input w-full min-h-[44px] px-4 rounded-xl text-sm font-bold tracking-widest"
+        placeholder="4-digit manager PIN" />
+      {error && <p className="text-xs font-bold text-red-400 mt-1" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+function StaffModeBlocked({ onClose, what }: { onClose: () => void; what: string }) {
+  return (
+    <ModalShell onClose={onClose}>
+      <h2 className="text-lg font-bold mb-2" style={{ color: 'var(--navy)' }}>{what}</h2>
+      <p className="text-sm mb-4" style={{ color: 'var(--text-muted)' }}>
+        This is manager-only and is not available in staff mode.
+      </p>
+      <button onClick={onClose} className="w-full min-h-[44px] px-4 text-sm font-semibold rounded-xl" style={{ color: 'var(--text-muted)' }}>Close</button>
+    </ModalShell>
+  );
+}
+
+/**
+ * Gate for a temperature edit/backfill (H4): reason first, then PIN sign-off
+ * (live session signs straight through), or — only when no staff PINs are
+ * set up at all — an explicit confirmation that the change saves unsigned.
+ * Never a silent downgrade.
+ */
+export function TempEditGateModal({ unitName, date, oldValue, newValue, existing, onConfirm, onCancel }: {
+  unitName: string;
+  date: string;
+  oldValue: string;
+  newValue: string;
+  existing?: TemperatureRecord;
+  onConfirm: (signOff: SignOff, reason: string) => void;
+  onCancel: () => void;
+}) {
+  const { recorder } = useTempLog();
+  const [reason, setReason] = useState('');
+  const [step, setStep] = useState<'reason' | 'pin' | 'confirmUnsigned'>('reason');
+  const [error, setError] = useState('');
+  const isDelete = newValue === '' && oldValue !== '';
+  const isBackfill = date !== localToday();
+
+  const continueFromReason = () => {
+    if (!reason.trim()) { setError('A reason is required for this change.'); return; }
+    setError('');
+    const session = pinSessionSignOff();
+    if (session) { onConfirm(session, reason.trim()); return; }
+    if (pinsEnabled()) { setStep('pin'); return; }
+    setStep('confirmUnsigned');
+  };
+
+  return (
+    <ModalShell onClose={onCancel}>
+      <h2 className="text-lg font-bold mb-2" style={{ color: 'var(--navy)' }}>
+        {isDelete ? 'Delete temperature?' : isBackfill ? 'Late / backdated entry' : 'Edit temperature'}
+      </h2>
+      <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>
+        {unitName} · {date}: {oldValue ? `${oldValue}°C` : '(no record)'}
+        {' → '}{newValue ? `${newValue}°C` : '(deleted)'}
+        {existing?.signed && (
+          <> · currently PIN-signed{existing.recorder ? ` by ${existing.recorder}` : ''} — that signature will be removed and the change recorded in the audit trail.</>
+        )}
+        {!existing?.signed && existing?.recorder && <> · recorded by {existing.recorder}.</>}
+      </p>
+      {step === 'reason' && (
+        <>
+          <label className="block text-sm font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>
+            {isBackfill ? 'Why is this being entered for another day?' : 'Why is this being changed?'}
+          </label>
+          <textarea value={reason} onChange={e => setReason(e.target.value)} rows={3} autoFocus
+            className="w-full p-3 rounded-xl text-sm font-medium outline-none resize-none glass-input"
+            placeholder="e.g. Paper log transcribed late; misread display, corrected" />
+          {error && <p className="text-xs font-bold text-red-400 mt-1" role="alert">{error}</p>}
+          <div className="flex gap-2 mt-4">
+            <button onClick={onCancel} className="flex-1 min-h-[44px] px-4 text-sm font-semibold rounded-xl" style={{ color: 'var(--text-muted)' }}>Cancel</button>
+            <button onClick={continueFromReason} disabled={!reason.trim()}
+              className="flex-1 btn-primary min-h-[44px] px-5 text-sm font-bold rounded-xl disabled:opacity-40">
+              Continue
+            </button>
+          </div>
+        </>
+      )}
+      {step === 'pin' && (
+        <PinSignOff
+          title="Sign this change with your PIN"
+          onSigned={(signOff) => onConfirm(signOff, reason.trim())}
+          onCancel={() => setStep('reason')}
+        />
+      )}
+      {step === 'confirmUnsigned' && (
+        <>
+          <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>
+            PIN sign-off is not set up, so this change will be saved <strong>unsigned</strong> under
+            {' '}{recorder || 'the current recorder'}, with your reason, in the audit trail.
+          </p>
+          <div className="flex gap-2 mt-4">
+            <button onClick={() => setStep('reason')} className="flex-1 min-h-[44px] px-4 text-sm font-semibold rounded-xl" style={{ color: 'var(--text-muted)' }}>Back</button>
+            <button onClick={() => onConfirm(unsignedSignOff(recorder), reason.trim())}
+              className="flex-1 btn-primary min-h-[44px] px-5 text-sm font-bold rounded-xl">
+              Save unsigned
+            </button>
+          </div>
+        </>
+      )}
+    </ModalShell>
   );
 }
 
@@ -83,64 +218,193 @@ export function EditUnitModal({ unitId, onClose }: { unitId: string; onClose: ()
 }
 
 export function BulkUpdateModal({ onClose }: { onClose: () => void }) {
-  const { units, doBulkUpdate } = useTempLog();
+  const { units, records, doBulkUpdate } = useTempLog();
   const [temp, setTemp] = useState('');
   const [unitId, setUnitId] = useState('all');
   const [from, setFrom] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [to, setTo] = useState(format(new Date(), 'yyyy-MM-dd'));
-  const submit = () => { doBulkUpdate(from, to, unitId, temp); onClose(); };
+  const [reason, setReason] = useState('');
+  const [step, setStep] = useState<'form' | 'confirm'>('form');
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (loadStaffMode()) return <StaffModeBlocked onClose={onClose} what="Bulk Update" />;
+
+  const selectedUnits = unitId === 'all' ? units : units.filter(u => u.id === unitId);
+  const validation = validateBulkUpdate({ from, to, temp, unitCount: selectedUnits.length });
+  const existingCount = records.filter(r =>
+    r.date >= from && r.date <= to && selectedUnits.some(u => u.id === r.unitId) && r.temperature !== '',
+  ).length;
+  const managerPinSet = hasManagerPin();
+
+  const toConfirm = () => {
+    if (!validation.ok) { setError(validation.error ?? 'Check the bulk update details.'); return; }
+    if (!reason.trim()) { setError('A reason is required for bulk update.'); return; }
+    setError('');
+    setStep('confirm');
+  };
+
+  const confirm = async () => {
+    if (busy) return;
+    setBusy(true);
+    let managerPinVerified = false;
+    if (managerPinSet) {
+      const pinError = await managerPinError(pin);
+      if (pinError) { setError(pinError); setPin(''); setBusy(false); return; }
+      managerPinVerified = true;
+    }
+    const result = doBulkUpdate(from, to, unitId, temp, { reason: reason.trim(), managerPinVerified });
+    setBusy(false);
+    if (!result.ok) { setError(result.error ?? 'Bulk update failed — nothing was changed.'); return; }
+    onClose();
+  };
+
   return (
     <ModalShell onClose={onClose}>
       <h2 className="text-lg font-bold mb-4" style={{ color: 'var(--navy)' }}><Calendar size={18} className="inline mr-2" />Bulk Update</h2>
-      <div className="space-y-3 mb-5">
-        <div><label htmlFor="bf" className="block text-sm font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>From</label><input id="bf" type="date" value={from} onChange={e => setFrom(e.target.value)} className="glass-input w-full min-h-[44px] px-4 rounded-xl text-sm font-medium" /></div>
-        <div><label htmlFor="bt" className="block text-sm font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>To</label><input id="bt" type="date" value={to} onChange={e => setTo(e.target.value)} className="glass-input w-full min-h-[44px] px-4 rounded-xl text-sm font-medium" /></div>
-        <div><label htmlFor="bu" className="block text-sm font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>Unit</label><select id="bu" value={unitId} onChange={e => setUnitId(e.target.value)} className="glass-input w-full min-h-[44px] px-4 rounded-xl text-sm font-medium"><option value="all">All Units</option>{units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
-        <div><label className="block text-sm font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>Temperature (°C)</label><input type="number" step="0.1" value={temp} onChange={e => setTemp(e.target.value)} className="glass-input w-full min-h-[44px] px-4 rounded-xl text-sm font-bold" placeholder="e.g. 4" inputMode="decimal" /></div>
-      </div>
-      <div className="flex gap-2">
-        <button onClick={onClose} className="flex-1 min-h-[44px] px-4 text-sm font-semibold rounded-xl" style={{ color: 'var(--text-muted)' }}>Cancel</button>
-        <button onClick={submit} disabled={!temp} className="flex-1 btn-primary min-h-[44px] px-5 text-sm font-bold rounded-xl disabled:opacity-40">Apply</button>
-      </div>
+      {step === 'form' ? (
+        <>
+          <div className="space-y-3 mb-5">
+            <div><label htmlFor="bf" className="block text-sm font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>From</label><input id="bf" type="date" value={from} onChange={e => setFrom(e.target.value)} className="glass-input w-full min-h-[44px] px-4 rounded-xl text-sm font-medium" /></div>
+            <div><label htmlFor="bt" className="block text-sm font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>To</label><input id="bt" type="date" value={to} onChange={e => setTo(e.target.value)} className="glass-input w-full min-h-[44px] px-4 rounded-xl text-sm font-medium" /></div>
+            <div><label htmlFor="bu" className="block text-sm font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>Unit</label><select id="bu" value={unitId} onChange={e => setUnitId(e.target.value)} className="glass-input w-full min-h-[44px] px-4 rounded-xl text-sm font-medium"><option value="all">All Units</option>{units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
+            <div><label className="block text-sm font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>Temperature (°C)</label><input type="number" step="0.1" value={temp} onChange={e => setTemp(e.target.value)} className="glass-input w-full min-h-[44px] px-4 rounded-xl text-sm font-bold" placeholder="e.g. 4" inputMode="decimal" /></div>
+            <div>
+              <label className="block text-sm font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>Reason (required)</label>
+              <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2}
+                className="w-full p-3 rounded-xl text-sm font-medium outline-none resize-none glass-input"
+                placeholder="e.g. Transcribing the paper log for last week" />
+            </div>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              Manager-only, capped at {BULK_MAX_DAYS} days. Overwritten records lose their original
+              signature and this update is recorded in the audit trail.
+            </p>
+            {error && <p className="text-xs font-bold text-red-400" role="alert">{error}</p>}
+          </div>
+          <div className="flex gap-2">
+            <button onClick={onClose} className="flex-1 min-h-[44px] px-4 text-sm font-semibold rounded-xl" style={{ color: 'var(--text-muted)' }}>Cancel</button>
+            <button onClick={toConfirm} disabled={!temp || !reason.trim()} className="flex-1 btn-primary min-h-[44px] px-5 text-sm font-bold rounded-xl disabled:opacity-40">Review</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="rounded-xl p-4 mb-4" style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.35)' }}>
+            <p className="text-sm font-bold mb-1" style={{ color: 'var(--text)' }}>Overwrite {validation.count} record{validation.count === 1 ? '' : 's'}?</p>
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+              {from} to {to} ({validation.days} day{validation.days === 1 ? '' : 's'}) ·{' '}
+              {unitId === 'all' ? `all ${selectedUnits.length} units` : selectedUnits[0]?.name} ·{' '}
+              set to {validation.temperature}°C. {existingCount} existing value{existingCount === 1 ? '' : 's'} will be
+              overwritten and any original PIN signatures removed. Reason: {reason.trim()}
+            </p>
+          </div>
+          <div className="space-y-3 mb-4">
+            {managerPinSet
+              ? <ManagerPinField pin={pin} setPin={setPin} error={error} label="Manager PIN to confirm" />
+              : <>
+                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    No manager PIN is set — confirming below is the explicit authorisation and is audited.
+                  </p>
+                  {error && <p className="text-xs font-bold text-red-400" role="alert">{error}</p>}
+                </>}
+          </div>
+          <div className="flex gap-2">
+            <button onClick={() => { setStep('form'); setError(''); setPin(''); }} className="flex-1 min-h-[44px] px-4 text-sm font-semibold rounded-xl btn-outline">Back</button>
+            <button onClick={confirm} disabled={busy || (managerPinSet && pin.length !== 4)}
+              className="flex-1 min-h-[44px] px-4 text-sm font-bold rounded-xl text-white disabled:opacity-40"
+              style={{ background: 'var(--kaio-red, #dc2626)' }}>
+              Apply bulk update
+            </button>
+          </div>
+        </>
+      )}
     </ModalShell>
   );
 }
 
 export function BackupRestoreModal({ onClose }: { onClose: () => void }) {
-  const { exportBackup, importBackup } = useTempLog();
+  const { units, exportBackup, importBackup } = useTempLog();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
-  // A read backup file held back until the overwrite is confirmed —
-  // importing replaces all current units, temperatures and notes.
-  const [pendingImport, setPendingImport] = useState<{ json: string; fileName: string } | null>(null);
+  const [message, setMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  // A read backup file held back until the overwrite is confirmed and, when
+  // a manager PIN is set, authorised. Preview counts come from the same
+  // all-or-nothing sanitiser the import itself uses.
+  const [pendingImport, setPendingImport] = useState<{
+    json: string; fileName: string;
+    counts?: { units: number; records: number; notes: number };
+    present?: string[];
+    error?: string;
+  } | null>(null);
+  const [pin, setPin] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (loadStaffMode()) return <StaffModeBlocked onClose={onClose} what="Backup & Restore" />;
+
+  const managerPinSet = hasManagerPin();
+
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setStatus('idle');
+    setMessage(null);
     setPendingImport(null);
+    setPin(''); setPinError('');
     const reader = new FileReader();
     reader.onload = (ev) => {
       if (typeof ev.target?.result !== 'string') {
-        setStatus('error');
+        setMessage({ kind: 'error', text: 'Could not read that file — nothing was changed.' });
         return;
       }
-      setPendingImport({ json: ev.target.result, fileName: file.name });
+      const json = ev.target.result;
+      let counts: { units: number; records: number; notes: number } | undefined;
+      let present: string[] | undefined;
+      let error: string | undefined;
+      try {
+        const preview = sanitizeTempImport(JSON.parse(json), units, {
+          today: localToday(), nowISO: new Date().toISOString(),
+        });
+        if (preview.ok) {
+          counts = preview.data.counts;
+          present = [
+            ...(preview.data.units !== undefined ? [`${counts.units} units`] : []),
+            ...(preview.data.records !== undefined ? [`${counts.records} records`] : []),
+            ...(preview.data.notes !== undefined ? [`${counts.notes} notes`] : []),
+          ];
+        } else error = preview.error;
+      } catch {
+        error = 'Backup file is not valid JSON.';
+      }
+      setPendingImport({ json, fileName: file.name, counts, present, error });
     };
-    reader.onerror = () => setStatus('error');
+    reader.onerror = () => setMessage({ kind: 'error', text: 'Could not read that file — nothing was changed.' });
     reader.readAsText(file);
   };
-  const confirmImport = () => {
-    if (!pendingImport) return;
+
+  const confirmImport = async () => {
+    if (!pendingImport || pendingImport.error || busy) return;
+    setBusy(true);
+    let managerPinVerified = false;
+    if (managerPinSet) {
+      const err = await managerPinError(pin);
+      if (err) { setPinError(err); setPin(''); setBusy(false); return; }
+      managerPinVerified = true;
+    }
     const { json } = pendingImport;
     setPendingImport(null);
     // Finalise undoable deletes first so a stale Undo cannot resurrect a
     // record into the restored data set.
     expireAllPendingDeletes();
-    const ok = importBackup(json);
-    setStatus(ok ? 'success' : 'error');
-    if (ok) setTimeout(onClose, 1200);
+    const result = importBackup(json, { managerPinVerified });
+    setBusy(false);
+    if (result.ok) {
+      setMessage({ kind: 'success', text: 'Restored successfully! Imported records are unsigned.' });
+      setTimeout(onClose, 1200);
+    } else {
+      setMessage({ kind: 'error', text: result.error ?? 'Invalid backup file — nothing was changed.' });
+    }
   };
+
   return (
     <ModalShell onClose={onClose}>
       <h2 className="text-lg font-bold mb-4" style={{ color: 'var(--navy)' }}>Backup & Restore</h2>
@@ -164,31 +428,50 @@ export function BackupRestoreModal({ onClose }: { onClose: () => void }) {
               Replace current temperature data?
             </p>
             <p id="temp-restore-confirm-body" className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>
-              Restoring “{pendingImport.fileName}” will replace all current units, temperatures
-              and notes. This cannot be undone.
+              {pendingImport.error
+                ? <>“{pendingImport.fileName}” cannot be restored: {pendingImport.error} Nothing will be changed.</>
+                : <>Restoring “{pendingImport.fileName}” will replace the current{' '}
+                    {pendingImport.present?.join(', ')} in this file. Imported records arrive <strong>unsigned</strong> —
+                    signatures in the file are not trusted. This cannot be undone and is recorded in the audit trail.</>}
             </p>
+            {!pendingImport.error && managerPinSet && (
+              <div className="mb-3">
+                <ManagerPinField pin={pin} setPin={setPin} error={pinError} label="Manager PIN to restore" />
+              </div>
+            )}
+            {!pendingImport.error && !managerPinSet && (
+              <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
+                No manager PIN is set — confirming below is the explicit authorisation.
+              </p>
+            )}
             <div className="flex gap-2">
               <button
-                onClick={() => setPendingImport(null)}
+                onClick={() => { setPendingImport(null); setPin(''); setPinError(''); }}
                 autoFocus
                 className="flex-1 min-h-[44px] px-4 text-sm font-semibold rounded-xl btn-outline"
               >
                 Cancel
               </button>
-              <button
-                onClick={confirmImport}
-                className="flex-1 min-h-[44px] px-4 text-sm font-bold rounded-xl text-white"
-                style={{ background: 'var(--kaio-red, #dc2626)' }}
-              >
-                Restore and overwrite
-              </button>
+              {!pendingImport.error && (
+                <button
+                  onClick={confirmImport}
+                  disabled={busy || (managerPinSet && pin.length !== 4)}
+                  className="flex-1 min-h-[44px] px-4 text-sm font-bold rounded-xl text-white disabled:opacity-40"
+                  style={{ background: 'var(--kaio-red, #dc2626)' }}
+                >
+                  Restore and overwrite
+                </button>
+              )}
             </div>
           </div>
         )}
-        {status === 'success' && <p className="text-center text-sm font-bold text-green-500">Restored successfully!</p>}
-        {status === 'error' && <p className="text-center text-sm font-bold text-red-400">Invalid backup file — nothing was changed.</p>}
+        {message && (
+          <p className={`text-center text-sm font-bold ${message.kind === 'success' ? 'text-green-500' : 'text-red-400'}`} role="alert">
+            {message.text}
+          </p>
+        )}
       </div>
-      <p className="text-xs text-center mb-4" style={{ color: 'var(--text-muted)' }}>Backup includes all units, temperatures, and notes. Restoring will replace current data.</p>
+      <p className="text-xs text-center mb-4" style={{ color: 'var(--text-muted)' }}>Backup includes all units, temperatures, and notes. Restoring will replace current data. Manager-only — not available in staff mode.</p>
       <button onClick={onClose} className="w-full min-h-[44px] px-4 text-sm font-semibold rounded-xl" style={{ color: 'var(--text-muted)' }}>Close</button>
     </ModalShell>
   );
@@ -199,7 +482,13 @@ export function ExportModal({ baseDate, onClose }: { baseDate: string; onClose: 
   const [mode, setMode] = useState<'week' | 'month' | 'custom'>('week');
   const [customFrom, setCustomFrom] = useState(baseDate);
   const [customTo, setCustomTo] = useState(baseDate);
-  const [signature, setSignature] = useState(recorder);
+  // H3: no free-typed signature. Authority is a live PIN session only;
+  // otherwise the export is plainly labelled unsigned.
+  const session = getPinSession();
+  const sig = exportSignatureLine(
+    session ? { staffName: session.staffName, signed: true, signedAt: '' } : null,
+    recorder,
+  );
 
   const getRange = () => {
     try {
@@ -220,6 +509,8 @@ export function ExportModal({ baseDate, onClose }: { baseDate: string; onClose: 
 
   const range = getRange();
   const isValidRange = range.from <= range.to;
+
+  if (loadStaffMode()) return <StaffModeBlocked onClose={onClose} what="Export Data" />;
 
   return (
     <ModalShell onClose={onClose}>
@@ -250,22 +541,24 @@ export function ExportModal({ baseDate, onClose }: { baseDate: string; onClose: 
         {!isValidRange && <p className="text-xs text-red-400 font-bold mt-1">From date must be before To date</p>}
       </div>
 
-      <div className="mb-5">
-        <label className="block text-sm font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>Digital Signature</label>
-        <input type="text" value={signature} onChange={e => setSignature(e.target.value)}
-          className="glass-input w-full min-h-[44px] px-4 rounded-xl text-sm font-medium"
-          placeholder="Type your full name to sign" />
-        <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>This will appear as your digital signature on the exported document</p>
+      <div className="card rounded-xl p-3 mb-5">
+        <p className="text-xs font-bold uppercase tracking-widest mb-1" style={{ color: 'var(--text-muted)' }}>Signature</p>
+        <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{sig.line}</p>
+        <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+          {sig.signed
+            ? 'Signed with the PIN session currently signed in on this device.'
+            : 'No PIN session is signed in, so this export is unsigned. Sign in with a staff PIN first if it needs to be signed.'}
+        </p>
       </div>
 
       <div className="flex gap-2 mb-3">
-        <button onClick={() => { exportExcel(range.from, range.to, signature); onClose(); }}
+        <button onClick={() => { exportExcel(range.from, range.to); onClose(); }}
           disabled={!isValidRange}
           className="flex-1 flex items-center justify-center gap-2 min-h-[44px] py-3.5 rounded-xl font-bold text-sm text-white transition-all disabled:opacity-40"
           style={{ background: 'linear-gradient(135deg, #059669, #10b981)' }}>
           <FileSpreadsheet size={16} /> Excel
         </button>
-        <button onClick={() => { exportPDF(range.from, range.to, signature); onClose(); }}
+        <button onClick={() => { exportPDF(range.from, range.to); onClose(); }}
           disabled={!isValidRange}
           className="flex-1 flex items-center justify-center gap-2 min-h-[44px] py-3.5 rounded-xl font-bold text-sm text-white transition-all disabled:opacity-40"
           style={{ background: 'linear-gradient(135deg, #dc2626, #ef4444)' }}>

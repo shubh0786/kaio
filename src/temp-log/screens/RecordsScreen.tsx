@@ -2,10 +2,105 @@ import { useState, useMemo } from 'react';
 import { format, subDays, addDays, parseISO, isToday, startOfWeek } from 'date-fns';
 import { ArrowLeft, ChevronLeft, ChevronRight, Plus, Calendar, Pencil, Trash2, CheckCircle2, Download, StickyNote, AlertTriangle, BarChart3 } from 'lucide-react';
 import { useTempLog } from '../useTempLog';
-import { AddUnitModal, EditUnitModal, BulkUpdateModal, ExportModal } from '../modals';
+import { AddUnitModal, EditUnitModal, BulkUpdateModal, ExportModal, TempEditGateModal } from '../modals';
+import { loadStaffMode } from '../../lib/staffMode';
+import { getPinSession, type SignOff } from '../../lib/pinAuth';
+import { classifyTempWrite, localToday, parseTemperature } from '../tempSecurity';
+import type { Unit } from '../types';
+
+/**
+ * One unit row. Typing edits a local draft only — nothing is written until
+ * blur/Enter commits it. Light commits (today, new/own unsigned) save
+ * straight away; gated commits (non-today, PIN-signed, someone else's
+ * record, or clearing a value) go through TempEditGateModal for a reason +
+ * PIN sign-off, and every commit is audited old → new (H4).
+ */
+function TempRow({ unit: u, date, onEditUnit }: { unit: Unit; date: string; onEditUnit: (id: string) => void }) {
+  const { getTemp, getRecord, setTemp, getTempStatus, getCorrectiveAction, recorder, deleteUnit } = useTempLog();
+  const t = getTemp(u.id, date);
+  const record = getRecord(u.id, date);
+  const status = getTempStatus(u, t);
+  const ca = getCorrectiveAction(u.id, date);
+  const [draft, setDraft] = useState(t);
+  const [error, setError] = useState('');
+  const [gate, setGate] = useState<{ newValue: string } | null>(null);
+
+  const commit = () => {
+    const canonical = parseTemperature(draft);
+    if (canonical === null) {
+      setError('Enter a valid temperature, or clear the field to delete.');
+      return;
+    }
+    if (canonical === (parseTemperature(t) ?? t)) { setDraft(t); setError(''); return; }
+    const classification = classifyTempWrite({
+      existing: record, date, today: localToday(), newValue: canonical,
+      recorder, sessionName: getPinSession()?.staffName,
+    });
+    if (!classification.needsGate) {
+      if (setTemp(u.id, date, canonical, { audit: true })) setError('');
+      else setError('Could not save that temperature.');
+      return;
+    }
+    setError('');
+    setGate({ newValue: canonical });
+  };
+
+  const confirmGate = (signOff: SignOff, reason: string) => {
+    if (!gate) return;
+    const ok = setTemp(u.id, date, gate.newValue, { authorized: true, signOff, reason, audit: true });
+    setGate(null);
+    if (!ok) { setDraft(t); setError('Could not save — PIN sign-off and a reason are required for this change.'); }
+  };
+
+  const meta = record && t
+    ? record.signed
+      ? `PIN-signed${record.recorder ? ` by ${record.recorder}` : ''}`
+      : record.imported
+        ? 'Imported (unsigned)'
+        : record.recorder ? `By ${record.recorder} (unsigned)` : 'Unsigned'
+    : null;
+
+  return (
+    <div className="px-4 py-3 transition-all">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3 min-w-0">
+          {status === 'warn' ? <AlertTriangle size={16} className="text-amber-500 shrink-0" />
+            : t ? <CheckCircle2 size={16} className="shrink-0" style={{ color: 'var(--navy)' }} />
+            : <div className="w-4 h-4 rounded-full border-2 shrink-0" style={{ borderColor: 'var(--border)' }} />}
+          <div className="min-w-0">
+            <span className="font-semibold text-sm truncate block" style={{ color: 'var(--text)' }}>{u.name}</span>
+            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{u.minTemp} to {u.maxTemp}°C{meta ? ` · ${meta}` : ''}</span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-0.5">
+            <input type="number" step="0.1" value={draft}
+              onChange={e => { setDraft(e.target.value); setError(''); }}
+              onBlur={commit}
+              onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+              className="glass-input w-16 text-center min-h-[44px] py-1.5 rounded-lg text-sm font-bold outline-none transition-all" placeholder="--" inputMode="decimal" />
+            <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>°C</span>
+          </div>
+          <button onClick={() => onEditUnit(u.id)} className="p-2 rounded-lg transition-all" style={{ color: 'var(--text-muted)' }} title="Edit"><Pencil size={13} /></button>
+          <button onClick={() => deleteUnit(u.id)} className="p-2 rounded-lg transition-all hover-danger" style={{ color: 'var(--text-muted)' }} title="Delete"><Trash2 size={13} /></button>
+        </div>
+      </div>
+      {error && <p className="text-xs font-bold text-red-400 mt-1 ml-7" role="alert">{error}</p>}
+      {ca && <p className="text-xs text-amber-600 mt-1 ml-7">Action: {ca}</p>}
+      {gate && (
+        <TempEditGateModal
+          unitName={u.name} date={date} oldValue={t} newValue={gate.newValue} existing={record}
+          onConfirm={confirmGate}
+          onCancel={() => { setGate(null); setDraft(t); }}
+        />
+      )}
+    </div>
+  );
+}
 
 export function RecordsScreen() {
-  const { units, getTemp, setTemp, getTempStatus, getCorrectiveAction, getNote, setNoteText, deleteUnit, setScreen } = useTempLog();
+  const { units, getTemp, getTempStatus, getNote, setNoteText, setScreen } = useTempLog();
+  const staffMode = loadStaffMode();
 
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [showAdd, setShowAdd] = useState(false);
@@ -40,7 +135,7 @@ export function RecordsScreen() {
           <h2 className="text-lg font-bold" style={{ color: 'var(--navy)' }}>Daily Records</h2>
           <div className="flex gap-1.5 no-print">
             <button onClick={() => setShowAdd(true)} className="p-2.5 rounded-xl transition-all" style={{ color: 'var(--text-muted)' }} title="Add unit"><Plus size={18} /></button>
-            <button onClick={() => setShowBulk(true)} className="p-2.5 rounded-xl transition-all" style={{ color: 'var(--text-muted)' }} title="Bulk update"><Calendar size={18} /></button>
+            {!staffMode && <button onClick={() => setShowBulk(true)} className="p-2.5 rounded-xl transition-all" style={{ color: 'var(--text-muted)' }} title="Bulk update"><Calendar size={18} /></button>}
           </div>
         </div>
 
@@ -48,7 +143,7 @@ export function RecordsScreen() {
           <div className="flex items-center justify-between gap-2">
             <button onClick={() => setDate(format(subDays(parseISO(date), 1), 'yyyy-MM-dd'))} className="p-2.5 rounded-xl transition-all shrink-0" style={{ color: 'var(--navy)' }} title="Previous day"><ChevronLeft size={22} /></button>
             <div className="text-center min-w-0">
-              <input type="date" value={date} onChange={e => setDate(e.target.value)} className="text-lg font-bold text-center bg-transparent outline-none cursor-pointer w-full" style={{ color: 'var(--navy)' }} title="Select date" />
+              <input type="date" value={date} onChange={e => { if (e.target.value) setDate(e.target.value); }} className="text-lg font-bold text-center bg-transparent outline-none cursor-pointer w-full" style={{ color: 'var(--navy)' }} title="Select date" />
               <p className="text-xs font-medium mt-0.5" style={{ color: 'var(--text-muted)' }}>
                 {format(parseISO(date), 'EEEE')}
                 {isToday(parseISO(date)) && <span className="ml-2 text-xs px-2 py-0.5 rounded-full font-bold" style={{ background: 'var(--bg-alt)', color: 'var(--navy)' }}>Today</span>}
@@ -70,36 +165,9 @@ export function RecordsScreen() {
             <div className="p-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>No units added</div>
           ) : (
             <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
-              {units.map(u => {
-                const t = getTemp(u.id, date);
-                const status = getTempStatus(u, t);
-                const ca = getCorrectiveAction(u.id, date);
-                return (
-                  <div key={u.id} className="px-4 py-3 transition-all">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3 min-w-0">
-                        {status === 'warn' ? <AlertTriangle size={16} className="text-amber-500 shrink-0" />
-                          : t ? <CheckCircle2 size={16} className="shrink-0" style={{ color: 'var(--navy)' }} />
-                          : <div className="w-4 h-4 rounded-full border-2 shrink-0" style={{ borderColor: 'var(--border)' }} />}
-                        <div className="min-w-0">
-                          <span className="font-semibold text-sm truncate block" style={{ color: 'var(--text)' }}>{u.name}</span>
-                          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{u.minTemp} to {u.maxTemp}°C</span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <div className="flex items-center gap-0.5">
-                          <input type="number" step="0.1" value={t} onChange={e => setTemp(u.id, date, e.target.value)}
-                            className="glass-input w-16 text-center min-h-[44px] py-1.5 rounded-lg text-sm font-bold outline-none transition-all" placeholder="--" inputMode="decimal" />
-                          <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>°C</span>
-                        </div>
-                        <button onClick={() => setEditId(u.id)} className="p-2 rounded-lg transition-all" style={{ color: 'var(--text-muted)' }} title="Edit"><Pencil size={13} /></button>
-                        <button onClick={() => deleteUnit(u.id)} className="p-2 rounded-lg transition-all hover-danger" style={{ color: 'var(--text-muted)' }} title="Delete"><Trash2 size={13} /></button>
-                      </div>
-                    </div>
-                    {ca && <p className="text-xs text-amber-600 mt-1 ml-7">Action: {ca}</p>}
-                  </div>
-                );
-              })}
+              {units.map(u => (
+                <TempRow key={`${date}-${u.id}-${getTemp(u.id, date)}`} unit={u} date={date} onEditUnit={setEditId} />
+              ))}
             </div>
           )}
         </div>
@@ -154,17 +222,19 @@ export function RecordsScreen() {
           </div>
         )}
 
+        {!staffMode && (
         <div className="mb-4 no-print">
           <button onClick={() => setShowExport(true)} className="w-full flex items-center justify-center gap-2 min-h-[44px] py-3.5 rounded-xl font-bold text-sm btn-outline transition-all">
             <Download size={16} /> Export Data (Excel / PDF)
           </button>
         </div>
+        )}
       </div>
 
       {showAdd && <AddUnitModal onClose={() => setShowAdd(false)} />}
       {editId && <EditUnitModal unitId={editId} onClose={() => setEditId(null)} />}
-      {showBulk && <BulkUpdateModal onClose={() => setShowBulk(false)} />}
-      {showExport && <ExportModal baseDate={date} onClose={() => setShowExport(false)} />}
+      {showBulk && !staffMode && <BulkUpdateModal onClose={() => setShowBulk(false)} />}
+      {showExport && !staffMode && <ExportModal baseDate={date} onClose={() => setShowExport(false)} />}
     </div>
   );
 }

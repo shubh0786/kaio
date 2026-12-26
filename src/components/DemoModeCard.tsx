@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { Beaker, CalendarX2, Download, LogOut, Play, Trash2 } from 'lucide-react';
 import { Card } from './ui/Card';
 import { Button } from './ui/Button';
-import { gatherBackupData } from '../lib/backup';
+import { BACKUP_PIN_EXCLUSION_NOTE, gatherBackupData } from '../lib/backup';
 import { KAIO_SCHEMA_VERSION, saveStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
-import { clearTodaysRecords, enterDemoMode, exitDemoMode, fullReset, isDemoVenueActive } from '../lib/demoMode';
+import { clearTodaysRecords, enterDemoMode, exitDemoMode, fullReset, hasDemoSnapshot, isDemoVenueActive } from '../lib/demoMode';
 import { displayPhoto } from '../lib/kaioPhotos';
 import { toast } from '../lib/toast';
 import { expireAllPendingDeletes } from '../lib/undoDelete';
@@ -13,12 +13,20 @@ import { expireAllPendingDeletes } from '../lib/undoDelete';
 /**
  * Demo venue / reset card — Settings only, for trials and training.
  * Demo snapshots real data and restores it exactly on exit; clear-today
- * only removes today's records; full reset requires a backup download
- * plus typing RESET. Every destructive path reloads so no screen keeps
- * showing stale in-memory data.
+ * only removes today's records (audit history kept, tombstone added);
+ * full reset requires a backup download plus typing RESET and is hidden
+ * while a demo snapshot exists. Exit is offered whenever a snapshot
+ * exists, even if a restore during demo orphaned it (H5). Every
+ * destructive path reloads so no screen keeps showing stale data.
  */
 export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
   const [demoActive] = useState(() => isDemoVenueActive());
+  // Snapshot existence is the source of truth (H5): a snapshot orphaned
+  // by a restore during demo still holds the only copy of the real
+  // data, so Exit is offered and reset/enter stay blocked until it is
+  // restored, even though the demo flag/venue name no longer say demo.
+  const [snapshotExists] = useState(() => hasDemoSnapshot());
+  const orphanedSnapshot = snapshotExists && !demoActive;
   const [confirmClear, setConfirmClear] = useState(false);
   const [resetStep, setResetStep] = useState<0 | 1 | 2>(0);
   const [resetText, setResetText] = useState('');
@@ -87,6 +95,7 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
         schemaVersion: KAIO_SCHEMA_VERSION,
         exportedAt: new Date().toISOString(),
         keyCount: Object.keys(data).length,
+        note: BACKUP_PIN_EXCLUSION_NOTE,
       },
       ...data,
     };
@@ -103,8 +112,20 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
   };
 
   const doFullReset = () => {
-    expireAllPendingDeletes();
-    fullReset();
+    setError('');
+    try {
+      expireAllPendingDeletes();
+      // Lib refuses while a demo snapshot exists (H5) — surface that
+      // instead of reloading as if the reset happened.
+      fullReset();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Full reset was not done. Nothing was changed.';
+      setError(msg);
+      toast.error(msg);
+      setResetStep(0);
+      setResetText('');
+      return;
+    }
     window.location.hash = '#/app/today';
     window.location.reload();
   };
@@ -124,12 +145,14 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold break-words leading-snug" style={{ color: 'var(--text)' }}>
             Demo venue (for trials)
-            {demoActive && <span className="status-badge badge-warn ml-2 max-w-full whitespace-normal! align-middle">DEMO</span>}
+            {snapshotExists && <span className="status-badge badge-warn ml-2 max-w-full whitespace-normal! align-middle">DEMO</span>}
           </p>
           <p className="text-xs break-words leading-snug" style={{ color: 'var(--text-muted)' }}>
             {demoActive
               ? 'You are in the demo venue. Your real data is snapshotted and will be restored exactly when you exit.'
-              : 'Try Kaio with a sample demo venue — your real data is snapshotted first and restored exactly on exit.'}
+              : orphanedSnapshot
+                ? 'A snapshot of your real data is saved on this device, but demo mode is not on (this can happen after restoring a backup during demo). Exit demo to restore your real data — demo and full reset stay blocked until you do.'
+                : 'Try Kaio with a sample demo venue — your real data is snapshotted first and restored exactly on exit.'}
           </p>
         </div>
       </div>
@@ -138,9 +161,9 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
       {notice && <p className="text-sm mb-3 break-words" style={{ color: 'var(--text)' }}>{notice}</p>}
 
       <div className="space-y-2 min-w-0">
-        {demoActive ? (
+        {snapshotExists ? (
           <>
-            {onGuided && <Button block icon={Play} onClick={onGuided} className="max-w-full whitespace-normal break-words leading-snug [&>svg]:shrink-0">Open demo guided checks</Button>}
+            {demoActive && onGuided && <Button block icon={Play} onClick={onGuided} className="max-w-full whitespace-normal break-words leading-snug [&>svg]:shrink-0">Open demo guided checks</Button>}
             <Button block variant="secondary" icon={LogOut} onClick={exitDemo} className="max-w-full whitespace-normal break-words leading-snug [&>svg]:shrink-0">
               Exit demo — restore my real data
             </Button>
@@ -158,7 +181,7 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
         ) : (
           <div className="rounded-lg p-3 min-w-0" style={{ border: '1px solid var(--border)' }}>
             <p className="text-sm mb-2 break-words" style={{ color: 'var(--text)' }}>
-              Remove records dated today only? Units, staff, setup and earlier records stay.
+              Remove records dated today only? Units, staff, setup and earlier records stay. Audit history is kept — a note about the clear is added to it.
             </p>
             <div className="flex flex-col min-[430px]:flex-row flex-wrap gap-2 min-w-0">
               <Button variant="secondary" onClick={() => setConfirmClear(false)} className="flex-1 min-w-0 max-w-full whitespace-normal break-words">Cancel</Button>
@@ -167,7 +190,14 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
           </div>
         )}
 
-        {resetStep === 0 && (
+        {/* Full reset hidden while a demo snapshot exists (H5): the
+            pre-reset backup would contain demo data, and resetting
+            would destroy the snapshotted real data. Lib refuses too. */}
+        {snapshotExists ? (
+          <p className="text-xs break-words leading-snug" style={{ color: 'var(--text-muted)' }}>
+            Full reset is unavailable while your real data is snapshotted for demo. Exit demo first to restore it.
+          </p>
+        ) : resetStep === 0 && (
           <Button block variant="secondary" icon={Trash2} onClick={() => setResetStep(1)} className="max-w-full whitespace-normal break-words leading-snug [&>svg]:shrink-0">
             Full reset…
           </Button>
@@ -176,6 +206,9 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
           <div className="rounded-lg p-3 min-w-0" style={{ border: '1px solid var(--border)' }}>
             <p className="text-sm mb-2 break-words" style={{ color: 'var(--text)' }}>
               Full reset deletes <strong>all</strong> Kaio data on this device. Download a backup first — you can restore it later in Settings.
+            </p>
+            <p className="text-sm mb-2 break-words" style={{ color: 'var(--text-muted)' }}>
+              Keep the backup file private — it contains staff and customer details. {BACKUP_PIN_EXCLUSION_NOTE}
             </p>
             <div className="flex flex-wrap gap-2 min-w-0">
               <Button variant="secondary" icon={Download} onClick={downloadBackup} className="flex-1 min-w-0 max-w-full whitespace-normal break-words leading-snug [&>svg]:shrink-0">

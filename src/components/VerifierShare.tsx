@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { format, parseISO, isValid } from 'date-fns';
 import {
   AlertTriangle,
@@ -16,10 +16,16 @@ import { KaioLogo } from './KaioLogo';
 import { gatherPack } from '../lib/verificationPack';
 import {
   assessShareLink,
+  buildSignedVerifierShareUrl,
   buildVerifierShareUrl,
+  decodeVerifierSummary,
+  isStaleVerifierSnapshot,
   summarisePack,
-  verifierSummaryFromHash,
+  verifierPayloadFromHash,
+  verifierSnapshotAgeDays,
+  verifyVerifierSummary,
   type VerifierShareSummary,
+  type VerifierSignatureStatus,
 } from '../lib/verifierShare';
 import { qrEncode } from '../lib/qrCode';
 
@@ -28,6 +34,12 @@ import { qrEncode } from '../lib/qrCode';
  * verifier view (#/verifier-view?pack=…) the link opens. The QR is generated
  * offline in-app (src/lib/qrCode) — the summary is never sent to a
  * third-party QR service. Summary only: full record detail stays in the PDF.
+ *
+ * Honesty (audit H7): summaries are self-reported by the venue and Kaio has
+ * not verified them — the verifier view says so in a banner above the
+ * numbers. New links are device-signed (tamper-evidence + fingerprint
+ * continuity, not proof the numbers are true); legacy unsigned links are
+ * labelled unverified, and a failed signature hides the numbers entirely.
  */
 
 function QrSvg({ text, label }: { text: string; label: string }) {
@@ -79,17 +91,56 @@ async function copyText(text: string): Promise<boolean> {
 
 /** Manager card: build a share link/QR for the selected Verify date range. */
 export function VerifierShareCard({ from, to }: { from: string; to: string }) {
-  const [link, setLink] = useState<{ url: string; range: string } | null>(null);
+  const [link, setLink] = useState<{
+    url: string;
+    range: string;
+    signed: boolean;
+    fingerprint: string | null;
+  } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const range = `${from}..${to}`;
-  const current = link && link.range === range ? link.url : null;
+  const currentLink = link && link.range === range ? link : null;
+  const current = currentLink?.url ?? null;
   const assessment = current ? assessShareLink(current) : null;
   const showQr = !!current && assessment?.qr !== 'too-long';
 
-  const generate = () => {
-    const summary = summarisePack(gatherPack(from, to));
-    setLink({ url: buildVerifierShareUrl(summary), range });
-    setCopied(false);
+  const generate = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const summary = summarisePack(gatherPack(from, to));
+      try {
+        const url = await buildSignedVerifierShareUrl(summary);
+        const fingerprint =
+          decodeVerifierSummary(url.split('pack=')[1] ?? '')?.signature
+            ?.fingerprint ?? null;
+        setLink({ url, range, signed: true, fingerprint });
+      } catch (e) {
+        // Signing unavailable on this device/browser: fall back to an
+        // unsigned link, but say so plainly — the verifier view labels
+        // unsigned snapshots as unverified, and this card must not imply
+        // otherwise. Any other failure (e.g. summary failed validation)
+        // produces no link at all.
+        if ((e as Error)?.name !== 'PayloadSigningUnavailableError') throw e;
+        setLink({
+          url: buildVerifierShareUrl(summary),
+          range,
+          signed: false,
+          fingerprint: null,
+        });
+      }
+      setCopied(false);
+    } catch {
+      setLink(null);
+      setError(
+        'This summary could not be turned into a share link. Check the business name and date range, then try again — or generate the Verification Pack PDF instead.',
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   const copy = async () => {
@@ -109,10 +160,17 @@ export function VerifierShareCard({ from, to }: { from: string; to: string }) {
         </p>
       </div>
       <p className="text-sm mt-1 break-words" style={{ color: 'var(--text-muted)' }}>
-        A read-only summary of this date range, encoded in the link itself — your verifier
-        scans or opens it on their own phone, no login or cloud needed. Summary counts only;
-        full record detail stays in the Verification Pack PDF.
+        A read-only, self-reported summary of this date range, encoded in the link itself —
+        your verifier scans or opens it on their own phone, no login or cloud needed. The
+        link is signed by this device so edits after generation are detectable; Kaio has
+        not independently verified the numbers. Summary counts only; full record detail
+        stays in the Verification Pack PDF.
       </p>
+      {error && (
+        <p className="text-sm mt-2 break-words" style={{ color: 'var(--kaio-red)' }}>
+          {error}
+        </p>
+      )}
 
       {!current ? (
         <Button
@@ -120,9 +178,10 @@ export function VerifierShareCard({ from, to }: { from: string; to: string }) {
           size="md"
           icon={Link2}
           onClick={generate}
+          disabled={busy}
           className="mt-3 max-w-full whitespace-normal break-words [&>svg]:shrink-0"
         >
-          Create share link for this range
+          {busy ? 'Creating signed link…' : 'Create share link for this range'}
         </Button>
       ) : (
         <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row sm:items-start min-w-0">
@@ -160,10 +219,31 @@ export function VerifierShareCard({ from, to }: { from: string; to: string }) {
                 <Eye size={18} aria-hidden />
                 Preview verifier view
               </a>
-              <Button variant="ghost" size="md" onClick={generate}>
-                Regenerate
+              <Button variant="ghost" size="md" onClick={generate} disabled={busy}>
+                {busy ? 'Creating…' : 'Regenerate'}
               </Button>
             </div>
+            {currentLink?.signed ? (
+              <p className="mt-3 text-xs leading-relaxed break-words" style={{ color: 'var(--text-muted)' }}>
+                Signed by this device
+                {currentLink.fingerprint && (
+                  <>
+                    {' '}· device fingerprint{' '}
+                    <strong style={{ color: 'var(--text)' }}>{currentLink.fingerprint}</strong>
+                  </>
+                )}
+                . Your verifier can compare that fingerprint with the one in the
+                Verification Pack PDF or shown at the venue — a different fingerprint means
+                the link was signed by a different device. The signature shows the summary
+                was not changed after signing; it does not prove the numbers are true.
+              </p>
+            ) : (
+              <p className="mt-3 text-xs leading-relaxed break-words" style={{ color: 'var(--kaio-orange)' }}>
+                This device could not sign the link, so it is unsigned. The verifier view
+                will label it unverified — anyone with the link format could create or edit
+                an unsigned summary. Prefer the Verification Pack PDF for a visit.
+              </p>
+            )}
             {assessment?.caveat && (
               <p className="mt-3 text-xs leading-relaxed break-words" style={{ color: 'var(--text-muted)' }}>
                 {assessment.caveat}
@@ -265,14 +345,130 @@ function SummaryBody({ summary }: { summary: VerifierShareSummary }) {
   );
 }
 
+/**
+ * Prominent honesty banner shown above every verifier summary (audit H7).
+ * The numbers are the venue's own claim — Kaio branding must never imply
+ * Kaio checked them.
+ */
+function SelfReportedBanner() {
+  return (
+    <Card size="lg" className="mb-4 min-w-0 max-w-full">
+      <div className="flex items-start gap-2 min-w-0">
+        <AlertTriangle
+          size={20}
+          className="shrink-0 mt-0.5"
+          style={{ color: 'var(--kaio-orange)' }}
+        />
+        <p className="text-sm font-semibold leading-relaxed break-words" style={{ color: 'var(--text)' }}>
+          Self-reported by the venue — not independently verified by Kaio. Cross-check
+          against the device or verification PDF.
+        </p>
+      </div>
+    </Card>
+  );
+}
+
+function SignatureStatusBanner({
+  summary,
+  status,
+}: {
+  summary: VerifierShareSummary;
+  status: VerifierSignatureStatus | 'checking';
+}) {
+  const generated = parseISO(summary.generatedAt);
+  const generatedText = isValid(generated)
+    ? format(generated, 'd MMM yyyy HH:mm')
+    : summary.generatedAt;
+  const stale = isStaleVerifierSnapshot(summary);
+  const ageDays = verifierSnapshotAgeDays(summary);
+  return (
+    <Card size="lg" className="mb-4 min-w-0 max-w-full">
+      {status === 'valid' && (
+        <div className="flex items-start gap-2 min-w-0">
+          <ShieldCheck size={20} className="shrink-0 mt-0.5" style={{ color: 'var(--text)' }} />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold break-words" style={{ color: 'var(--text)' }}>
+              Signature valid — this snapshot has not been changed since it was signed.
+            </p>
+            <p className="text-sm mt-1 leading-relaxed break-words" style={{ color: 'var(--text-muted)' }}>
+              Generated {generatedText}
+              {summary.signature && (
+                <>
+                  {' '}· signing device fingerprint{' '}
+                  <strong style={{ color: 'var(--text)' }}>
+                    {summary.signature.fingerprint}
+                  </strong>
+                </>
+              )}
+              . Compare that fingerprint with the one in the verification PDF pack or
+              shown at the venue: a match means the same device signed both. A signature
+              proves tamper-evidence and same-device continuity only — it does not prove
+              the numbers below are true.
+            </p>
+          </div>
+        </div>
+      )}
+      {status === 'unsigned' && (
+        <div className="flex items-start gap-2 min-w-0">
+          <AlertTriangle
+            size={20}
+            className="shrink-0 mt-0.5"
+            style={{ color: 'var(--kaio-orange)' }}
+          />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold break-words" style={{ color: 'var(--text)' }}>
+              Unsigned snapshot — treat these numbers as unverified.
+            </p>
+            <p className="text-sm mt-1 leading-relaxed break-words" style={{ color: 'var(--text-muted)' }}>
+              This link has no device signature (it may be an older link), so anyone could
+              have created or edited this summary. It claims to have been generated{' '}
+              {generatedText}, but that time is part of the unsigned data. Ask the venue
+              for a fresh signed link or the Verification Pack PDF.
+            </p>
+          </div>
+        </div>
+      )}
+      {status === 'checking' && (
+        <p className="text-sm break-words" style={{ color: 'var(--text-muted)' }}>
+          Checking this snapshot&rsquo;s signature…
+        </p>
+      )}
+      {stale && status !== 'checking' && (
+        <p className="text-sm mt-2 leading-relaxed break-words" style={{ color: 'var(--kaio-orange)' }}>
+          This snapshot is {ageDays} days old — records may have changed since it was
+          generated. Ask the venue for a fresh snapshot before relying on it.
+        </p>
+      )}
+    </Card>
+  );
+}
+
 export function VerifierView() {
-  const summary = useMemo(
+  const decoded = useMemo(
     () =>
       typeof window === 'undefined'
         ? null
-        : verifierSummaryFromHash(window.location.hash),
+        : verifierPayloadFromHash(window.location.hash),
     [],
   );
+  const summary = decoded?.summary ?? null;
+  const hasPayload =
+    typeof window !== 'undefined' &&
+    /[?&](pack|p)=|verifier-view\//.test(window.location.hash);
+  const [status, setStatus] = useState<VerifierSignatureStatus | 'checking'>(
+    decoded?.signed ? 'checking' : 'unsigned',
+  );
+
+  useEffect(() => {
+    if (!decoded?.signed) return;
+    let cancelled = false;
+    verifyVerifierSummary(decoded.summary).then((result) => {
+      if (!cancelled) setStatus(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [decoded]);
 
   return (
     <div className="min-h-dvh" style={{ background: 'var(--bg)' }}>
@@ -286,17 +482,38 @@ export function VerifierView() {
             <Eye size={14} aria-hidden /> Read-only
           </span>
         </div>
-        <h1 className="text-xl font-semibold tracking-tight mb-1 break-words" style={{ color: 'var(--text)' }}>
+        <h1 className="text-xl font-semibold tracking-tight mb-3 break-words" style={{ color: 'var(--text)' }}>
           Verification summary
         </h1>
+        {summary && <SelfReportedBanner />}
         <p className="text-sm mb-5 break-words" style={{ color: 'var(--text-muted)' }}>
-          {summary
-            ? `${summary.business} — food safety records summary shared for verification. This is a snapshot, not live data, and nothing here can be edited. Ask the business for the full Verification Pack PDF for record-level detail.`
-            : 'This verifier link is missing its summary or the link was cut short when it was copied. Ask the business to resend the full link or QR code.'}
+          {summary && status !== 'invalid'
+            ? `${summary.business} — food safety records summary supplied by the venue. This is a snapshot, not live data, and nothing here can be edited. Ask the business for the full Verification Pack PDF for record-level detail.`
+            : summary
+              ? 'This snapshot failed its signature check, so its contents are not shown.'
+              : hasPayload
+                ? 'This verifier link could not be read: the summary is missing, cut short, oversized, or contains values outside the accepted range, so it was rejected rather than displayed. Ask the business to resend the full link or QR code, or to provide the Verification Pack PDF.'
+                : 'This verifier link is missing its summary. Ask the business to resend the full link or QR code.'}
         </p>
 
-        {summary ? (
-          <SummaryBody summary={summary} />
+        {summary && status === 'invalid' ? (
+          <Card size="lg" className="min-w-0 max-w-full text-center">
+            <AlertTriangle size={32} className="mx-auto mb-2" style={{ color: 'var(--kaio-red)' }} />
+            <p className="text-sm font-semibold break-words" style={{ color: 'var(--text)' }}>
+              Invalid signature — do not trust this summary.
+            </p>
+            <p className="text-sm mt-2 leading-relaxed break-words" style={{ color: 'var(--text-muted)' }}>
+              The summary in this link does not match its device signature: it was changed
+              after signing, or the signature does not belong to it. Its numbers are hidden
+              rather than shown as trustworthy. Ask the venue to generate a fresh signed
+              link on their device, and cross-check against the device or verification PDF.
+            </p>
+          </Card>
+        ) : summary ? (
+          <>
+            <SignatureStatusBanner summary={summary} status={status} />
+            {status !== 'checking' && <SummaryBody summary={summary} />}
+          </>
         ) : (
           <Card size="lg" className="min-w-0 max-w-full text-center">
             <ShieldCheck size={32} className="mx-auto mb-2" style={{ color: 'var(--text-faint)' }} />

@@ -120,12 +120,14 @@ test('backup gather/restore round-trips plain strings and JSON strings', () => {
   assert.equal(load(STORAGE_KEYS.tempScreen, 'landing'), 'records');
 });
 
-test('validateBackup accepts legacy flag numbers from old exporters', () => {
-  const { entries } = validateBackup({ 'kaio-setup-complete': 1, 'kaio-demo-mode': 0 });
-  assert.deepEqual(entries, [
-    ['kaio-setup-complete', '1'],
-    ['kaio-demo-mode', '0'],
-  ]);
+test('validateBackup accepts legacy flag numbers; demo flag is device state, ignored', () => {
+  const { entries, ignored, sensitive } = validateBackup({
+    'kaio-setup-complete': 1,
+    'kaio-demo-mode': 0,
+  });
+  assert.deepEqual(entries, [['kaio-setup-complete', '1']]);
+  assert.equal(ignored, 1);
+  assert.equal(sensitive.demoModeInFile, false);
 });
 
 test('save/saveStr report quota failures instead of throwing, then clear on success', () => {

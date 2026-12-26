@@ -2,34 +2,128 @@ import { KAIO_SCHEMA_VERSION, ensureSchemaVersion, reportStorageError } from './
 import { RAW_STRING_STORAGE_KEYS, STORAGE_KEYS, isKaioStorageKey } from './storageKeys';
 
 /**
- * Safe full-backup gather/restore.
+ * Safe full-backup gather/restore (security audit 2026-12-26, H1+H2).
+ *
+ * Gather guarantees:
+ * - PIN credentials never leave the device: staff PIN hashes, the manager
+ *   PIN hash, the PIN-enabled flag, PIN session/throttle state are all
+ *   excluded. PINs must be re-set after restoring on a new device.
+ * - Device state (staff mode, demo mode) is excluded — it belongs to this
+ *   device, not to the records.
+ * - Only known Kaio keys are gathered; unknown `kaio-`/`cafe-` keys found
+ *   in storage are left out rather than copied into the file.
  *
  * Restore guarantees:
- * - Only `kaio-`/`cafe-` keys are restored; anything else in the file is
- *   ignored (and counted), never written to this device's storage.
+ * - Only known Kaio keys are written. Unknown `kaio-`/`cafe-` keys and
+ *   foreign keys in the file are ignored and counted, never stored.
+ * - PIN keys in an old/crafted backup are ignored (with a notice); the
+ *   PINs already on this device are preserved across the restore.
+ * - The local audit trail is preserved, never replaced by the file's
+ *   trail; a restore entry is appended noting how many file-trail entries
+ *   were ignored. The file's trail stays in the file as a record, but it
+ *   cannot rewrite this device's history.
+ * - Local staff-mode/demo-mode state is preserved; the file cannot
+ *   silently turn staff mode on or off.
  * - The whole file is validated before anything is touched, so an invalid
- *   backup leaves current data exactly as it was.
- * - Old `kaio-`/`cafe-` keys are cleared first, so records deleted before
- *   the backup was taken don't linger after a restore.
- * - If writing fails part-way (e.g. storage full), the previous data is
- *   put back.
+ *   backup leaves current data exactly as it was. If writing fails
+ *   part-way (e.g. storage full), the previous data is put back.
  */
+
+/** Plain-language note stamped into every backup file's metadata. */
+export const BACKUP_PIN_EXCLUSION_NOTE =
+  'PINs are not included in this backup. Staff and manager PINs stay on the ' +
+  'device they were set on and must be re-set after restoring on a new device.';
+
+export interface BackupSensitiveSummary {
+  /** PIN-credential keys present in the file that will be/were ignored. */
+  pinKeysIgnored: string[];
+  /** Well-formed kaio-/cafe- keys this version of Kaio does not know. */
+  unknownKeysIgnored: string[];
+  /** Audit entries in the file (ignored on restore; local trail kept). */
+  auditEntriesInFile: number | null;
+  /** Staff-mode flag in the file, if present (local state is kept instead). */
+  staffModeInFile: boolean | null;
+  /** Demo-mode flag in the file, if present (local state is kept instead). */
+  demoModeInFile: boolean | null;
+}
 
 export interface ValidatedBackup {
   /** [key, exact string to store] pairs, ready to write. */
   entries: [string, string][];
-  /** Non-Kaio entries skipped by the prefix filter. */
+  /** Entries skipped: foreign, unknown, PIN, device-state and audit keys. */
   ignored: number;
+  sensitive: BackupSensitiveSummary;
 }
 
 export interface RestoreResult {
   restored: number;
   ignored: number;
+  pinKeysIgnored: string[];
+  unknownKeysIgnored: string[];
+  /** File audit entries ignored (local trail preserved + restore appended). */
+  auditEntriesIgnored: number;
+  /** User-facing notices about sensitive handling during the restore. */
+  notices: string[];
+}
+
+export interface BackupCategoryCount {
+  label: string;
+  keys: number;
+  /** Records across those keys (list lengths / object sizes / 1 per flag). */
+  records: number;
+}
+
+export interface BackupPreview {
+  exportedBy: string | null;
+  exportedAt: string | null;
+  schemaVersion: number | null;
+  businessNameInFile: string | null;
+  currentBusinessName: string | null;
+  entryCount: number;
+  ignored: number;
+  categories: BackupCategoryCount[];
+  sensitive: BackupSensitiveSummary;
+  /** Plain-language list of sensitive changes/handling to confirm. */
+  sensitiveChanges: string[];
 }
 
 const KEY_SHAPE = /^(?:kaio|cafe)-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-// Known keys that must hold a JSON list of record objects.
+/**
+ * True for any key holding PIN credentials or PIN session/throttle state.
+ * Pattern-based as well as exact, so legacy/unknown PIN keys (e.g.
+ * `kaio-test-role-pins-v1`, `kaio-pin-session-v1`, `pin-throttle-v1:*`)
+ * are caught too.
+ */
+export function isPinCredentialKey(key: string): boolean {
+  return (
+    key === STORAGE_KEYS.staffPins ||
+    key === STORAGE_KEYS.managerPin ||
+    key === STORAGE_KEYS.pinEnabled ||
+    key === STORAGE_KEYS.pinSessionMinutes ||
+    key.startsWith('pin-throttle-') ||
+    /(?:^|-)pins?(?:-|$)/.test(key) ||
+    // Device signing/private keys and any future credential keys get the
+    // same treatment: never gathered, ignored in a file, preserved locally
+    // across restore (e.g. kaio-device-signing-key-v1).
+    /(?:^|-)(?:signing|private|secret|credential)s?(?:-|$)/.test(key)
+  );
+}
+
+/** Device-state keys: preserved locally across restore, never gathered. */
+const DEVICE_STATE_KEYS: ReadonlySet<string> = new Set([
+  STORAGE_KEYS.staffMode,
+  STORAGE_KEYS.demoMode,
+]);
+
+/** Keys whose local value survives a restore untouched (audit handled apart). */
+function isPreservedLocalKey(key: string): boolean {
+  return isPinCredentialKey(key) || DEVICE_STATE_KEYS.has(key);
+}
+
+// Known keys that must hold a JSON list of record objects. Includes the
+// Chomp-record / Chomp-admin / manager-ops / quiz / Ask-Kaio keys that
+// live outside STORAGE_KEYS, so legit backups keep all their records.
 const RECORD_LIST_KEYS: ReadonlySet<string> = new Set([
   STORAGE_KEYS.tempUnits,
   STORAGE_KEYS.tempRecords,
@@ -38,6 +132,7 @@ const RECORD_LIST_KEYS: ReadonlySet<string> = new Set([
   STORAGE_KEYS.maintenanceLog,
   STORAGE_KEYS.staffList,
   STORAGE_KEYS.trainingRecords,
+  STORAGE_KEYS.quizRecords,
   STORAGE_KEYS.sicknessLog,
   STORAGE_KEYS.suppliers,
   STORAGE_KEYS.deliveries,
@@ -55,9 +150,34 @@ const RECORD_LIST_KEYS: ReadonlySet<string> = new Set([
   STORAGE_KEYS.correctiveActions,
   STORAGE_KEYS.certificates,
   STORAGE_KEYS.closedDays,
-  STORAGE_KEYS.staffPins,
-  STORAGE_KEYS.auditTrail,
   STORAGE_KEYS.taskConfig,
+  STORAGE_KEYS.opsRoster,
+  STORAGE_KEYS.opsPrep,
+  STORAGE_KEYS.opsPrepTemplates,
+  STORAGE_KEYS.opsStock,
+  STORAGE_KEYS.opsLabels,
+  STORAGE_KEYS.opsWaste,
+  // Chomp-parity record modules (src/lib/chompRecords.ts).
+  'kaio-chomp-receiving-sending-v1',
+  'kaio-chomp-diary-topics-v1',
+  'kaio-chomp-pest-checks-v1',
+  'kaio-chomp-maintenance-v1',
+  'kaio-chomp-food-recalls-v1',
+  'kaio-chomp-hot-holding-v1',
+  'kaio-chomp-reheating-v1',
+  'kaio-chomp-cooling-3stage-v1',
+  'kaio-chomp-meat-poultry-weekly-v1',
+  'kaio-chomp-calibration-v1',
+  // Chomp admin lists (src/lib/chompAdmin.ts).
+  'kaio-chomp-supplier-extras',
+  'kaio-chomp-receivers',
+  'kaio-chomp-documents',
+  'kaio-chomp-closed-weekly',
+  'kaio-chomp-team-access',
+  'kaio-chomp-training-reviews',
+  'kaio-chomp-training-assignments',
+  'kaio-chomp-task-templates',
+  'kaio-ask-unanswered',
 ]);
 
 // Known keys that must hold a JSON object.
@@ -66,17 +186,45 @@ const RECORD_OBJECT_KEYS: ReadonlySet<string> = new Set([
   STORAGE_KEYS.kitchenTasks,
   STORAGE_KEYS.setupConfig,
   STORAGE_KEYS.setupProcesses,
+  STORAGE_KEYS.guidedSnooze,
+  'kaio-escalation-acks',
+  'kaio-cleaning-map',
+  'kaio-reminders-v1',
 ]);
 
-// Plain-string keys that are on/off flags; older backups may hold them as
-// JSON numbers (the old exporter parsed "1" into 1).
-const FLAG_KEYS: ReadonlySet<string> = new Set([
-  STORAGE_KEYS.demoMode,
-  STORAGE_KEYS.setupComplete,
-  STORAGE_KEYS.pinEnabled,
+// Known keys that must hold a JSON list of strings.
+const STRING_LIST_KEYS: ReadonlySet<string> = new Set([
+  STORAGE_KEYS.allergens,
+  STORAGE_KEYS.openingDays,
+  STORAGE_KEYS.unitWalkOrder,
 ]);
+
+// Plain-string keys stored raw (RAW_STRING_STORAGE_KEYS) plus Ask Kaio's
+// language preference, which is also a raw string.
+const ASK_LANGUAGE_KEY = 'kaio-ask-language';
+const ASK_LANGUAGES = ['en', 'mi', 'es', 'hi'];
+
+// Plain-string on/off flags; older backups may hold them as JSON numbers
+// (the old exporter parsed "1" into 1). PIN/demo/staff flags are handled
+// as sensitive/device state before this point and never reach here.
+const FLAG_KEYS: ReadonlySet<string> = new Set([STORAGE_KEYS.setupComplete]);
 
 const TEMP_SCREENS = ['landing', 'logging', 'complete', 'records', 'dashboard', 'calendar'];
+
+/**
+ * Every key a backup may carry. Anything `kaio-`/`cafe-` outside this set
+ * (and outside the sensitive/device/audit handling) is unknown: ignored
+ * and counted on restore, excluded on gather — never stored as arbitrary
+ * JSON. New storage keys must be added here (with a shape above) to be
+ * backed up.
+ */
+const KNOWN_BACKUP_KEYS: ReadonlySet<string> = new Set([
+  ...Object.values(STORAGE_KEYS),
+  ...RECORD_LIST_KEYS,
+  ...RECORD_OBJECT_KEYS,
+  ...STRING_LIST_KEYS,
+  ASK_LANGUAGE_KEY,
+]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -86,7 +234,21 @@ function invalid(reason: string): Error {
   return new Error(`Invalid backup file: ${reason} Nothing was changed.`);
 }
 
+/** Parse an on/off flag from a backup ('1'/1/'0'/0); null if unrecognised. */
+function parseFlag(value: unknown): boolean | null {
+  if (value === '1' || value === 1) return true;
+  if (value === '0' || value === 0) return false;
+  return null;
+}
+
 function serializeEntry(key: string, value: unknown): string {
+  if (key === ASK_LANGUAGE_KEY) {
+    if (typeof value !== 'string' || !ASK_LANGUAGES.includes(value)) {
+      throw invalid(`"${key}" has an unexpected value.`);
+    }
+    return value;
+  }
+
   if (RAW_STRING_STORAGE_KEYS.has(key)) {
     if (FLAG_KEYS.has(key) || key === STORAGE_KEYS.schemaVersion) {
       const flag = typeof value === 'number' ? String(value) : value;
@@ -117,7 +279,7 @@ function serializeEntry(key: string, value: unknown): string {
     }
     return JSON.stringify(value);
   }
-  if (key === STORAGE_KEYS.allergens || key === STORAGE_KEYS.openingDays) {
+  if (STRING_LIST_KEYS.has(key)) {
     if (!Array.isArray(value) || !value.every((v) => typeof v === 'string')) {
       throw invalid(`"${key}" should be a list of names.`);
     }
@@ -142,9 +304,8 @@ function serializeEntry(key: string, value: unknown): string {
     return JSON.stringify(value);
   }
 
-  // Unknown kaio-/cafe- key (e.g. from a newer Kaio): keep JSON values as
-  // JSON and plain strings as-is, matching how the old exporter wrote them.
-  return typeof value === 'string' ? value : JSON.stringify(value);
+  // Allowlisted but unclassified — refuse rather than store arbitrary JSON.
+  throw invalid(`"${key}" is not a recognised Kaio data key.`);
 }
 
 /** Validate a parsed backup file without touching storage. Throws with a clear reason. */
@@ -171,9 +332,23 @@ export function validateBackup(data: unknown): ValidatedBackup {
   }
 
   const entries: [string, string][] = [];
+  const sensitive: BackupSensitiveSummary = {
+    pinKeysIgnored: [],
+    unknownKeysIgnored: [],
+    auditEntriesInFile: null,
+    staffModeInFile: null,
+    demoModeInFile: null,
+  };
   let ignored = 0;
   for (const [key, value] of Object.entries(data)) {
     if (key === '_backup') continue;
+    // PIN credentials are ignored whatever shape they arrive in — an old
+    // backup containing them still restores its records.
+    if (isPinCredentialKey(key)) {
+      sensitive.pinKeysIgnored.push(key);
+      ignored++;
+      continue;
+    }
     if (!isKaioStorageKey(key)) {
       ignored++;
       continue;
@@ -181,13 +356,163 @@ export function validateBackup(data: unknown): ValidatedBackup {
     if (!KEY_SHAPE.test(key)) {
       throw invalid(`"${key}" is not a recognised Kaio data key.`);
     }
+    if (key === STORAGE_KEYS.auditTrail) {
+      if (!Array.isArray(value) || !value.every(isPlainObject)) {
+        throw invalid(`"${key}" should be a list of records.`);
+      }
+      sensitive.auditEntriesInFile = value.length;
+      ignored++;
+      continue;
+    }
+    if (key === STORAGE_KEYS.staffMode) {
+      sensitive.staffModeInFile = parseFlag(value);
+      ignored++;
+      continue;
+    }
+    if (key === STORAGE_KEYS.demoMode) {
+      sensitive.demoModeInFile = parseFlag(value);
+      ignored++;
+      continue;
+    }
+    if (!KNOWN_BACKUP_KEYS.has(key)) {
+      sensitive.unknownKeysIgnored.push(key);
+      ignored++;
+      continue;
+    }
     entries.push([key, serializeEntry(key, value)]);
   }
 
   if (entries.length === 0) {
     throw invalid('it contains no Kaio data to restore.');
   }
-  return { entries, ignored };
+  return { entries, ignored, sensitive };
+}
+
+/* ---- restore preview (pure: file + current-device context in, summary out) ---- */
+
+const CATEGORY_BY_KEY: [string, ReadonlySet<string> | ((key: string) => boolean)][] = [
+  ['Temperatures', new Set([STORAGE_KEYS.tempUnits, STORAGE_KEYS.tempRecords, STORAGE_KEYS.tempNotes, STORAGE_KEYS.tempScreen, STORAGE_KEYS.unitWalkOrder])],
+  ['Diary, cleaning & maintenance', new Set([STORAGE_KEYS.diaryChecks, STORAGE_KEYS.cleaningLog, STORAGE_KEYS.maintenanceLog, STORAGE_KEYS.diaryMoves, STORAGE_KEYS.kitchenTasks, STORAGE_KEYS.missedTasks, STORAGE_KEYS.taskConfig, STORAGE_KEYS.guidedSnooze, 'kaio-cleaning-map', 'kaio-escalation-acks'])],
+  ['Staff, training & sickness', new Set([STORAGE_KEYS.staffList, STORAGE_KEYS.trainingRecords, STORAGE_KEYS.quizRecords, STORAGE_KEYS.sicknessLog, 'kaio-chomp-team-access', 'kaio-chomp-training-reviews', 'kaio-chomp-training-assignments'])],
+  ['Suppliers, deliveries & customers', new Set([STORAGE_KEYS.suppliers, STORAGE_KEYS.deliveries, STORAGE_KEYS.complaints, STORAGE_KEYS.incidents, 'kaio-chomp-supplier-extras', 'kaio-chomp-receivers'])],
+  ['Menu, allergens & cooking', new Set([STORAGE_KEYS.menuItems, STORAGE_KEYS.allergens, STORAGE_KEYS.outsourcedProducts, STORAGE_KEYS.cookingMethods, STORAGE_KEYS.weeklyCookingChecks, STORAGE_KEYS.coolingMethods, STORAGE_KEYS.weeklyCoolingChecks, 'kaio-ask-unanswered', ASK_LANGUAGE_KEY])],
+  ['Compliance records', (key) => key.startsWith('kaio-chomp-') || [STORAGE_KEYS.calibrations, STORAGE_KEYS.correctiveActions, STORAGE_KEYS.certificates, STORAGE_KEYS.closedDays, STORAGE_KEYS.reviews].includes(key as never)],
+  ['Manager ops', new Set([STORAGE_KEYS.opsRoster, STORAGE_KEYS.opsPrep, STORAGE_KEYS.opsPrepTemplates, STORAGE_KEYS.opsStock, STORAGE_KEYS.opsLabels, STORAGE_KEYS.opsWaste])],
+  ['Business & settings', new Set([STORAGE_KEYS.recorder, STORAGE_KEYS.theme, STORAGE_KEYS.homeMode, STORAGE_KEYS.venueTitle, STORAGE_KEYS.setupComplete, STORAGE_KEYS.lastBackupAt, STORAGE_KEYS.schemaVersion, STORAGE_KEYS.businessType, STORAGE_KEYS.openingDays, STORAGE_KEYS.setupProcesses, STORAGE_KEYS.riskCategory, STORAGE_KEYS.setupConfig, 'kaio-reminders-v1'])],
+];
+
+function categoryOf(key: string): string {
+  for (const [label, match] of CATEGORY_BY_KEY) {
+    if (typeof match === 'function' ? match(key) : match.has(key)) return label;
+  }
+  return 'Other records';
+}
+
+function recordCount(value: unknown): number {
+  if (Array.isArray(value)) return value.length;
+  if (isPlainObject(value)) return Object.keys(value).length;
+  return 1;
+}
+
+export interface BackupPreviewContext {
+  /** Business name currently on this device, if any. */
+  currentBusinessName?: string | null;
+  /** Whether staff mode is currently on on this device. */
+  currentStaffMode?: boolean;
+}
+
+/**
+ * Summarise a backup file for the restore confirmation: provenance,
+ * business name in the file vs on this device, per-category counts, and
+ * the sensitive handling (PINs, audit trail, staff mode) that will apply.
+ * Pure — reads no storage; pass the current-device context in.
+ * Throws (like validateBackup) if the file is not a valid backup.
+ */
+export function previewBackup(data: unknown, current: BackupPreviewContext = {}): BackupPreview {
+  const { entries, ignored, sensitive } = validateBackup(data);
+  const file = data as Record<string, unknown>;
+  const meta = isPlainObject(file._backup) ? file._backup : {};
+  const exportedBy = typeof meta.exportedBy === 'string' && meta.exportedBy ? meta.exportedBy : null;
+  const exportedAt = typeof meta.exportedAt === 'string' && meta.exportedAt ? meta.exportedAt : null;
+  const schemaRaw = typeof meta.schemaVersion === 'string' ? Number(meta.schemaVersion) : meta.schemaVersion;
+  const schemaVersion = typeof schemaRaw === 'number' && Number.isInteger(schemaRaw) ? schemaRaw : null;
+  const businessNameInFile =
+    typeof file[STORAGE_KEYS.venueTitle] === 'string' && file[STORAGE_KEYS.venueTitle]
+      ? (file[STORAGE_KEYS.venueTitle] as string)
+      : null;
+  const currentBusinessName = current.currentBusinessName?.trim() ? current.currentBusinessName : null;
+
+  const byCategory = new Map<string, BackupCategoryCount>();
+  for (const [key] of entries) {
+    const label = categoryOf(key);
+    const bucket = byCategory.get(label) ?? { label, keys: 0, records: 0 };
+    bucket.keys++;
+    bucket.records += recordCount(file[key]);
+    byCategory.set(label, bucket);
+  }
+  const categories = CATEGORY_BY_KEY.map(([label]) => byCategory.get(label)).filter(
+    (c): c is BackupCategoryCount => c !== undefined,
+  );
+  const other = byCategory.get('Other records');
+  if (other) categories.push(other);
+
+  const sensitiveChanges: string[] = [];
+  if (sensitive.pinKeysIgnored.length > 0) {
+    sensitiveChanges.push(
+      `This file contains PIN/credential data (${sensitive.pinKeysIgnored.length} PIN/credential ` +
+        `entr${sensitive.pinKeysIgnored.length === 1 ? 'y' : 'ies'}). It will be ignored — ` +
+        'the PINs already set on this device stay unchanged.',
+    );
+  } else {
+    sensitiveChanges.push('PINs are not in this file and will not change — PINs on this device stay as they are.');
+  }
+  if (sensitive.auditEntriesInFile !== null) {
+    sensitiveChanges.push(
+      `The file's audit history (${sensitive.auditEntriesInFile} ` +
+        `entr${sensitive.auditEntriesInFile === 1 ? 'y' : 'ies'}) will not replace this device's ` +
+        'audit trail. The local trail is kept and a restore entry is added to it.',
+    );
+  } else {
+    sensitiveChanges.push("This device's audit trail is kept, and a restore entry is added to it.");
+  }
+  if (sensitive.staffModeInFile !== null) {
+    const fileState = sensitive.staffModeInFile ? 'on' : 'off';
+    const localState = current.currentStaffMode ? 'on' : 'off';
+    sensitiveChanges.push(
+      sensitive.staffModeInFile === Boolean(current.currentStaffMode)
+        ? `Staff mode is ${fileState} in the file and ${localState} on this device — it stays ${localState}.`
+        : `Staff mode is ${fileState} in the file but ${localState} on this device — restoring will NOT ` +
+            `change it; staff mode stays ${localState}.`,
+    );
+  }
+  if (sensitive.demoModeInFile !== null) {
+    sensitiveChanges.push('The file\'s demo-mode flag will be ignored — this device\'s demo state stays unchanged.');
+  }
+  if (sensitive.unknownKeysIgnored.length > 0) {
+    sensitiveChanges.push(
+      `${sensitive.unknownKeysIgnored.length} unrecognised data ` +
+        `entr${sensitive.unknownKeysIgnored.length === 1 ? 'y' : 'ies'} in the file will be ignored ` +
+        '(possibly from a newer version of Kaio).',
+    );
+  }
+  if (businessNameInFile && currentBusinessName && businessNameInFile !== currentBusinessName) {
+    sensitiveChanges.push(
+      `Business name will change from “${currentBusinessName}” to “${businessNameInFile}”.`,
+    );
+  }
+
+  return {
+    exportedBy,
+    exportedAt,
+    schemaVersion,
+    businessNameInFile,
+    currentBusinessName,
+    entryCount: entries.length,
+    ignored,
+    categories,
+    sensitive,
+    sensitiveChanges,
+  };
 }
 
 function snapshotKaioKeys(): [string, string][] {
@@ -206,18 +531,86 @@ function clearKaioKeys() {
   for (const [key] of snapshotKaioKeys()) localStorage.removeItem(key);
 }
 
+const AUDIT_MAX_ENTRIES = 2000;
+
+/**
+ * Local audit trail with a restore entry appended (newest first, matching
+ * auditTrail.ts). Entries that are not plain objects are dropped; an
+ * unparseable trail starts fresh with the restore entry.
+ */
+function auditTrailWithRestoreEntry(
+  previousRaw: string | null,
+  detail: string,
+  who: string,
+): string {
+  let existing: Record<string, unknown>[] = [];
+  if (previousRaw) {
+    try {
+      const parsed: unknown = JSON.parse(previousRaw);
+      if (Array.isArray(parsed)) existing = parsed.filter(isPlainObject);
+    } catch {
+      existing = [];
+    }
+  }
+  const entry = {
+    id: `audit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    at: new Date().toISOString(),
+    who: who || 'Recorder',
+    signed: false,
+    module: 'backup',
+    refId: 'restore',
+    action: 'create',
+    detail,
+  };
+  return JSON.stringify([entry, ...existing].slice(0, AUDIT_MAX_ENTRIES));
+}
+
+export interface RestoreOptions {
+  /** Name recorded as who performed the restore in the audit entry. */
+  restoredBy?: string;
+}
+
 /**
  * Restore a parsed backup: validate first, clear old Kaio keys, then write.
- * On any write failure the previous data is restored and an Error with a
- * user-facing message is thrown.
+ * Local PINs, staff/demo mode and the audit trail are preserved (see the
+ * module comment). On any write failure the previous data is restored and
+ * an Error with a user-facing message is thrown.
  */
-export function restoreBackup(data: unknown): RestoreResult {
-  const { entries, ignored } = validateBackup(data);
+export function restoreBackup(data: unknown, options: RestoreOptions = {}): RestoreResult {
+  const { entries, ignored, sensitive } = validateBackup(data);
   const previous = snapshotKaioKeys();
+  const previousByKey = new Map(previous);
+  const preserved = previous.filter(([key]) => isPreservedLocalKey(key));
+
+  const meta = isPlainObject((data as Record<string, unknown>)._backup)
+    ? ((data as Record<string, unknown>)._backup as Record<string, unknown>)
+    : {};
+  const provenance = [
+    typeof meta.exportedBy === 'string' && meta.exportedBy ? `exported by ${meta.exportedBy}` : null,
+    typeof meta.exportedAt === 'string' && meta.exportedAt ? `at ${meta.exportedAt}` : null,
+  ].filter(Boolean).join(' ');
+  const auditEntriesIgnored = sensitive.auditEntriesInFile ?? 0;
+  const auditDetail =
+    `Restored a backup${provenance ? ` (${provenance})` : ''}: ${entries.length} data entries restored. ` +
+    (sensitive.pinKeysIgnored.length > 0
+      ? `${sensitive.pinKeysIgnored.length} PIN entr${sensitive.pinKeysIgnored.length === 1 ? 'y' : 'ies'} ` +
+        'in the file ignored; local PINs kept. '
+      : 'Local PINs kept. ') +
+    (sensitive.auditEntriesInFile !== null
+      ? `File audit history (${auditEntriesIgnored} entries) ignored; local audit trail kept.`
+      : 'Local audit trail kept.');
+  const auditValue = auditTrailWithRestoreEntry(
+    previousByKey.get(STORAGE_KEYS.auditTrail) ?? null,
+    auditDetail,
+    options.restoredBy ?? '',
+  );
 
   try {
     clearKaioKeys();
     for (const [key, value] of entries) localStorage.setItem(key, value);
+    // Local PINs / staff mode / demo mode survive the restore untouched.
+    for (const [key, value] of preserved) localStorage.setItem(key, value);
+    localStorage.setItem(STORAGE_KEYS.auditTrail, auditValue);
     // Stamp the current schema (covers backups made before it existed).
     localStorage.setItem(STORAGE_KEYS.schemaVersion, String(KAIO_SCHEMA_VERSION));
   } catch (error) {
@@ -237,15 +630,49 @@ export function restoreBackup(data: unknown): RestoreResult {
     );
   }
 
-  return { restored: entries.length, ignored };
+  const notices: string[] = [];
+  if (sensitive.pinKeysIgnored.length > 0) {
+    notices.push(
+      'PIN/credential data in the backup file was ignored — the PINs on this device are unchanged. ' +
+        'Re-set PINs in Settings if this is a new device.',
+    );
+  }
+  if (sensitive.auditEntriesInFile !== null) {
+    notices.push("This device's audit trail was kept; the file's audit history was not imported.");
+  }
+  if (sensitive.staffModeInFile !== null) {
+    notices.push('Staff mode on this device was left unchanged.');
+  }
+  if (sensitive.unknownKeysIgnored.length > 0) {
+    notices.push(
+      `${sensitive.unknownKeysIgnored.length} unrecognised entr` +
+        `${sensitive.unknownKeysIgnored.length === 1 ? 'y was' : 'ies were'} ignored.`,
+    );
+  }
+
+  return {
+    restored: entries.length,
+    ignored,
+    pinKeysIgnored: sensitive.pinKeysIgnored,
+    unknownKeysIgnored: sensitive.unknownKeysIgnored,
+    auditEntriesIgnored,
+    notices,
+  };
 }
 
-/** Collect all Kaio data on this device for a backup file. */
+/**
+ * Collect Kaio data on this device for a backup file. PIN credentials and
+ * device state (staff/demo mode) are never included; unknown keys are
+ * left out. The audit trail is included as a record in the file, but a
+ * restore never imports it over a device's local trail.
+ */
 export function gatherBackupData(): Record<string, unknown> {
   ensureSchemaVersion();
   const backup: Record<string, unknown> = {};
   for (const [key, raw] of snapshotKaioKeys()) {
-    if (RAW_STRING_STORAGE_KEYS.has(key)) {
+    if (isPinCredentialKey(key) || DEVICE_STATE_KEYS.has(key)) continue;
+    if (!KNOWN_BACKUP_KEYS.has(key)) continue;
+    if (RAW_STRING_STORAGE_KEYS.has(key) || key === ASK_LANGUAGE_KEY) {
       backup[key] = raw;
     } else {
       try {
