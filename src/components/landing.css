@@ -817,3 +817,36 @@
 .kaio-landing[data-theme='dark'] .kl-price-card--hero { background:rgba(4,6,4,.94); }
 .kaio-landing[data-theme='dark'] .kl-module-cloud span { background:rgba(255,255,255,.06); }
 .kaio-landing[data-theme='dark'] .kl-how { background:rgba(5,8,4,.90); }
+
+/* ===== URGENT contrast fix: explicit light/dark body (website only) ===== */
+.kaio-landing[data-theme='light'] { background:#fdfbe8; color:#141a0c; }
+.kaio-landing[data-theme='light'] .kl-hero {
+  background:
+    radial-gradient(58% 46% at 78% -6%, rgba(200,245,66,.55), rgba(200,245,66,0) 68%),
+    radial-gradient(46% 38% at 8% 18%, rgba(168,224,46,.30), rgba(168,224,46,0) 70%),
+    linear-gradient(180deg,#fdfbe8 0%,#f7fbd9 55%,#f2f9d8 100%);
+  color:#141a0c;
+}
+.kaio-landing[data-theme='light'] .kl-hero h1,
+.kaio-landing[data-theme='light'] .kl-section h2,
+.kaio-landing[data-theme='light'] .kl-section h3 { color:#141a0c; }
+.kaio-landing[data-theme='light'] .kl-hero-sub { color:rgba(20,26,12,.80); }
+.kaio-landing[data-theme='light'] .kl-hero-note { color:rgba(20,26,12,.70); }
+.kaio-landing[data-theme='light'] .kl-section { background:#fdfbe8; color:#141a0c; }
+.kaio-landing[data-theme='light'] .kl-stats,
+.kaio-landing[data-theme='light'] .kl-pricing { background:#f7fbd9; }
+.kaio-landing[data-theme='light'] .kl-how { background:#f2f9d8; color:#141a0c; }
+.kaio-landing[data-theme='light'] .kl-how .kl-lede,
+.kaio-landing[data-theme='light'] .kl-step p { color:rgba(20,26,12,.75); }
+.kaio-landing[data-theme='light'] .kl-step { background:rgba(255,255,255,.75); border-color:rgba(90,120,30,.25); }
+.kaio-landing[data-theme='dark'] { background:#070a05; color:#f4f6ef; }
+.kaio-landing[data-theme='dark'] .kl-hero {
+  background:
+    radial-gradient(58% 46% at 78% -6%, rgba(200,245,66,.30), rgba(200,245,66,0) 68%),
+    linear-gradient(180deg,#0b1007 0%,#070a05 100%);
+  color:#fff;
+}
+.kaio-landing[data-theme='dark'] .kl-section { background:#0a0f07; color:#f4f6ef; }
+.kaio-landing[data-theme='dark'] .kl-stats,
+.kaio-landing[data-theme='dark'] .kl-pricing { background:#0d1309; }
+.kaio-landing[data-theme='dark'] .kl-how { background:#050805; color:#fff; }
