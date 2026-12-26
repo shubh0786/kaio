@@ -430,11 +430,8 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
 
   return (
     <div ref={rootRef} className="kaio-landing" data-theme={theme}>
-      {/* ---------- static medium logo background (website only) ---------- */}
+      {/* ---------- cream / near-black-green glow + dot-grid background ---------- */}
       <div className="kl-bg" aria-hidden="true">
-        <div className="kl-bg-logo-wrap">
-          <img className="kl-bg-logo" src={navLogo} alt="" loading="eager" decoding="async" />
-        </div>
         <div className="kl-bg-shade" />
       </div>
       {/* ---------- nav ---------- */}
