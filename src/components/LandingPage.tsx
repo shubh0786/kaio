@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   ArrowRight, BadgeCheck, BookOpen, CalendarCheck, Check, ChevronDown,
   ClipboardCheck, Download, FileText, LayoutDashboard, ListChecks, Lock, MessagesSquare,
-  Mic, PackageCheck, QrCode, ShieldCheck, Smartphone, Snowflake, Sparkles, SprayCan,
-  Thermometer, Truck, Users, WifiOff,
+  Mic, Moon, PackageCheck, QrCode, ShieldCheck, Smartphone, Snowflake, Sparkles, SprayCan,
+  Sun, Thermometer, Truck, Users, WifiOff,
 } from 'lucide-react';
-import { KAIO_WEBSITE_LOGO } from '../lib/kaioWebsiteLogo';
+import { KAIO_WEBSITE_LOGO, KAIO_WEBSITE_LOGO_DARK } from '../lib/kaioWebsiteLogo';
 import { cafeHero, displayPhoto, fridgePhoto, freezerPhoto } from '../lib/kaioPhotos';
 
 /**
@@ -316,6 +316,33 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
   const stepRefs = useRef<Array<HTMLElement | null>>([]);
   const [activeStep, setActiveStep] = useState(0);
   const [openFaq, setOpenFaq] = useState(0);
+  /* Website-only theme: saved choice wins, else prefers-color-scheme. */
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = window.localStorage.getItem('kaio-website-theme');
+      if (saved === 'light' || saved === 'dark') return saved;
+    } catch { /* storage unavailable */ }
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  });
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => {
+      try {
+        if (window.localStorage.getItem('kaio-website-theme')) return;
+      } catch { /* storage unavailable */ }
+      setTheme(e.matches ? 'dark' : 'light');
+    };
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+  const toggleTheme = () => {
+    setTheme((t) => {
+      const next = t === 'dark' ? 'light' : 'dark';
+      try { window.localStorage.setItem('kaio-website-theme', next); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  const navLogo = theme === 'dark' ? KAIO_WEBSITE_LOGO_DARK : KAIO_WEBSITE_LOGO;
 
   const scrollTo = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' });
@@ -393,20 +420,29 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
   }, []);
 
   return (
-    <div ref={rootRef} className="kaio-landing">
+    <div ref={rootRef} className="kaio-landing" data-theme={theme}>
       {/* ---------- nav ---------- */}
       <header className="kl-nav">
         <div className="kl-wrap kl-nav-inner">
-          <span className="kl-nav-logo"><img src={KAIO_WEBSITE_LOGO} alt="Kaio" className="h-[38px]" /></span>
+          <span className="kl-nav-logo"><img src={navLogo} alt="Kaio" className="h-[38px]" /></span>
           <nav className="kl-nav-links" aria-label="Website">
             <button type="button" onClick={() => scrollTo('how')}>How it works</button>
             <button type="button" onClick={() => scrollTo('features')}>Features</button>
             <button type="button" onClick={() => scrollTo('pricing')}>Pricing</button>
             <button type="button" onClick={() => scrollTo('faq')}>FAQ</button>
           </nav>
-          <button type="button" className="kl-btn kl-btn--black kl-btn--sm" onClick={onEnterApp}>
-            Start free pilot <ArrowRight size={16} />
-          </button>
+          <span className="kl-nav-actions">
+            <button
+              type="button" className="kl-theme-toggle" onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch website to light mode' : 'Switch website to dark mode'}
+              aria-pressed={theme === 'dark'}
+            >
+              {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
+            </button>
+            <button type="button" className="kl-btn kl-btn--black kl-btn--sm" onClick={onEnterApp}>
+              Start free pilot <ArrowRight size={16} />
+            </button>
+          </span>
         </div>
       </header>
 
@@ -845,7 +881,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
         <div className="kl-wrap">
           <div className="kl-footer-grid">
             <div>
-              <span className="kl-footer-logo"><img src={KAIO_WEBSITE_LOGO} alt="Kaio" className="h-[38px]" /></span>
+              <span className="kl-footer-logo"><img src={KAIO_WEBSITE_LOGO_DARK} alt="Kaio" className="h-[38px]" /></span>
               <p className="kl-footer-tag">Food safety, sorted. Built in Aotearoa New Zealand.</p>
             </div>
             <nav className="kl-footer-links" aria-label="Footer">

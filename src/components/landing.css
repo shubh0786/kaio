@@ -486,7 +486,7 @@
 .kaio-landing .kl-cta { background: var(--kl-lime); color: var(--kl-ink); overflow: clip; text-align: center; position: relative; }
 .kaio-landing .kl-cta .kl-deco--sun { right: auto; left: 50%; top: 50%; width: 720px; height: 720px; margin: -360px 0 0 -360px; opacity: 0.35; }
 .kaio-landing .kl-cta-inner { position: relative; z-index: 1; padding: clamp(4.5rem, 10vw, 7.5rem) 0; }
-.kaio-landing .kl-cta-logo { display: inline-flex; background: #fff; border-radius: 20px; padding: 0.7rem 1.2rem; box-shadow: var(--kl-shadow); margin-bottom: 1.8rem; }
+.kaio-landing .kl-cta-logo { display: inline-flex; background: transparent; padding: 0; margin-bottom: 1.8rem; }
 .kaio-landing .kl-cta-logo img { height: 46px; width: auto; object-fit: contain; display: block; }
 .kaio-landing .kl-cta h2 { font-size: clamp(2.1rem, 5.6vw, 3.8rem); line-height: 1.05; letter-spacing: -0.025em; margin: 0 auto 1rem; max-width: 16ch; text-wrap: balance; }
 .kaio-landing .kl-cta p { font-size: 1.05rem; line-height: 1.65; color: rgba(10, 10, 10, 0.72); max-width: 34rem; margin: 0 auto 2.1rem; }
@@ -495,7 +495,7 @@
 
 .kaio-landing .kl-footer { background: var(--kl-ink); color: #fff; padding: 3.5rem 0 max(2.5rem, env(safe-area-inset-bottom, 0px)); }
 .kaio-landing .kl-footer-grid { display: flex; flex-wrap: wrap; gap: 2rem; justify-content: space-between; align-items: flex-start; margin-bottom: 2.2rem; }
-.kaio-landing .kl-footer-logo { display: inline-flex; background: #fff; border-radius: 16px; padding: 0.55rem 1rem; margin-bottom: 0.9rem; }
+.kaio-landing .kl-footer-logo { display: inline-flex; background: transparent; padding: 0; margin-bottom: 0.9rem; }
 .kaio-landing .kl-footer-logo img { height: 38px; width: auto; object-fit: contain; display: block; }
 .kaio-landing .kl-footer-tag { font-size: 0.9rem; color: rgba(255, 255, 255, 0.75); margin: 0; }
 .kaio-landing .kl-footer-links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; }
@@ -554,3 +554,71 @@
   .kaio-landing .kl-nav-inner { gap: 0.6rem; }
   .kaio-landing .kl-nav-logo img { height: 32px; max-width: 104px; }
 }
+
+/* ===== website dark mode (landing only; app untouched) ===== */
+.kaio-landing .kl-nav-actions { display: inline-flex; align-items: center; gap: 0.6rem; flex: none; }
+.kaio-landing .kl-theme-toggle {
+  width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center; flex: none;
+  border: 1.5px solid var(--kl-line); color: var(--kl-ink); background: transparent;
+  transition: transform 0.3s var(--kl-ease), background 0.25s, color 0.25s, border-color 0.25s;
+}
+.kaio-landing .kl-theme-toggle:hover { transform: translateY(-2px); background: var(--kl-lime-soft); }
+.kaio-landing { transition: background 0.35s, color 0.35s; }
+
+.kaio-landing[data-theme='dark'] { background: #0c0e0b; color: #f4f6ef; color-scheme: dark; }
+.kaio-landing[data-theme='dark'] .kl-nav {
+  background: rgba(12, 14, 11, 0.86); border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+.kaio-landing[data-theme='dark'] .kl-nav-links button { color: #b9beb2; }
+.kaio-landing[data-theme='dark'] .kl-nav-links button:hover { color: #fff; }
+.kaio-landing[data-theme='dark'] .kl-theme-toggle { border-color: rgba(255, 255, 255, 0.28); color: var(--kl-lime); }
+.kaio-landing[data-theme='dark'] .kl-theme-toggle:hover { background: rgba(200, 245, 66, 0.14); }
+.kaio-landing[data-theme='dark'] .kl-nav .kl-btn--black { background: var(--kl-lime); color: #0a0a0a; }
+.kaio-landing[data-theme='dark'] .kl-nav .kl-btn--black:hover { background: #d4ff57; }
+.kaio-landing[data-theme='dark'] .kl-eyebrow { color: var(--kl-lime); }
+.kaio-landing[data-theme='dark'] .kl-lede,
+.kaio-landing[data-theme='dark'] .kl-check-list li,
+.kaio-landing[data-theme='dark'] .kl-tile p,
+.kaio-landing[data-theme='dark'] .kl-price-sub,
+.kaio-landing[data-theme='dark'] .kl-compare > p,
+.kaio-landing[data-theme='dark'] .kl-faq-a p,
+.kaio-landing[data-theme='dark'] .kl-stat-label { color: #aeb4a6; }
+.kaio-landing[data-theme='dark'] .kl-check-list strong { color: #fff; }
+.kaio-landing[data-theme='dark'] .kl-stats,
+.kaio-landing[data-theme='dark'] .kl-pricing { background: #11140e; }
+.kaio-landing[data-theme='dark'] .kl-neu-card,
+.kaio-landing[data-theme='dark'] .kl-tile--neu {
+  background: #171b12;
+  box-shadow: 8px 8px 20px rgba(0, 0, 0, 0.55), -8px -8px 20px rgba(255, 255, 255, 0.045);
+}
+.kaio-landing[data-theme='dark'] .kl-neu-icon,
+.kaio-landing[data-theme='dark'] .kl-tile--neu .kl-tile-icon {
+  background: #171b12; color: var(--kl-lime);
+  box-shadow: inset 5px 5px 12px rgba(0, 0, 0, 0.55), inset -5px -5px 12px rgba(255, 255, 255, 0.045);
+}
+.kaio-landing[data-theme='dark'] .kl-stat-num em { color: var(--kl-lime); }
+.kaio-landing[data-theme='dark'] .kl-tile { background: #161a11; border-color: #2a2f24; }
+.kaio-landing[data-theme='dark'] .kl-tile--black { background: #050605; border-color: #2a2f24; }
+.kaio-landing[data-theme='dark'] .kl-tile--lime { background: var(--kl-lime); border-color: var(--kl-lime); color: #0a0a0a; }
+.kaio-landing[data-theme='dark'] .kl-tile--lime p { color: rgba(10, 10, 10, 0.72); }
+.kaio-landing[data-theme='dark'] .kl-module-cloud span {
+  background: #161a11; border-color: #2a2f24; color: #c9cec0;
+}
+.kaio-landing[data-theme='dark'] .kl-module-cloud span:hover { background: #22300f; color: #fff; }
+.kaio-landing[data-theme='dark'] .kl-price-card,
+.kaio-landing[data-theme='dark'] .kl-compare { background: #161a11; border-color: #2a2f24; }
+.kaio-landing[data-theme='dark'] .kl-price-card--hero { background: #050605; border-color: #2a2f24; }
+.kaio-landing[data-theme='dark'] .kl-price-list svg { color: var(--kl-lime); }
+.kaio-landing[data-theme='dark'] .kl-pill--grey { background: #262b20; color: #c9cec0; }
+.kaio-landing[data-theme='dark'] .kl-compare-row { border-top-color: #2a2f24; }
+.kaio-landing[data-theme='dark'] .kl-compare-track { background: #262b20; }
+.kaio-landing[data-theme='dark'] .kl-fineprint { color: #8f968a; }
+.kaio-landing[data-theme='dark'] .kl-faq-list,
+.kaio-landing[data-theme='dark'] .kl-faq-item { border-color: #2a2f24; }
+.kaio-landing[data-theme='dark'] .kl-faq-q:hover { color: var(--kl-lime); }
+.kaio-landing[data-theme='dark'] .kl-faq-icon { background: #1c2115; box-shadow: none; color: #fff; }
+.kaio-landing[data-theme='dark'] .kl-faq-item.is-open .kl-faq-icon { background: var(--kl-lime); color: #0a0a0a; }
+.kaio-landing[data-theme='dark'] .kl-btn--outline { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.7); }
+.kaio-landing[data-theme='dark'] .kl-btn--outline:hover { background: #22300f; }
+/* CTA (lime) and footer/hero/how (dark) already read well in both themes;
+   logos there are transparent with no white pill behind them. */
