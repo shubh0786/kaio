@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { load, save } from '../lib/storage';
-import { Plus, Trash2, Users, BookOpen, Thermometer, ChevronRight, Grid, FileDown, Check, X, Star } from 'lucide-react';
+import { Plus, Trash2, Users, BookOpen, Thermometer, ChevronRight, Grid, FileDown, Check, X, Star, GraduationCap } from 'lucide-react';
 import { format } from 'date-fns';
 import { loadPdfTools, addPdfTitle, TABLE_HEAD_STYLE, lastAutoTableY } from '../lib/exportPdf';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
+import TrainingQuizzes, { WorkReadyCard } from './TrainingQuizzes';
+import type { QuizAttempt } from '../lib/trainingQuizzes';
 
 const TFCP_TOPICS = [
   'Temperature control (fridge/chiller)',
@@ -53,7 +55,7 @@ interface SicknessRecord {
   actionTaken: string;
 }
 
-type Tab = 'staff' | 'training' | 'sickness' | 'matrix';
+type Tab = 'staff' | 'training' | 'quizzes' | 'sickness' | 'matrix';
 
 const STAFF_KEY = STORAGE_KEYS.staffList;
 const TRAINING_KEY = STORAGE_KEYS.trainingRecords;
@@ -129,6 +131,31 @@ export default function StaffTraining({
     setTraining(updated);
     save(TRAINING_KEY, updated);
     setShowSheet(false);
+  };
+
+  // Quiz pass -> competent training record (once per topic), so the matrix,
+  // Work Ready score and verification pack all pick it up.
+  const recordQuizPass = (attempt: QuizAttempt) => {
+    const already = training.some(
+      (t) => t.staffId === attempt.staffId && t.topic === attempt.topic && t.competent,
+    );
+    if (already) return;
+    const entry: TrainingRecord = {
+      id: crypto.randomUUID(),
+      staffId: attempt.staffId,
+      staffName: attempt.staffName,
+      topic: attempt.topic,
+      employeeSigned: attempt.staffName,
+      supervisorSigned: recorder,
+      date: attempt.date,
+      competent: true,
+    };
+    const updated = [entry, ...training];
+    setTraining(updated);
+    save(TRAINING_KEY, updated);
+    const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
+    appendAudit(signOff, 'training', entry.id, 'create',
+      `Training quiz passed: ${attempt.topic} — ${attempt.staffName} (${attempt.correct}/${attempt.total})`);
   };
 
   const deleteTraining = (id: string) => {
@@ -222,6 +249,7 @@ export default function StaffTraining({
   const tabs: { key: Tab; label: string; icon: React.ReactNode }[] = [
     { key: 'staff', label: 'Staff', icon: <Users size={16} /> },
     { key: 'training', label: 'Training', icon: <BookOpen size={16} /> },
+    { key: 'quizzes', label: 'Quizzes', icon: <GraduationCap size={16} /> },
     { key: 'sickness', label: 'Sickness', icon: <Thermometer size={16} /> },
     { key: 'matrix', label: 'Matrix', icon: <Grid size={16} /> },
   ];
@@ -343,6 +371,8 @@ export default function StaffTraining({
         </button>
       </div>
 
+      <WorkReadyCard staff={staff} training={training} />
+
       <div className="card rounded-2xl p-1.5 flex gap-1">
         {tabs.map((t) => (
           <button
@@ -423,6 +453,10 @@ export default function StaffTraining({
         </div>
       )}
 
+      {tab === 'quizzes' && (
+        <TrainingQuizzes staff={staff} training={training} onPass={recordQuizPass} />
+      )}
+
       {tab === 'sickness' && (
         <div className="space-y-3">
           {sickness.length === 0 && (
@@ -491,7 +525,7 @@ export default function StaffTraining({
         </div>
       )}
 
-      {tab !== 'matrix' && (
+      {tab !== 'matrix' && tab !== 'quizzes' && (
         <button onClick={openSheet} className="fab" aria-label="Add new record">
           <Plus size={26} />
         </button>

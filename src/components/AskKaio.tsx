@@ -12,15 +12,33 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import {
+  approvedNutrition,
   askMenu,
   decodeMenuHash,
   encodeMenuHash,
   filterMenu,
+  formatNutrition,
   loadMenu,
   type Allergen,
+  type AskLanguage,
   type DietaryTag,
   type MenuItem,
 } from '../lib/menuAssistant';
+import {
+  ASK_LANGUAGES,
+  formatAsk,
+  getAskStrings,
+  loadAskLanguage,
+  saveAskLanguage,
+} from '../lib/askKaioI18n';
+import {
+  clearResolvedUnanswered,
+  loadUnanswered,
+  logUnanswered,
+  markUnansweredResolved,
+  unansweredCounts,
+  type UnansweredQuestion,
+} from '../lib/askKaioLog';
 import { Card, SectionTitle } from './ui/Card';
 import { Button } from './ui/Button';
 
@@ -40,7 +58,6 @@ import { Button } from './ui/Button';
  * from the approved menu data, never a safety guarantee.
  */
 
-const ALLERGY_WARNING = 'Never guarantee safe — check with kitchen for severe allergy';
 
 /* ------------------------------------------------------------------ */
 /* Quick filters                                                       */
@@ -48,7 +65,6 @@ const ALLERGY_WARNING = 'Never guarantee safe — check with kitchen for severe 
 
 interface QuickFilter {
   id: string;
-  label: string;
   /** filterMenu arguments this chip contributes */
   allergenFree?: Allergen[];
   dietary?: DietaryTag[];
@@ -57,14 +73,14 @@ interface QuickFilter {
 }
 
 const QUICK_FILTERS: QuickFilter[] = [
-  { id: 'gluten-free', label: 'Gluten-free', allergenFree: ['gluten'], dietary: ['gluten-free'] },
-  { id: 'dairy-free', label: 'Dairy-free', allergenFree: ['dairy'], dietary: ['dairy-free'] },
-  { id: 'nut-free', label: 'Nut-free', allergenFree: ['peanut', 'tree-nut'], dietary: ['nut-free'] },
-  { id: 'vegan', label: 'Vegan', dietary: ['vegan'] },
-  { id: 'vegetarian', label: 'Vegetarian', dietary: ['vegetarian'] },
-  { id: 'halal-friendly', label: 'Halal-friendly', dietary: ['halal-friendly'] },
-  { id: 'kids', label: 'Kids', dietary: ['kids'] },
-  { id: 'no-caffeine', label: 'No caffeine', excludeCaffeine: true },
+  { id: 'gluten-free', allergenFree: ['gluten'], dietary: ['gluten-free'] },
+  { id: 'dairy-free', allergenFree: ['dairy'], dietary: ['dairy-free'] },
+  { id: 'nut-free', allergenFree: ['peanut', 'tree-nut'], dietary: ['nut-free'] },
+  { id: 'vegan', dietary: ['vegan'] },
+  { id: 'vegetarian', dietary: ['vegetarian'] },
+  { id: 'halal-friendly', dietary: ['halal-friendly'] },
+  { id: 'kids', dietary: ['kids'] },
+  { id: 'no-caffeine', excludeCaffeine: true },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -127,41 +143,53 @@ interface AskResult {
   answer: string;
   matches: MenuItem[];
   warning: string;
+  unanswered: boolean;
 }
 
-const NO_CAFFEINE_INTENT = /\b(no|without|avoid|free of)\s+caffeine\b|\bcaffeine[-\s]?free\b|\bdecaf\b/i;
+const NO_CAFFEINE_INTENT = /\b(no|without|avoid|free of)\s+caffeine\b|\bcaffeine[-\s]?free\b|\bdecaf\b|sin cafeína|kore caffeine|kore kawhe|बिना कैफीन|कैफीन नहीं/i;
 
-/** Ask the lib a question over approved items. */
-function safeAskMenu(items: MenuItem[], question: string): AskResult {
+/** Ask the lib a question over approved items, in the chosen language. */
+function safeAskMenu(items: MenuItem[], question: string, language: AskLanguage): AskResult {
   const approved = approvedOnly(items);
-  // askMenu treats any mention of "caffeine" as *wanting* caffeine, so a
-  // "no caffeine" question is answered here from the dietary tags instead.
-  if (NO_CAFFEINE_INTENT.test(question)) {
+  const s = getAskStrings(language);
+  // askMenu answers "no caffeine" itself now; this shortcut keeps the
+  // chip-combined question shape working the same way.
+  if (NO_CAFFEINE_INTENT.test(question) && !/\b(without|remove|make)\b[^.]*\b(?!caffeine\b)[a-z]+/i.test(question.replace(/no caffeine|without caffeine/gi, ''))) {
     const matches = approved.filter((i) => !i.dietary.includes('caffeine'));
+    if (matches.length === 0) {
+      return {
+        answer: formatAsk(s.noMatchAnswer, { wanted: ` ${s.wantedNoCaffeine}` }),
+        matches,
+        warning: s.warning,
+        unanswered: true,
+      };
+    }
     return {
-      answer:
-        matches.length > 0
-          ? `These approved items are not tagged as containing caffeine: ${matches
-              .map((i) => i.name)
-              .join(', ')}. Please still check with staff before ordering.`
-          : 'Every approved item is tagged as containing caffeine — please ask the staff what else is available.',
+      answer: formatAsk(matches.length === 1 ? s.optionsAnswerOne : s.optionsAnswerMany, {
+        count: matches.length,
+        wanted: ` ${s.wantedNoCaffeine}`,
+        items: matches.map((i) => i.name).join(', '),
+      }),
       matches,
-      warning: '',
+      warning: s.warning,
+      unanswered: false,
     };
   }
   try {
-    const result = askMenu(approved, question);
+    const result = askMenu(approved, question, { language });
     return {
       answer: result.answer,
       matches: approvedOnly(result.matches),
       warning: result.warning,
+      unanswered: result.unanswered,
     };
   } catch {
     return {
       answer:
         "Sorry, I couldn't answer that from the approved menu. Try asking about a dish, an allergen, or tap a filter below.",
       matches: [],
-      warning: '',
+      warning: s.warning,
+      unanswered: true,
     };
   }
 }
@@ -170,37 +198,17 @@ function safeAskMenu(items: MenuItem[], question: string): AskResult {
 /* MenuItem display helpers                                            */
 /* ------------------------------------------------------------------ */
 
-const ALLERGEN_LABELS: Record<Allergen, string> = {
-  gluten: 'Gluten',
-  dairy: 'Dairy',
-  egg: 'Egg',
-  peanut: 'Peanut',
-  'tree-nut': 'Tree nuts',
-  soy: 'Soy',
-  sesame: 'Sesame',
-  fish: 'Fish',
-  shellfish: 'Shellfish',
-  mustard: 'Mustard',
-  celery: 'Celery',
-  lupin: 'Lupin',
-  sulphites: 'Sulphites',
+const allergenLabels = (list: Allergen[], language: AskLanguage): string[] => {
+  const s = getAskStrings(language);
+  return list.map((a) => s.allergens[a] ?? a);
 };
-
-const DIETARY_LABELS: Record<DietaryTag, string> = {
-  vegan: 'Vegan',
-  vegetarian: 'Vegetarian',
-  'halal-friendly': 'Halal-friendly',
-  'gluten-free': 'Gluten-free',
-  'dairy-free': 'Dairy-free',
-  'nut-free': 'Nut-free',
-  spicy: 'Spicy',
-  caffeine: 'Contains caffeine',
-  kids: 'Kids',
+const dietaryLabels = (item: MenuItem, language: AskLanguage): string[] => {
+  const s = getAskStrings(language);
+  return item.dietary.map((tag) => {
+    const labelText = s.dietary[tag] ?? tag;
+    return labelText.charAt(0).toUpperCase() + labelText.slice(1);
+  });
 };
-
-const allergenLabels = (list: Allergen[]): string[] => list.map((a) => ALLERGEN_LABELS[a] ?? a);
-const dietaryLabels = (item: MenuItem): string[] =>
-  item.dietary.map((t) => DIETARY_LABELS[t] ?? t);
 const priceLabel = (item: MenuItem): string =>
   item.price === undefined ? '' : `$${item.price.toFixed(2)}`;
 
@@ -633,10 +641,15 @@ function Tag({ children, tone }: { children: string; tone: 'dietary' | 'allergen
   );
 }
 
-function MenuItemCard({ item }: { item: MenuItem }) {
+function MenuItemCard({ item, language }: { item: MenuItem; language: AskLanguage }) {
   const [photoOk, setPhotoOk] = useState(true);
-  const allergens = allergenLabels(item.allergens);
-  const mayContain = allergenLabels(item.mayContain);
+  const s = getAskStrings(language);
+  const allergens = allergenLabels(item.allergens, language);
+  const mayContain = allergenLabels(item.mayContain, language);
+  // Nutrition only ever shows when the owner approved the values.
+  const nutrition = approvedNutrition(item);
+  const removable = item.removableIngredients ?? [];
+  const modifications = item.modifications ?? [];
   const price = priceLabel(item);
   return (
     <Card className="min-w-0 overflow-hidden" padded={false}>
@@ -678,21 +691,37 @@ function MenuItemCard({ item }: { item: MenuItem }) {
         )}
         {item.ingredients.length > 0 && (
           <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--kaio-text-muted)' }}>
-            Ingredients: {item.ingredients.join(', ')}
+            {s.ingredients}: {item.ingredients.join(', ')}
+          </p>
+        )}
+        {nutrition && (
+          <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--kaio-text-muted)' }}>
+            {s.nutritionApprox}: {formatNutrition(nutrition, language)}
+            <span className="block opacity-80">{s.nutritionEstimateNote}</span>
+          </p>
+        )}
+        {removable.length > 0 && (
+          <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--kaio-text-muted)' }}>
+            {s.canMakeWithout}: {removable.join(', ')}
+          </p>
+        )}
+        {modifications.length > 0 && (
+          <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--kaio-text-muted)' }}>
+            {s.modifications}: {modifications.join('; ')}
           </p>
         )}
         <div className="mt-3 flex flex-wrap gap-1.5">
-          {dietaryLabels(item).map((t) => (
+          {dietaryLabels(item, language).map((t) => (
             <Tag key={`d-${t}`} tone="dietary">{t}</Tag>
           ))}
           {allergens.map((a) => (
-            <Tag key={`a-${a}`} tone="allergen">{`Contains ${a}`}</Tag>
+            <Tag key={`a-${a}`} tone="allergen">{`${s.contains} ${a}`}</Tag>
           ))}
           {mayContain.map((a) => (
-            <Tag key={`m-${a}`} tone="may">{`May contain ${a}`}</Tag>
+            <Tag key={`m-${a}`} tone="may">{`${s.mayContain} ${a}`}</Tag>
           ))}
           {allergens.length === 0 && mayContain.length === 0 && (
-            <Tag tone="muted">No allergens listed</Tag>
+            <Tag tone="muted">{s.noAllergensListed}</Tag>
           )}
         </div>
       </div>
@@ -817,15 +846,89 @@ function CustomerQrSection({ items }: { items: MenuItem[] }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Ask screen                                                          */
+/* Unanswered questions (owner view, staff screen only, this device)   */
 /* ------------------------------------------------------------------ */
 
-const EXAMPLE_QUESTIONS = [
-  "What's gluten-free?",
-  'Any vegan options?',
-  'What has no caffeine?',
-  'Kids options?',
-];
+function UnansweredPanel({
+  entries,
+  onChange,
+}: {
+  entries: UnansweredQuestion[];
+  onChange: (next: UnansweredQuestion[]) => void;
+}) {
+  const counts = unansweredCounts(entries);
+  return (
+    <Card size="lg" className="mt-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-bold" style={{ color: 'var(--kaio-text)' }}>
+          Unanswered questions
+        </h2>
+        <span className="text-xs font-semibold" style={{ color: 'var(--kaio-text-muted)' }}>
+          {counts.open} open · {counts.resolved} resolved · {counts.totalAsks} asks
+        </span>
+      </div>
+      <p className="mt-1 text-sm" style={{ color: 'var(--kaio-text-muted)' }}>
+        Questions Ask Kaio could not match, logged on this device only. Fix the
+        menu data (or add the item), then mark each one resolved.
+      </p>
+      {entries.length === 0 ? (
+        <p className="mt-3 text-sm" style={{ color: 'var(--kaio-text-muted)' }}>
+          Nothing unanswered yet.
+        </p>
+      ) : (
+        <ul className="mt-3 space-y-2">
+          {entries.slice(0, 50).map((entry) => (
+            <li
+              key={entry.id}
+              className="flex flex-wrap items-center gap-2 rounded-xl p-3"
+              style={{ background: 'var(--kaio-surface-muted)' }}
+            >
+              <div className="min-w-0 flex-1">
+                <p
+                  className="text-sm font-semibold [overflow-wrap:anywhere]"
+                  style={{
+                    color: 'var(--kaio-text)',
+                    textDecoration: entry.resolved ? 'line-through' : undefined,
+                    opacity: entry.resolved ? 0.65 : 1,
+                  }}
+                >
+                  {entry.question}
+                </p>
+                <p className="mt-0.5 text-xs" style={{ color: 'var(--kaio-text-muted)' }}>
+                  Asked {entry.count}× · last{' '}
+                  {new Date(entry.lastAskedAt).toLocaleDateString('en-NZ', {
+                    day: 'numeric', month: 'short', year: 'numeric',
+                  })}
+                  {entry.resolved ? ' · resolved' : ' · open'}
+                </p>
+              </div>
+              <Button
+                size="md"
+                variant="secondary"
+                icon={Check}
+                onClick={() => onChange(markUnansweredResolved(entry.id, !entry.resolved))}
+                aria-label={entry.resolved ? `Reopen: ${entry.question}` : `Mark resolved: ${entry.question}`}
+              >
+                {entry.resolved ? 'Reopen' : 'Mark resolved'}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {counts.resolved > 0 && (
+        <div className="mt-3">
+          <Button size="md" variant="secondary" onClick={() => onChange(clearResolvedUnanswered())}>
+            Clear resolved ({counts.resolved})
+          </Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Ask screen                                                          */
+/* ------------------------------------------------------------------ */
 
 function AskScreen({
   items,
@@ -843,6 +946,8 @@ function AskScreen({
   const [answer, setAnswer] = useState<string | null>(null);
   const [answerWarning, setAnswerWarning] = useState('');
   const [askedMatches, setAskedMatches] = useState<MenuItem[] | null>(null);
+  const [language, setLanguage] = useState<AskLanguage>(() => loadAskLanguage());
+  const [unanswered, setUnanswered] = useState<UnansweredQuestion[]>(() => loadUnanswered());
   const [listening, setListening] = useState(false);
   const [voiceError, setVoiceError] = useState('');
   const recognitionRef = useRef<RecognitionLike | null>(null);
@@ -859,6 +964,7 @@ function AskScreen({
     [],
   );
 
+  const s = getAskStrings(language);
   const approved = useMemo(() => approvedOnly(items), [items]);
   const activeFilters = useMemo(
     () => QUICK_FILTERS.filter((f) => activeIds.includes(f.id)),
@@ -876,30 +982,41 @@ function AskScreen({
 
   const ask = (rawQuestion: string) => {
     const q = rawQuestion.trim();
-    const chipLabels = activeFilters.map((f) => f.label);
+    const chipLabels = activeFilters.map((f) => s.filters[f.id] ?? f.id);
     if (!q && chipLabels.length === 0) return;
     if (activeFilters.length > 0 && filtered.length === 0) {
-      setAnswer(
-        `No approved menu items match ${chipLabels.join(' + ')}. Please ask the staff — they may be able to adapt something.`,
-      );
-      setAnswerWarning('');
+      setAnswer(formatAsk(s.noMatchAnswer, { wanted: ` (${chipLabels.join(' + ')})` }));
+      setAnswerWarning(s.warning);
       setAskedMatches([]);
+      // Log typed/spoken questions with no match for the owner (this device).
+      if (q) setUnanswered(logUnanswered(q));
       return;
     }
-    // Chips already narrow the items askMenu sees; the chip words are added
-    // to the question too (except "No caffeine", which askMenu inverts).
+    // Chips already narrow the items askMenu sees; the chip ids are added
+    // to the question too as English parser keywords (except "no-caffeine",
+    // which the filtered list already applies), whatever the UI language.
     const chipWords = activeFilters
       .filter((f) => !f.excludeCaffeine)
-      .map((f) => f.label.toLowerCase());
+      .map((f) => f.id);
     const fullQuestion = q
       ? chipWords.length
         ? `${q} (must be ${chipWords.join(' and ')})`
         : q
       : `What ${chipWords.length ? `${chipWords.join(' and ')} ` : ''}options do you have?`;
-    const result = safeAskMenu(filtered, fullQuestion);
+    const result = safeAskMenu(filtered, fullQuestion, language);
     setAnswer(result.answer);
     setAnswerWarning(result.warning);
     setAskedMatches(result.matches);
+    if (q && result.unanswered) setUnanswered(logUnanswered(q));
+  };
+
+  const changeLanguage = (next: AskLanguage) => {
+    setLanguage(next);
+    saveAskLanguage(next);
+    // Clear the previous answer so languages never mix on screen.
+    setAnswer(null);
+    setAnswerWarning('');
+    setAskedMatches(null);
   };
 
   const toggleFilter = (id: string) =>
@@ -916,6 +1033,7 @@ function AskScreen({
 
   const refreshMenu = () => {
     onRefreshMenu();
+    setUnanswered(loadUnanswered());
     setAnswer(null);
     setAnswerWarning('');
     setAskedMatches(null);
@@ -929,7 +1047,7 @@ function AskScreen({
     }
     setVoiceError('');
     const rec = new Ctor();
-    rec.lang = 'en-NZ';
+    rec.lang = ASK_LANGUAGES.find((l) => l.id === language)?.voiceLang ?? 'en-NZ';
     rec.interimResults = true;
     rec.maxAlternatives = 1;
     let finalTranscript = '';
@@ -989,13 +1107,11 @@ function AskScreen({
                 style={{ color: 'var(--kaio-text)' }}
               >
                 <Sparkles size={24} style={{ color: 'var(--kaio-primary-text)' }} aria-hidden />
-                Ask about our menu
+                {s.greeting}
               </h1>
             )}
             <p className="mt-1 text-sm" style={{ color: 'var(--kaio-text-muted)' }}>
-              {customerMode
-                ? 'Ask about allergens, dietary options or a dish — answers come from our approved menu.'
-                : 'Answer customer menu questions from approved items only, or share the QR below.'}
+              {customerMode ? s.subtitleCustomer : s.subtitleStaff}
             </p>
           </div>
           {!customerMode && (
@@ -1007,18 +1123,44 @@ function AskScreen({
               aria-label="Refresh menu from this device"
               className="shrink-0"
             >
-              Refresh
+              {s.refresh}
             </Button>
           )}
         </div>
         {customerMode && (
           <p className="mt-2 text-xs" style={{ color: 'var(--kaio-text-muted)' }}>
-            {fromLink
-              ? 'Menu loaded from this link.'
-              : 'Menu loaded from this device.'}
+            {fromLink ? s.menuFromLink : s.menuFromDevice}
           </p>
         )}
       </header>
+
+      {/* Language toggle — item names stay as the owner entered them */}
+      <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Language / Reo / Idioma / भाषा">
+        <span className="text-xs font-semibold" style={{ color: 'var(--kaio-text-muted)' }}>
+          Language
+        </span>
+        {ASK_LANGUAGES.map((option) => {
+          const active = language === option.id;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={active}
+              aria-label={option.label}
+              onClick={() => changeLanguage(option.id)}
+              className="inline-flex items-center rounded-full border px-4 text-sm font-semibold"
+              style={{
+                minHeight: 44,
+                background: active ? 'var(--kaio-primary)' : 'var(--kaio-surface)',
+                color: active ? '#ffffff' : 'var(--kaio-text)',
+                borderColor: active ? 'var(--kaio-primary)' : 'var(--kaio-border)',
+              }}
+            >
+              {option.short}
+            </button>
+          );
+        })}
+      </div>
 
       {/* Persistent severe-allergy warning */}
       <div
@@ -1032,11 +1174,9 @@ function AskScreen({
       >
         <AlertTriangle size={22} className="mt-0.5 shrink-0" aria-hidden />
         <div className="min-w-0">
-          <p className="text-[15px] font-bold leading-snug">{ALLERGY_WARNING}</p>
+          <p className="text-[15px] font-bold leading-snug">{s.warningShort}</p>
           <p className="mt-0.5 text-xs leading-relaxed opacity-90">
-            {customerMode
-              ? 'Tell our team about any allergy before ordering — recipes and cross-contact can change.'
-              : 'Answers are a guide from approved menu data, not a safety guarantee.'}
+            {customerMode ? s.warningSubCustomer : s.warningSubStaff}
           </p>
         </div>
       </div>
@@ -1044,7 +1184,7 @@ function AskScreen({
       {/* Question box */}
       <Card size="lg" className="mt-4">
         <label htmlFor="ask-kaio-question" className="kfield-label">
-          {customerMode ? 'Your question' : 'Customer question'}
+          {customerMode ? s.yourQuestion : s.customerQuestion}
         </label>
         <div className="flex items-start gap-2">
           <textarea
@@ -1060,7 +1200,7 @@ function AskScreen({
                 ask(question);
               }
             }}
-            placeholder="e.g. What's gluten-free and vegan?"
+            placeholder={s.placeholder}
             aria-label="Ask a question about the menu"
           />
           <button
@@ -1082,7 +1222,7 @@ function AskScreen({
         </div>
         {listening && (
           <p className="mt-2 text-sm font-semibold" style={{ color: 'var(--kaio-red)' }} aria-live="polite">
-            Listening… ask your question, then pause.
+            {s.listening}
           </p>
         )}
         {!voiceSupported && (
@@ -1114,7 +1254,7 @@ function AskScreen({
                   borderColor: active ? 'var(--kaio-primary)' : 'var(--kaio-border)',
                 }}
               >
-                {f.label}
+                {s.filters[f.id] ?? f.id}
               </button>
             );
           })}
@@ -1131,11 +1271,11 @@ function AskScreen({
             disabled={!question.trim() && activeIds.length === 0}
             onClick={() => ask(question)}
           >
-            Ask
+            {s.ask}
           </Button>
           {(question || activeIds.length > 0 || answer) && (
             <Button size="lg" variant="secondary" onClick={clearAll}>
-              Clear
+              {s.clear}
             </Button>
           )}
         </div>
@@ -1143,9 +1283,9 @@ function AskScreen({
         {!answer && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span className="text-xs" style={{ color: 'var(--kaio-text-muted)' }}>
-              Try:
+              {s.tryLabel}
             </span>
-            {EXAMPLE_QUESTIONS.map((example) => (
+            {s.examples.map((example) => (
               <button
                 key={example}
                 type="button"
@@ -1196,36 +1336,37 @@ function AskScreen({
             style={{ color: 'var(--kaio-text)' }}
           >
             <UtensilsCrossed size={18} style={{ color: 'var(--kaio-primary-text)' }} aria-hidden />
-            {askedMatches !== null ? 'Matching items' : 'Approved menu'}
+            {askedMatches !== null ? s.matchingItems : s.approvedMenu}
           </h2>
           <span className="text-xs font-semibold" style={{ color: 'var(--kaio-text-muted)' }}>
-            {`${displayItems.length} of ${approved.length} approved`}
+            {formatAsk(s.approvedCount, { shown: displayItems.length, total: approved.length })}
           </span>
         </div>
 
         {approved.length === 0 ? (
           <Card className="mt-3">
             <p className="text-sm leading-relaxed" style={{ color: 'var(--kaio-text-muted)' }}>
-              {customerMode
-                ? 'No approved menu items to show yet — please ask our team what is available today.'
-                : 'No approved menu items yet. Add menu items and approve them for customers, then tap Refresh — unapproved items are never shown here.'}
+              {customerMode ? s.noApprovedCustomer : s.noApprovedStaff}
             </p>
           </Card>
         ) : displayItems.length === 0 ? (
           <Card className="mt-3">
             <p className="text-sm leading-relaxed" style={{ color: 'var(--kaio-text-muted)' }}>
-              No approved items match. Try removing a filter or asking a different question —
-              and check with the kitchen for severe allergy.
+              {s.noMatchCard}
             </p>
           </Card>
         ) : (
           <div className="mt-3 grid grid-cols-1 gap-3 min-[520px]:grid-cols-2">
             {displayItems.map((item) => (
-              <MenuItemCard key={item.id} item={item} />
+              <MenuItemCard key={item.id} item={item} language={language} />
             ))}
           </div>
         )}
       </section>
+
+      {!customerMode && (
+        <UnansweredPanel entries={unanswered} onChange={setUnanswered} />
+      )}
 
       {!customerMode && <CustomerQrSection items={items} />}
     </div>

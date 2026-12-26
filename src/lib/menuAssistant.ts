@@ -1,4 +1,12 @@
 import { load, save } from './storage';
+import {
+  formatAsk,
+  getAskStrings,
+  normalizeAskQuestion,
+  type AskLanguage,
+} from './askKaioI18n';
+
+export type { AskLanguage } from './askKaioI18n';
 
 /**
  * Customer menu + plain-English menu assistant (data/logic only; UI elsewhere).
@@ -26,6 +34,16 @@ export type DietaryTag =
   | 'vegan' | 'vegetarian' | 'halal-friendly' | 'gluten-free' | 'dairy-free'
   | 'nut-free' | 'spicy' | 'caffeine' | 'kids';
 
+/** Owner-entered nutrition per serve. Only shown to customers when
+ *  `approved` is true (and the item itself is approved). */
+export interface NutritionInfo {
+  kcal?: number;
+  proteinG?: number;
+  carbsG?: number;
+  fatG?: number;
+  approved: boolean;
+}
+
 export interface MenuItem {
   id: string;
   name: string;
@@ -39,6 +57,12 @@ export interface MenuItem {
   dietary: DietaryTag[];
   approved: boolean;
   updatedAt: string;
+  /** Nutrition estimate/values; customer-visible only if owner-approved. */
+  nutrition?: NutritionInfo;
+  /** Ingredients the owner says can be left out ("can make without X"). */
+  removableIngredients?: string[];
+  /** Owner-listed modifications, e.g. "swap milk for oat milk", "make it mild". */
+  modifications?: string[];
 }
 
 export const MENU_KEY = 'kaio-menu-items';
@@ -53,11 +77,6 @@ const DIETARY_TAGS: DietaryTag[] = [
   'nut-free', 'spicy', 'caffeine', 'kids',
 ];
 
-const WARNING =
-  'Allergy warning: this is based on the menu information the café has ' +
-  'approved and cannot guarantee any item is safe for you. Recipes and ' +
-  'cross-contact can change, so if you have a severe allergy please check ' +
-  'with the kitchen or staff before ordering.';
 
 /* ------------------------------------------------------------------ */
 /* Sanitising / persistence                                            */
@@ -105,6 +124,42 @@ function toStringList(value: unknown): string[] {
     .filter(Boolean);
 }
 
+function toNutrition(value: unknown): NutritionInfo | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const raw = value as Record<string, unknown>;
+  const num = (v: unknown, max: number, decimals: number): number | undefined => {
+    const n = typeof v === 'string' ? Number(v) : v;
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return undefined;
+    const factor = 10 ** decimals;
+    return Math.min(max, Math.round(n * factor) / factor);
+  };
+  const nutrition: NutritionInfo = { approved: raw.approved === true };
+  const kcal = num(raw.kcal, 5000, 0);
+  const proteinG = num(raw.proteinG, 500, 1);
+  const carbsG = num(raw.carbsG, 500, 1);
+  const fatG = num(raw.fatG, 500, 1);
+  if (kcal !== undefined) nutrition.kcal = kcal;
+  if (proteinG !== undefined) nutrition.proteinG = proteinG;
+  if (carbsG !== undefined) nutrition.carbsG = carbsG;
+  if (fatG !== undefined) nutrition.fatG = fatG;
+  const hasValue = [kcal, proteinG, carbsG, fatG].some((v) => v !== undefined);
+  return hasValue ? nutrition : undefined;
+}
+
+function toShortStringList(value: unknown): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const entry of toStringList(value)) {
+    const clean = entry.slice(0, 120);
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+    if (out.length >= 30) break;
+  }
+  return out;
+}
+
 function sanitiseItem(value: unknown, index: number): MenuItem | null {
   if (!value || typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
@@ -137,6 +192,8 @@ function sanitiseItem(value: unknown, index: number): MenuItem | null {
     dietary: toDietaryList(raw.dietary),
     // Only an explicit true counts — legacy/unknown items stay unapproved.
     approved: raw.approved === true,
+    removableIngredients: toShortStringList(raw.removableIngredients),
+    modifications: toShortStringList(raw.modifications),
     updatedAt:
       typeof raw.updatedAt === 'string' && raw.updatedAt
         ? raw.updatedAt
@@ -144,6 +201,8 @@ function sanitiseItem(value: unknown, index: number): MenuItem | null {
   };
   if (price !== undefined) item.price = price;
   if (typeof raw.photo === 'string' && raw.photo) item.photo = raw.photo;
+  const nutrition = toNutrition(raw.nutrition);
+  if (nutrition) item.nutrition = nutrition;
   return item;
 }
 
@@ -446,6 +505,135 @@ export function inferProfile(
   };
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Nutrition (owner-approved only) + draft estimate                    */
+/* ------------------------------------------------------------------ */
+
+export interface NutritionEstimate {
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  notes: string[];
+}
+
+const NUTRITION_BASE: Array<{
+  match: RegExp;
+  kcal: number; proteinG: number; carbsG: number; fatG: number;
+}> = [
+  { match: /coffee|espresso/, kcal: 120, proteinG: 6, carbsG: 12, fatG: 6 },
+  { match: /drink|smoothie|juice|shake/, kcal: 180, proteinG: 4, carbsG: 32, fatG: 3 },
+  { match: /salad/, kcal: 420, proteinG: 18, carbsG: 36, fatG: 20 },
+  { match: /soup/, kcal: 320, proteinG: 14, carbsG: 38, fatG: 11 },
+  { match: /breakfast|brunch/, kcal: 560, proteinG: 24, carbsG: 48, fatG: 28 },
+  { match: /kids|children/, kcal: 430, proteinG: 16, carbsG: 52, fatG: 16 },
+  { match: /cabinet|bakery|dessert|sweet|cake/, kcal: 390, proteinG: 6, carbsG: 52, fatG: 17 },
+  { match: /side|snack/, kcal: 330, proteinG: 6, carbsG: 38, fatG: 16 },
+  { match: /main|dinner|burger|pizza|pasta/, kcal: 760, proteinG: 38, carbsG: 62, fatG: 36 },
+  { match: /lunch|sandwich|wrap/, kcal: 620, proteinG: 28, carbsG: 58, fatG: 28 },
+];
+
+const NUTRITION_ADJUSTMENTS: Array<{
+  keywords: string[];
+  kcal: number; proteinG: number; carbsG: number; fatG: number;
+}> = [
+  { keywords: ['cheese'], kcal: 90, proteinG: 6, carbsG: 1, fatG: 7 },
+  { keywords: ['bacon'], kcal: 110, proteinG: 7, carbsG: 0, fatG: 9 },
+  { keywords: ['butter'], kcal: 70, proteinG: 0, carbsG: 0, fatG: 8 },
+  { keywords: ['cream'], kcal: 80, proteinG: 1, carbsG: 3, fatG: 8 },
+  { keywords: ['avocado'], kcal: 90, proteinG: 1, carbsG: 5, fatG: 8 },
+  { keywords: ['peanut', 'almond', 'walnut', 'cashew', 'hazelnut', 'nut'], kcal: 90, proteinG: 3, carbsG: 4, fatG: 8 },
+  { keywords: ['chicken', 'turkey'], kcal: 70, proteinG: 14, carbsG: 0, fatG: 3 },
+  { keywords: ['egg'], kcal: 70, proteinG: 6, carbsG: 0, fatG: 5 },
+  { keywords: ['salmon', 'fish', 'tuna'], kcal: 90, proteinG: 16, carbsG: 0, fatG: 4 },
+  { keywords: ['tofu', 'tempeh'], kcal: 60, proteinG: 8, carbsG: 3, fatG: 3 },
+  { keywords: ['bread', 'toast', 'bun', 'wrap', 'bagel', 'croissant', 'muffin', 'pancake'], kcal: 110, proteinG: 4, carbsG: 20, fatG: 2 },
+  { keywords: ['rice', 'pasta', 'noodle', 'potato', 'fries'], kcal: 130, proteinG: 3, carbsG: 28, fatG: 1 },
+  { keywords: ['sugar', 'syrup', 'honey', 'chocolate', 'cocoa'], kcal: 70, proteinG: 0, carbsG: 17, fatG: 1 },
+  { keywords: ['salad', 'spinach', 'lettuce', 'vegetable', 'capsicum', 'tomato'], kcal: -60, proteinG: 2, carbsG: 4, fatG: -4 },
+  { keywords: ['berries', 'berry', 'banana', 'apple', 'fruit'], kcal: 50, proteinG: 1, carbsG: 12, fatG: 0 },
+  { keywords: ['milk', 'yoghurt', 'yogurt'], kcal: 60, proteinG: 4, carbsG: 6, fatG: 3 },
+  { keywords: ['mayo', 'mayonnaise', 'aioli', 'hollandaise'], kcal: 80, proteinG: 0, carbsG: 1, fatG: 9 },
+  { keywords: ['ham', 'sausage', 'beef', 'pork', 'lamb', 'salami'], kcal: 100, proteinG: 12, carbsG: 0, fatG: 6 },
+  { keywords: ['quinoa', 'chickpea', 'beans', 'lentil'], kcal: 90, proteinG: 5, carbsG: 15, fatG: 2 },
+];
+
+/**
+ * Draft nutrition estimate from category + ingredient keywords. This is a
+ * starting point for the owner to check/edit — it is never shown to
+ * customers until the owner approves the values (nutrition.approved).
+ */
+export function estimateNutrition(
+  name: string,
+  description: string,
+  ingredients: string[],
+  category: string,
+): NutritionEstimate {
+  const text = [name, description, ...ingredients].join(' . ').toLowerCase();
+  const cat = category.toLowerCase();
+  // Black coffee / espresso with no milk or sugar is near-zero.
+  if (
+    /coffee|espresso/.test(cat) &&
+    /\b(long black|espresso|americano|black coffee|filter coffee)\b/.test(text) &&
+    !/\b(milk|cream|sugar|syrup|honey)\b/.test(text)
+  ) {
+    return {
+      kcal: 5, proteinG: 0, carbsG: 1, fatG: 0,
+      notes: ['Draft estimate for black coffee — check/edit and approve before customers see it.'],
+    };
+  }
+  const base =
+    NUTRITION_BASE.find((b) => b.match.test(cat)) ??
+    { kcal: 520, proteinG: 20, carbsG: 55, fatG: 22 };
+  const totals = { ...base };
+  const matched: string[] = [];
+  for (const adj of NUTRITION_ADJUSTMENTS) {
+    const hit = adj.keywords.find((k) => hasKeyword(` ${text} `, k));
+    if (!hit) continue;
+    matched.push(hit);
+    totals.kcal += adj.kcal;
+    totals.proteinG += adj.proteinG;
+    totals.carbsG += adj.carbsG;
+    totals.fatG += adj.fatG;
+  }
+  const clamp = (v: number, max: number) => Math.max(0, Math.min(max, Math.round(v)));
+  return {
+    kcal: Math.max(0, Math.min(2000, Math.round(totals.kcal / 5) * 5)),
+    proteinG: clamp(totals.proteinG, 120),
+    carbsG: clamp(totals.carbsG, 250),
+    fatG: clamp(totals.fatG, 150),
+    notes: [
+      `Draft estimate from the ${category || 'menu'} category` +
+        (matched.length ? ` and ingredients (${matched.join(', ')})` : '') +
+        ' — check/edit and approve before customers see it.',
+    ],
+  };
+}
+
+/** Nutrition that may be shown to customers, or null. Owner approval of
+ *  both the item and the nutrition values is required. */
+export function approvedNutrition(item: MenuItem): NutritionInfo | null {
+  if (!item.approved || !item.nutrition?.approved) return null;
+  const n = item.nutrition;
+  const hasValue = [n.kcal, n.proteinG, n.carbsG, n.fatG].some((v) => v !== undefined);
+  return hasValue ? n : null;
+}
+
+/** "approx. 450 kcal · 20g protein · 50g carbs · 15g fat" (parts present only). */
+export function formatNutrition(
+  nutrition: NutritionInfo,
+  language: AskLanguage = 'en',
+): string {
+  const s = getAskStrings(language);
+  const parts: string[] = [];
+  if (nutrition.kcal !== undefined) parts.push(`${nutrition.kcal} kcal`);
+  if (nutrition.proteinG !== undefined) parts.push(`${nutrition.proteinG}g ${s.protein}`);
+  if (nutrition.carbsG !== undefined) parts.push(`${nutrition.carbsG}g ${s.carbs}`);
+  if (nutrition.fatG !== undefined) parts.push(`${nutrition.fatG}g ${s.fat}`);
+  return parts.join(' · ');
+}
+
 /* ------------------------------------------------------------------ */
 /* Filtering                                                           */
 /* ------------------------------------------------------------------ */
@@ -505,9 +693,9 @@ export function filterMenu(
 /* ------------------------------------------------------------------ */
 
 const ALLERGEN_WORDS: Array<{ words: string[]; allergens: Allergen[] }> = [
-  { words: ['gluten', 'wheat'], allergens: ['gluten'] },
-  { words: ['dairy', 'milk', 'lactose'], allergens: ['dairy'] },
-  { words: ['egg', 'eggs'], allergens: ['egg'] },
+  { words: ['gluten', 'wheat', 'bread', 'toast', 'pasta'], allergens: ['gluten'] },
+  { words: ['dairy', 'milk', 'lactose', 'cheese', 'butter', 'cream'], allergens: ['dairy'] },
+  { words: ['egg', 'eggs', 'mayo', 'mayonnaise', 'aioli'], allergens: ['egg'] },
   { words: ['peanut', 'peanuts'], allergens: ['peanut'] },
   {
     words: ['tree nut', 'tree nuts', 'almond', 'walnut', 'cashew', 'hazelnut'],
@@ -533,24 +721,139 @@ function listItems(items: MenuItem[]): string {
   return items.map((i) => `${i.name}${formatPrice(i.price)}`).join(', ');
 }
 
+export interface AskMenuResult {
+  answer: string;
+  matches: MenuItem[];
+  warning: string;
+  /**
+   * True when nothing matched, or the requested info (approved nutrition,
+   * a removable ingredient) is not available — the UI logs these locally
+   * for the owner (see askKaioLog).
+   */
+  unanswered: boolean;
+}
+
+/* Modification ("can make without X") helpers */
+
+function singular(word: string): string {
+  return word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word;
+}
+
+function termTokens(term: string): string[] {
+  return term.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(singular);
+}
+
+/** Does a listed ingredient/modification phrase cover the asked-for term? */
+function phraseMatchesTerm(phrase: string, term: string): boolean {
+  const phraseTokens = termTokens(phrase);
+  const wanted = termTokens(term);
+  if (wanted.length === 0) return false;
+  return wanted.every((w) => phraseTokens.includes(w));
+}
+
+function allergensForTerm(term: string): Allergen[] {
+  const clean = term.trim().toLowerCase();
+  for (const entry of ALLERGEN_WORDS) {
+    if (entry.words.includes(clean) || entry.words.includes(singular(clean))) {
+      return entry.allergens;
+    }
+  }
+  return [];
+}
+
+/** Owner says this item can be made without `term` (removable list or a
+ *  listed modification). A removable ingredient that contains the asked
+ *  allergen counts too ("without dairy" via removable cheese). */
+function canMakeWithout(item: MenuItem, term: string): boolean {
+  const allergens = allergensForTerm(term);
+  const removable = item.removableIngredients ?? [];
+  if (removable.some((r) => phraseMatchesTerm(r, term))) return true;
+  if (
+    allergens.length > 0 &&
+    removable.some((r) =>
+      inferProfile('', '', [r]).allergens.some((a) => allergens.includes(a)),
+    )
+  ) {
+    return true;
+  }
+  return (item.modifications ?? []).some((m) => phraseMatchesTerm(m, term));
+}
+
+function ingredientListed(item: MenuItem, term: string): boolean {
+  if (item.ingredients.some((i) => phraseMatchesTerm(i, term))) return true;
+  const allergens = allergensForTerm(term);
+  return allergens.some(
+    (a) => item.allergens.includes(a) || item.mayContain.includes(a),
+  );
+}
+
+const MOD_STOP_WORDS = new Set([
+  'please', 'thanks', 'thank', 'you', 'in', 'on', 'from', 'the', 'a', 'an',
+  'it', 'that', 'this', 'my', 'me',
+]);
+
+function cleanModTerm(raw: string, namedName?: string): string {
+  let term = raw.trim().replace(/\s+/g, ' ');
+  if (namedName) {
+    term = term.replace(namedName.toLowerCase(), ' ').replace(/\s+/g, ' ').trim();
+  }
+  const words = term.split(' ').filter(Boolean);
+  while (words.length > 0 && MOD_STOP_WORDS.has(words[words.length - 1])) words.pop();
+  while (words.length > 0 && MOD_STOP_WORDS.has(words[0])) words.shift();
+  // A term is a short ingredient phrase; drop trailing question filler.
+  return words.slice(0, 4).join(' ');
+}
+
+/** Extract "without X" / "remove X" / "swap X for Y" from a normalised
+ *  question, or null. */
+function parseModification(
+  q: string,
+  namedName?: string,
+): { term: string; swapTo?: string } | null {
+  const swap = q.match(
+    /\b(?:swap|replace|change)\s+(?:the\s+)?([a-z][a-z' -]*?)\s+(?:for|to|with)\s+([a-z][a-z' -]*?)(?=\s+please\b|\s*$)/,
+  );
+  if (swap) {
+    const term = cleanModTerm(swap[1], namedName);
+    const swapTo = cleanModTerm(swap[2], namedName);
+    if (term) return { term, swapTo: swapTo || undefined };
+  }
+  const without = q.match(
+    /\b(?:without|remove|leave out|hold|omit|skip|no)\s+(?:the\s+)?([a-z][a-z' -]*?)(?=\s+(?:in|on|from|please|thanks)\b|\s*$)/,
+  );
+  if (without) {
+    const term = cleanModTerm(without[1], namedName);
+    // "no caffeine" / "no gluten" style filters are not modifications
+    // unless an item is named or the phrasing asks to make/remove.
+    if (term) return { term };
+  }
+  return null;
+}
+
 export function askMenu(
   items: MenuItem[],
   question: string,
-): { answer: string; matches: MenuItem[]; warning: string } {
+  options?: { language?: AskLanguage },
+): AskMenuResult {
+  const language = options?.language ?? 'en';
+  const s = getAskStrings(language);
   const approved = items.filter((i) => i.approved);
-  const q = ` ${question.toLowerCase().replace(/[?!.,]/g, ' ')} `;
-  const done = (answer: string, matches: MenuItem[]) => ({
+  // Translate common non-English phrases to parser keywords; item names
+  // (English, owner-entered) pass through unchanged.
+  const normalised = normalizeAskQuestion(question);
+  const q = ` ${normalised.replace(/[?!.,¿¡;:"()]/g, ' ').replace(/\s+/g, ' ').trim()} `;
+  const done = (answer: string, matches: MenuItem[], unanswered?: boolean): AskMenuResult => ({
     answer,
     matches,
-    warning: WARNING,
+    warning: s.warning,
+    unanswered:
+      unanswered ?? (matches.length === 0 && question.trim().length >= 3),
   });
+  const allergenLabel = (a: Allergen) => (s.allergens[a] ?? a).toLowerCase();
+  const allergenList = (list: Allergen[]) => list.map(allergenLabel).join(', ');
 
   if (approved.length === 0) {
-    return done(
-      'There are no approved menu items to show yet — please ask the ' +
-        'staff what is available today.',
-      [],
-    );
+    return done(s.noApprovedAnswer, [], question.trim().length >= 3);
   }
 
   // Which allergens does the question mention, and in what way?
@@ -612,35 +915,190 @@ export function askMenu(
     .filter((i) => q.includes(i.name.toLowerCase()))
     .sort((a, b) => b.name.length - a.name.length)[0];
 
+  const nutritionIntent =
+    /\b(calories?|kcal|nutrition|nutritional|protein|carbs?|carbohydrates?|fat|macros?)\b/.test(q);
+  const modification = parseModification(q, named?.name);
+  const modificationListIntent =
+    /\b(modifications?|modify|removable|customise|customize|adapt)\b/.test(q) ||
+    /\bwhat can (?:you|i) change\b/.test(q);
+
+  /* ---- Named item: modification / nutrition first ---- */
+  if (named && modification && !noCaffeine) {
+    const { term } = modification;
+    // "without gluten-free ..." style terms are filters, not ingredients.
+    if (!/^(gluten|dairy|nut)-free$/.test(term)) {
+      if (canMakeWithout(named, term)) {
+        const mods = named.modifications ?? [];
+        const extra = mods.length
+          ? ` ${s.modifications}: ${mods.join('; ')}.`
+          : '';
+        return done(
+          formatAsk(s.modificationYes, { name: named.name, term }) + extra,
+          [named],
+          false,
+        );
+      }
+      if (ingredientListed(named, term)) {
+        return done(
+          formatAsk(s.modificationNo, { name: named.name, term }),
+          [named],
+          true,
+        );
+      }
+      return done(
+        formatAsk(s.modificationNotIngredient, { name: named.name, term }),
+        [named],
+        false,
+      );
+    }
+  }
+
+  if (named && modificationListIntent) {
+    const removable = named.removableIngredients ?? [];
+    const mods = named.modifications ?? [];
+    if (removable.length === 0 && mods.length === 0) {
+      return done(formatAsk(s.modificationNone, { name: named.name }), [named], true);
+    }
+    return done(
+      formatAsk(s.modificationList, {
+        name: named.name,
+        removable: removable.join(', ') || '—',
+        mods: mods.join('; ') || '—',
+      }),
+      [named],
+      false,
+    );
+  }
+
+  if (named && nutritionIntent) {
+    const nutrition = approvedNutrition(named);
+    if (!nutrition) {
+      return done(
+        formatAsk(s.nutritionNotApproved, { name: named.name }),
+        [named],
+        true,
+      );
+    }
+    return done(
+      `${named.name}: ${s.nutritionApprox.toLowerCase()} ${formatNutrition(nutrition, language)}. ${s.nutritionEstimateNote}`,
+      [named],
+      false,
+    );
+  }
+
   if (named) {
     const allergenText = named.allergens.length
-      ? `It contains: ${named.allergens.join(', ')}.`
-      : 'No allergens are listed for it on the approved menu.';
+      ? formatAsk(s.allergenList, { list: allergenList(named.allergens) })
+      : s.noAllergensForItem;
     const mayText = named.mayContain.length
-      ? ` It may contain: ${named.mayContain.join(', ')}.`
+      ? formatAsk(s.mayContainList, { list: allergenList(named.mayContain) })
       : '';
     const ingredientsText = named.ingredients.length
-      ? ` Ingredients: ${named.ingredients.join(', ')}.`
+      ? formatAsk(s.ingredientsList, { list: named.ingredients.join(', ') })
       : '';
-    let lead = `${named.name}${formatPrice(named.price)} is on the menu ` +
-      `(${named.category}).`;
+    let lead = formatAsk(s.namedOnMenu, {
+      name: named.name,
+      price: formatPrice(named.price),
+      category: named.category,
+    });
     if (mentioned.size > 0) {
       const hits = [...mentioned].filter((a) => named.allergens.includes(a));
       const mayHits = [...mentioned].filter(
         (a) => !named.allergens.includes(a) && named.mayContain.includes(a),
       );
       if (hits.length > 0) {
-        lead = `Yes — ${named.name} contains ${hits.join(', ')} according ` +
-          'to the approved menu.';
+        lead = formatAsk(s.namedContains, {
+          name: named.name, list: allergenList(hits),
+        });
       } else if (mayHits.length > 0) {
-        lead = `${named.name} may contain ${mayHits.join(', ')} according ` +
-          'to the approved menu.';
+        lead = formatAsk(s.namedMayContain, {
+          name: named.name, list: allergenList(mayHits),
+        });
       } else {
-        lead = `${[...mentioned].join(', ')} is not listed for ` +
-          `${named.name} on the approved menu.`;
+        lead = formatAsk(s.namedNotListed, {
+          name: named.name, list: allergenList([...mentioned]),
+        });
       }
     }
-    return done(`${lead} ${allergenText}${mayText}${ingredientsText}`, [named]);
+    const nutrition = approvedNutrition(named);
+    const nutritionText = nutrition
+      ? ` ${s.nutritionApprox}: ${formatNutrition(nutrition, language)}.`
+      : '';
+    const removable = named.removableIngredients ?? [];
+    const mods = named.modifications ?? [];
+    const modText =
+      (removable.length ? ` ${s.canMakeWithout}: ${removable.join(', ')}.` : '') +
+      (mods.length ? ` ${s.modifications}: ${mods.join('; ')}.` : '');
+    return done(
+      `${lead} ${allergenText}${mayText}${ingredientsText}${nutritionText}${modText}`,
+      [named],
+      false,
+    );
+  }
+
+  /* ---- General modification: "what can be made without cheese?" ---- */
+  const generalModIntent =
+    modification !== null &&
+    /\b(can|made|make|remove|leave out|hold|omit|skip|swap|replace)\b/.test(q) &&
+    !noCaffeine &&
+    !/^(gluten|dairy|nut)-free$/.test(modification.term);
+  if (generalModIntent && modification) {
+    const capable = approved.filter((i) => canMakeWithout(i, modification.term));
+    if (capable.length > 0) {
+      return done(
+        formatAsk(s.modificationGeneral, {
+          term: modification.term, items: listItems(capable),
+        }),
+        capable,
+        false,
+      );
+    }
+    // Pure allergen term ("made without dairy") with nothing removable:
+    // fall through to the allergen-free filter below instead of a dead end.
+    if (allergensForTerm(modification.term).length === 0) {
+      return done(
+        formatAsk(s.modificationGeneralNone, { term: modification.term }),
+        [],
+        true,
+      );
+    }
+  }
+
+  /* ---- General nutrition ---- */
+  if (nutritionIntent) {
+    let pool = filterMenu(approved, { allergenFree, dietary });
+    if (noCaffeine) pool = pool.filter((i) => !i.dietary.includes('caffeine'));
+    if (category) pool = pool.filter((i) => i.category === category);
+    const withNutrition = pool.filter((i) => approvedNutrition(i) !== null);
+    const lowestCalorie =
+      /\b(lowest|least|fewest|lightest|low)\b[^.]*\b(calories?|kcal)\b/.test(q) ||
+      /\blow[-\s]?calorie/.test(q);
+    const highProtein =
+      /\b(high|highest|most|more)\b[^.]*\bprotein\b/.test(q) ||
+      /\bhigh[-\s]?protein/.test(q);
+    let ranked = withNutrition;
+    if (lowestCalorie) {
+      ranked = withNutrition
+        .filter((i) => approvedNutrition(i)?.kcal !== undefined)
+        .sort((a, b) => (approvedNutrition(a)?.kcal ?? 0) - (approvedNutrition(b)?.kcal ?? 0));
+    } else if (highProtein) {
+      ranked = withNutrition
+        .filter((i) => approvedNutrition(i)?.proteinG !== undefined)
+        .sort((a, b) => (approvedNutrition(b)?.proteinG ?? 0) - (approvedNutrition(a)?.proteinG ?? 0));
+    }
+    if (ranked.length === 0) {
+      return done(s.nutritionNoneApproved, [], true);
+    }
+    const shown = ranked.slice(0, 10);
+    const intro = lowestCalorie
+      ? s.lowestCalorieIntro
+      : highProtein
+        ? s.highProteinIntro
+        : s.nutritionListIntro;
+    const lines = shown
+      .map((i) => `${i.name} (${formatNutrition(approvedNutrition(i) as NutritionInfo, language)})`)
+      .join('; ');
+    return done(`${intro} ${lines}. ${s.nutritionEstimateNote}`, shown, false);
   }
 
   if (containsIntent && mentioned.size > 0) {
@@ -649,15 +1107,16 @@ export function askMenu(
     );
     if (matches.length === 0) {
       return done(
-        `No approved menu item lists ${[...mentioned].join(', ')} as an ` +
-          'allergen, but please still check with the staff.',
+        formatAsk(s.containsNoneAnswer, { list: allergenList([...mentioned]) }),
         [],
       );
     }
     return done(
-      `These approved items list ${[...mentioned].join(', ')}: ` +
-        `${listItems(matches)}.`,
+      formatAsk(s.containsListAnswer, {
+        list: allergenList([...mentioned]), items: listItems(matches),
+      }),
       matches,
+      false,
     );
   }
 
@@ -668,11 +1127,8 @@ export function askMenu(
   const hasFilter =
     allergenFree.length > 0 || dietary.length > 0 || category !== undefined || noCaffeine;
   if (!hasFilter && !wantsMenu) {
-    const cats = categories.join(', ');
     return done(
-      'I can help with the approved menu — try asking for vegan, ' +
-        'vegetarian, halal-friendly, gluten-free, dairy-free or nut-free ' +
-        `options, a category (${cats}), or about a specific item by name.`,
+      formatAsk(s.helpAnswer, { categories: categories.join(', ') }),
       [],
     );
   }
@@ -682,24 +1138,27 @@ export function askMenu(
   if (category) matches = matches.filter((i) => i.category === category);
 
   const wanted: string[] = [];
-  if (dietary.length > 0) wanted.push(dietary.join(' and '));
-  if (allergenFree.length > 0) {
-    wanted.push(`without ${allergenFree.join(', ')} listed`);
+  if (dietary.length > 0) {
+    wanted.push(
+      dietary.map((d) => (s.dietary[d] ?? d).toLowerCase()).join(language === 'en' ? ' and ' : ', '),
+    );
   }
-  if (noCaffeine) wanted.push('with no caffeine listed');
-  if (category) wanted.push(`in ${category}`);
+  if (allergenFree.length > 0) {
+    wanted.push(formatAsk(s.wantedWithout, { list: allergenList(allergenFree) }));
+  }
+  if (noCaffeine) wanted.push(s.wantedNoCaffeine);
+  if (category) wanted.push(formatAsk(s.wantedInCategory, { category }));
   const wantedText = wanted.length ? ` ${wanted.join(', ')}` : '';
 
   if (matches.length === 0) {
-    return done(
-      `I could not find an approved menu item${wantedText}. Please ask ` +
-        'the staff — they may be able to adapt something for you.',
-      [],
-    );
+    return done(formatAsk(s.noMatchAnswer, { wanted: wantedText }), []);
   }
   return done(
-    `Here ${matches.length === 1 ? 'is 1 approved option' : `are ${matches.length} approved options`}${wantedText}: ${listItems(matches)}.`,
+    formatAsk(matches.length === 1 ? s.optionsAnswerOne : s.optionsAnswerMany, {
+      count: matches.length, wanted: wantedText, items: listItems(matches),
+    }),
     matches,
+    false,
   );
 }
 
@@ -717,6 +1176,7 @@ function seedItem(
   price: number,
   category: string,
   mayContain: Allergen[] = [],
+  extras: { removable?: string[]; modifications?: string[] } = {},
 ): MenuItem {
   const profile = inferProfile(name, description, ingredients);
   // A mayContain must not sit next to a contradictory "-free" tag.
@@ -728,6 +1188,11 @@ function seedItem(
     if (tag === 'dairy-free') return !mayContain.includes('dairy');
     return true;
   });
+  const drafted = estimateNutrition(name, description, ingredients, category);
+  const estimate = {
+    kcal: drafted.kcal, proteinG: drafted.proteinG,
+    carbsG: drafted.carbsG, fatG: drafted.fatG,
+  };
   return {
     id,
     name,
@@ -740,6 +1205,11 @@ function seedItem(
     dietary,
     approved: true,
     updatedAt: SEED_UPDATED_AT,
+    // Demo nutrition is the draft estimate, pre-approved so the feature is
+    // visible in demo mode; real owners approve their own values.
+    nutrition: { ...estimate, approved: true },
+    removableIngredients: extras.removable ?? [],
+    modifications: extras.modifications ?? [],
   };
 }
 
@@ -748,61 +1218,71 @@ export function seedDemoMenu(): MenuItem[] {
     seedItem(
       'demo-flat-white', 'Flat White',
       'Double shot espresso with steamed milk.',
-      ['espresso coffee', 'milk'], 5.5, 'Coffee',
+      ['espresso coffee', 'milk'], 5.5, 'Coffee', [],
+      { modifications: ['swap milk for oat milk', 'swap milk for soy milk', 'make it decaf', 'extra shot'] },
     ),
     seedItem(
       'demo-chicken-wrap', 'Chicken Wrap',
       'Grilled chicken, salad and mayo in a flour wrap.',
       ['flour wrap', 'chicken', 'lettuce', 'tomato', 'mayo'],
-      14.5, 'Lunch',
+      14.5, 'Lunch', [],
+      { removable: ['mayo', 'tomato', 'lettuce'], modifications: ['swap wrap for a lettuce cup'] },
     ),
     seedItem(
       'demo-vegan-salad-bowl', 'Vegan Salad Bowl',
       'Quinoa, chickpeas, avocado and tahini dressing.',
       ['quinoa', 'chickpeas', 'avocado', 'spinach', 'tahini', 'lemon'],
-      16, 'Lunch',
+      16, 'Lunch', [],
+      { removable: ['tahini', 'avocado'], modifications: ['extra quinoa'] },
     ),
     seedItem(
       'demo-gluten-free-brownie', 'Gluten-Free Brownie',
       'Rich chocolate brownie made without wheat flour.',
       ['cocoa', 'butter', 'egg', 'sugar', 'rice flour'],
       6, 'Cabinet', ['peanut', 'tree-nut'],
+      { modifications: ['warm it up'] },
     ),
     seedItem(
       'demo-eggs-benedict', 'Eggs Benedict',
       'Poached eggs and ham on toast with hollandaise.',
       ['egg', 'ham', 'bread', 'hollandaise'],
-      19, 'Breakfast',
+      19, 'Breakfast', [],
+      { removable: ['ham', 'hollandaise'], modifications: ['swap ham for spinach'] },
     ),
     seedItem(
       'demo-berry-smoothie', 'Berry Smoothie',
       'Mixed berries and banana blended with oat milk.',
       ['mixed berries', 'banana', 'oat milk'],
-      9, 'Drinks',
+      9, 'Drinks', [],
+      { removable: ['banana'], modifications: ['add spinach'] },
     ),
     seedItem(
       'demo-kids-pancakes', 'Kids Pancakes',
       'Small pancakes with maple syrup, for children.',
       ['flour', 'egg', 'milk', 'maple syrup'],
       10, 'Kids', ['peanut'],
+      { removable: ['maple syrup'] },
     ),
     seedItem(
       'demo-salmon-bagel', 'Salmon Bagel',
       'Smoked salmon and cream cheese on a sesame bagel.',
       ['sesame bagel', 'salmon', 'cream cheese', 'capers'],
-      17.5, 'Breakfast',
+      17.5, 'Breakfast', [],
+      { removable: ['capers', 'cream cheese'] },
     ),
     seedItem(
       'demo-spicy-tofu-rice-bowl', 'Spicy Tofu Rice Bowl',
       'Chilli tofu and vegetables on rice.',
       ['tofu', 'rice', 'chilli', 'capsicum', 'sesame'],
-      16.5, 'Lunch',
+      16.5, 'Lunch', [],
+      { removable: ['chilli', 'sesame'], modifications: ['make it mild', 'extra tofu'] },
     ),
     seedItem(
       'demo-almond-croissant', 'Almond Croissant',
       'Flaky croissant with almond filling.',
       ['croissant', 'almond', 'butter', 'egg'],
-      7.5, 'Cabinet',
+      7.5, 'Cabinet', [],
+      { modifications: ['warm it up'] },
     ),
   ];
 }
@@ -837,14 +1317,66 @@ function base64UrlToBytes(text: string): Uint8Array | null {
   }
 }
 
+/**
+ * Compact link encoding: short keys + nutrition as a tuple, so a typical
+ * café menu (now including nutrition/modifications) still fits a QR link.
+ * Only approved items are encoded, photos are stripped, and unapproved
+ * nutrition values never travel. decodeMenuHash also reads the older
+ * verbose JSON form.
+ */
+function compactForHash(item: MenuItem): Record<string, unknown> {
+  const compact: Record<string, unknown> = {
+    i: item.id,
+    n: item.name,
+    d: item.description,
+    g: item.ingredients,
+    c: item.category,
+    a: item.allergens,
+    m: item.mayContain,
+    t: item.dietary,
+  };
+  if (item.price !== undefined) compact.p = item.price;
+  if (item.nutrition?.approved) {
+    const n = item.nutrition;
+    compact.u = [n.kcal ?? null, n.proteinG ?? null, n.carbsG ?? null, n.fatG ?? null];
+  }
+  if (item.removableIngredients?.length) compact.r = item.removableIngredients;
+  if (item.modifications?.length) compact.o = item.modifications;
+  return compact;
+}
+
+function expandFromHash(value: unknown): unknown {
+  if (!value || typeof value !== 'object') return value;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.name === 'string' || typeof raw.n !== 'string') return value;
+  const expanded: Record<string, unknown> = {
+    id: raw.i,
+    name: raw.n,
+    description: raw.d,
+    ingredients: raw.g,
+    category: raw.c,
+    allergens: raw.a,
+    mayContain: raw.m,
+    dietary: raw.t,
+    // Only approved items are ever encoded.
+    approved: true,
+    // Not carried in the link; fixed value keeps decodes deterministic.
+    updatedAt: '1970-01-01T00:00:00.000Z',
+  };
+  if (raw.p !== undefined) expanded.price = raw.p;
+  if (Array.isArray(raw.u)) {
+    const [kcal, proteinG, carbsG, fatG] = raw.u as unknown[];
+    expanded.nutrition = { approved: true, kcal, proteinG, carbsG, fatG };
+  }
+  if (raw.r !== undefined) expanded.removableIngredients = raw.r;
+  if (raw.o !== undefined) expanded.modifications = raw.o;
+  return expanded;
+}
+
 export function encodeMenuHash(items: MenuItem[]): string {
   const approved = sanitiseItems(items)
     .filter((i) => i.approved)
-    .map((item) => {
-      const copy: MenuItem = { ...item };
-      delete copy.photo;
-      return copy;
-    });
+    .map(compactForHash);
   const json = JSON.stringify(approved);
   const encoded = bytesToBase64Url(new TextEncoder().encode(json));
   return encoded.length > MAX_MENU_HASH_CHARS ? '' : encoded;
@@ -866,7 +1398,7 @@ export function decodeMenuHash(hash: string): MenuItem[] | null {
   try {
     const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
     if (!Array.isArray(parsed)) return null;
-    return sanitiseItems(parsed);
+    return sanitiseItems(parsed.map(expandFromHash));
   } catch {
     return null;
   }

@@ -15,6 +15,7 @@ setDefaultUndoNotifier(toastNotifier(toast.info));
 const LandingPage = lazy(() => import('./components/LandingPage'));
 const App = lazy(() => import('./App'));
 const CustomerAskView = lazy(() => import('./components/AskKaio').then((m) => ({ default: m.CustomerAskView })));
+const VerifierView = lazy(() => import('./components/VerifierShare').then((m) => ({ default: m.VerifierView })));
 
 function RouteLoader() {
   return (
@@ -27,6 +28,7 @@ function RouteLoader() {
 export default function Root() {
   const [route, setRoute] = useState<KaioRoute>(() => getRoute().route);
   const [customerAsk, setCustomerAsk] = useState(() => window.location.hash.replace(/^#\/?/, '').startsWith('ask-customer'));
+  const [verifierView, setVerifierView] = useState(() => window.location.hash.replace(/^#\/?/, '').startsWith('verifier-view'));
 
   useEffect(() => {
     // Apply persisted theme before the app shell mounts so the landing is theme-correct.
@@ -35,7 +37,7 @@ export default function Root() {
   }, []);
 
   useEffect(() => {
-    const onPop = () => { setRoute(getRoute().route); setCustomerAsk(window.location.hash.replace(/^#\/?/, '').startsWith('ask-customer')); };
+    const onPop = () => { setRoute(getRoute().route); setCustomerAsk(window.location.hash.replace(/^#\/?/, '').startsWith('ask-customer')); setVerifierView(window.location.hash.replace(/^#\/?/, '').startsWith('verifier-view')); };
     window.addEventListener('hashchange', onPop);
     window.addEventListener('popstate', onPop);
     return () => {
@@ -52,7 +54,7 @@ export default function Root() {
   return (
     <>
       <Suspense fallback={<RouteLoader />}>
-        {customerAsk ? <CustomerAskView /> : route === 'app' ? <App /> : <LandingPage onEnterApp={enterApp} />}
+        {verifierView ? <VerifierView /> : customerAsk ? <CustomerAskView /> : route === 'app' ? <App /> : <LandingPage onEnterApp={enterApp} />}
       </Suspense>
       {/* Siblings of the route Suspense so they show over every route and
           full-screen overlay. BetaBadge renders nothing in live builds. */}

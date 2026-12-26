@@ -15,6 +15,7 @@ export const STORAGE_KEYS = {
   maintenanceLog: 'cafe-maintenance-log',
   staffList: 'cafe-staff-list',
   trainingRecords: 'cafe-training-records',
+  quizRecords: 'kaio-quiz-records-v1',
   sicknessLog: 'cafe-sickness-log',
   suppliers: 'cafe-suppliers',
   deliveries: 'cafe-deliveries',
@@ -53,6 +54,12 @@ export const STORAGE_KEYS = {
   guidedSnooze: 'kaio-guided-snooze-v1',
   staffMode: 'kaio-staff-mode',
   managerPin: 'kaio-manager-pin-v1',
+  opsRoster: 'kaio-ops-roster-v1',
+  opsPrep: 'kaio-ops-prep-v1',
+  opsPrepTemplates: 'kaio-ops-prep-templates-v1',
+  opsStock: 'kaio-ops-stock-v1',
+  opsLabels: 'kaio-ops-labels-v1',
+  opsWaste: 'kaio-ops-waste-v1',
 } as const;
 
 export function isKaioStorageKey(key: string): boolean {

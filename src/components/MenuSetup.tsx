@@ -4,8 +4,9 @@ import {
   Search, Sparkles, Trash2, UtensilsCrossed, X,
 } from 'lucide-react';
 import {
-  inferProfile, loadMenu, saveMenu, seedDemoMenu,
-  type Allergen, type DietaryTag, type MenuItem,
+  estimateNutrition, formatNutrition, inferProfile, loadMenu, saveMenu,
+  seedDemoMenu,
+  type Allergen, type DietaryTag, type MenuItem, type NutritionInfo,
 } from '../lib/menuAssistant';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
@@ -125,6 +126,14 @@ export function MenuSetup() {
   const [formAllergens, setFormAllergens] = useState<Allergen[]>([]);
   const [formMayContain, setFormMayContain] = useState<Allergen[]>([]);
   const [formDietary, setFormDietary] = useState<DietaryTag[]>([]);
+  const [formKcal, setFormKcal] = useState('');
+  const [formProtein, setFormProtein] = useState('');
+  const [formCarbs, setFormCarbs] = useState('');
+  const [formFat, setFormFat] = useState('');
+  const [formNutritionApproved, setFormNutritionApproved] = useState(false);
+  const [nutritionNotes, setNutritionNotes] = useState<string[]>([]);
+  const [formRemovable, setFormRemovable] = useState('');
+  const [formModifications, setFormModifications] = useState('');
   const [profileNotes, setProfileNotes] = useState<string[]>([]);
   const [profileDrafted, setProfileDrafted] = useState(false);
   const [formError, setFormError] = useState('');
@@ -219,6 +228,14 @@ export function MenuSetup() {
     setFormAllergens([]);
     setFormMayContain([]);
     setFormDietary([]);
+    setFormKcal('');
+    setFormProtein('');
+    setFormCarbs('');
+    setFormFat('');
+    setFormNutritionApproved(false);
+    setNutritionNotes([]);
+    setFormRemovable('');
+    setFormModifications('');
     setProfileNotes([]);
     setProfileDrafted(false);
     setFormError('');
@@ -248,6 +265,13 @@ export function MenuSetup() {
     setFormAllergens([...item.allergens]);
     setFormMayContain([...item.mayContain]);
     setFormDietary([...item.dietary]);
+    setFormKcal(item.nutrition?.kcal !== undefined ? String(item.nutrition.kcal) : '');
+    setFormProtein(item.nutrition?.proteinG !== undefined ? String(item.nutrition.proteinG) : '');
+    setFormCarbs(item.nutrition?.carbsG !== undefined ? String(item.nutrition.carbsG) : '');
+    setFormFat(item.nutrition?.fatG !== undefined ? String(item.nutrition.fatG) : '');
+    setFormNutritionApproved(item.nutrition?.approved === true);
+    setFormRemovable((item.removableIngredients ?? []).join('\n'));
+    setFormModifications((item.modifications ?? []).join('\n'));
     setShowSheet(true);
   };
 
@@ -288,6 +312,27 @@ export function MenuSetup() {
     setFormMayContain(toggleIn(formMayContain, allergen));
   };
 
+  /** Fill nutrition from the category/ingredient draft estimate. The
+   *  owner must check/edit and tick approval before customers see it. */
+  const draftNutrition = () => {
+    const category = formCategory === CUSTOM_CATEGORY ? customCategory.trim() : formCategory;
+    const estimate = estimateNutrition(
+      formName, formDescription, parseIngredients(formIngredients), category || 'Menu',
+    );
+    setFormKcal(String(estimate.kcal));
+    setFormProtein(String(estimate.proteinG));
+    setFormCarbs(String(estimate.carbsG));
+    setFormFat(String(estimate.fatG));
+    setFormNutritionApproved(false);
+    setNutritionNotes(estimate.notes);
+  };
+
+  /** Editing a nutrition value withdraws its customer approval. */
+  const editNutritionValue = (setter: (v: string) => void) => (value: string) => {
+    setter(value);
+    setFormNutritionApproved(false);
+  };
+
   const handleSubmit = () => {
     const name = formName.trim();
     if (!name) {
@@ -305,6 +350,31 @@ export function MenuSetup() {
       return;
     }
 
+    const nutritionNumber = (value: string, labelText: string): number | undefined | null => {
+      if (value.trim() === '') return undefined;
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        setFormError(`${labelText} must be a number of 0 or more, or left blank.`);
+        return null;
+      }
+      return Math.round(parsed * 10) / 10;
+    };
+    const kcal = nutritionNumber(formKcal, 'Calories (kcal)');
+    const proteinG = nutritionNumber(formProtein, 'Protein (g)');
+    const carbsG = nutritionNumber(formCarbs, 'Carbs (g)');
+    const fatG = nutritionNumber(formFat, 'Fat (g)');
+    if (kcal === null || proteinG === null || carbsG === null || fatG === null) return;
+    let nutrition: NutritionInfo | undefined;
+    if ([kcal, proteinG, carbsG, fatG].some((v) => v !== undefined)) {
+      // Key order matches menuAssistant sanitising so unchanged edits
+      // do not look like changes.
+      nutrition = { approved: formNutritionApproved };
+      if (kcal !== undefined) nutrition.kcal = Math.round(kcal);
+      if (proteinG !== undefined) nutrition.proteinG = proteinG;
+      if (carbsG !== undefined) nutrition.carbsG = carbsG;
+      if (fatG !== undefined) nutrition.fatG = fatG;
+    }
+
     const fields = {
       name,
       description: formDescription.trim(),
@@ -315,6 +385,9 @@ export function MenuSetup() {
       allergens: formAllergens,
       mayContain: formMayContain,
       dietary: formDietary,
+      nutrition,
+      removableIngredients: parseIngredients(formRemovable),
+      modifications: formModifications.split(/\n+/).map((part) => part.trim()).filter(Boolean),
     };
     const updatedAt = new Date().toISOString();
 
@@ -600,6 +673,23 @@ export function MenuSetup() {
                   {item.ingredients.length > 0 && (
                     <p className="text-xs mt-1.5 break-words" style={{ color: 'var(--text-faint)' }}>
                       Ingredients: {item.ingredients.join(', ')}
+                    </p>
+                  )}
+                  {item.nutrition && (
+                    <p className="text-xs mt-1.5 break-words" style={{ color: 'var(--text-faint)' }}>
+                      {item.nutrition.approved
+                        ? `Approx. nutrition (shown to customers): ${formatNutrition(item.nutrition)}`
+                        : `Nutrition draft (not shown to customers): ${formatNutrition(item.nutrition)}`}
+                    </p>
+                  )}
+                  {(item.removableIngredients?.length ?? 0) > 0 && (
+                    <p className="text-xs mt-1.5 break-words" style={{ color: 'var(--text-faint)' }}>
+                      Can make without: {(item.removableIngredients ?? []).join(', ')}
+                    </p>
+                  )}
+                  {(item.modifications?.length ?? 0) > 0 && (
+                    <p className="text-xs mt-1.5 break-words" style={{ color: 'var(--text-faint)' }}>
+                      Modifications: {(item.modifications ?? []).join('; ')}
                     </p>
                   )}
                   {(item.allergens.length > 0 || item.mayContain.length > 0 || item.dietary.length > 0) && (
@@ -937,6 +1027,118 @@ export function MenuSetup() {
                 {checkboxGrid('Contains', 'Allergens definitely in this item.', ALLERGEN_OPTIONS, formAllergens, toggleAllergen)}
                 {checkboxGrid('May contain', 'Possible traces from shared equipment or suppliers. Set by you — never drafted.', ALLERGEN_OPTIONS, formMayContain, toggleMayContain)}
                 {checkboxGrid('Dietary', 'Tags shown to staff and customers once approved.', DIETARY_OPTIONS, formDietary, (tag) => setFormDietary(toggleIn(formDietary, tag)))}
+              </div>
+
+              <div
+                className="rounded-2xl p-3 sm:p-4 space-y-4 min-w-0"
+                style={{ background: 'var(--bg-alt)', border: '1px solid var(--border)' }}
+              >
+                <div>
+                  <h4 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+                    Nutrition &amp; modifications
+                  </h4>
+                  <p className="text-xs mt-1 break-words" style={{ color: 'var(--text-muted)' }}>
+                    Nutrition is only shown to customers when you approve it below.
+                    Draft an estimate from the category and ingredients, check or
+                    edit the values, then approve. Editing a value withdraws approval.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={draftNutrition}
+                    className="btn-outline min-h-[44px] px-4 rounded-xl text-sm flex items-center justify-center gap-2 mt-3"
+                  >
+                    <Sparkles size={15} /> Draft nutrition estimate
+                  </button>
+                  {nutritionNotes.map((note) => (
+                    <p key={note} className="text-xs mt-2 break-words" style={{ color: 'var(--text-muted)' }}>{note}</p>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {([
+                    ['Calories (kcal)', formKcal, editNutritionValue(setFormKcal), 'e.g. 450'],
+                    ['Protein (g)', formProtein, editNutritionValue(setFormProtein), 'e.g. 20'],
+                    ['Carbs (g)', formCarbs, editNutritionValue(setFormCarbs), 'e.g. 50'],
+                    ['Fat (g)', formFat, editNutritionValue(setFormFat), 'e.g. 15'],
+                  ] as Array<[string, string, (v: string) => void, string]>).map(([labelText, value, onChange, placeholder]) => (
+                    <div key={labelText} className="min-w-0">
+                      <label htmlFor={`${uid}-nutrition-${labelText}`} className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                        {labelText}
+                      </label>
+                      <input
+                        id={`${uid}-nutrition-${labelText}`}
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        step="any"
+                        value={value}
+                        onChange={(e) => onChange(e.target.value)}
+                        placeholder={placeholder}
+                        className="glass-input w-full min-w-0 min-h-[44px] px-3 py-3 rounded-xl text-sm"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <label
+                  className="check-row flex items-start gap-2 px-3 py-3 rounded-xl cursor-pointer min-h-[44px]"
+                  style={{
+                    background: formNutritionApproved ? 'var(--bg-alt)' : 'transparent',
+                    border: '1px solid',
+                    borderColor: formNutritionApproved ? 'var(--navy)' : 'var(--border)',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={formNutritionApproved}
+                    onChange={(e) => setFormNutritionApproved(e.target.checked)}
+                    aria-label="Show nutrition to customers (owner approved)"
+                    className="w-5 h-5 shrink-0 mt-0.5"
+                    style={{ accentColor: 'var(--navy)' }}
+                  />
+                  <span className="text-sm min-w-0 break-words" style={{ color: 'var(--text)' }}>
+                    Show nutrition to customers (I have checked and approve these values)
+                  </span>
+                </label>
+
+                <div>
+                  <label htmlFor={`${uid}-removable`} className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                    Can make without (removable ingredients)
+                  </label>
+                  <textarea
+                    id={`${uid}-removable`}
+                    value={formRemovable}
+                    onChange={(e) => setFormRemovable(e.target.value)}
+                    placeholder={'One per line, or comma separated\ne.g. mayo, tomato, cheese'}
+                    rows={3}
+                    className="glass-input w-full px-4 py-3 rounded-xl text-sm resize-none"
+                  />
+                  <p className="text-xs mt-1 break-words" style={{ color: 'var(--text-faint)' }}>
+                    Ask Kaio answers “can you make it without X?” from this list.
+                    Removing an ingredient does not guarantee the item is allergen-free.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setFormRemovable(parseIngredients(formIngredients).join('\n'))}
+                    className="btn-outline min-h-[44px] px-4 rounded-xl text-sm flex items-center justify-center gap-2 mt-2"
+                  >
+                    <RefreshCw size={15} /> Start from ingredients list
+                  </button>
+                </div>
+
+                <div>
+                  <label htmlFor={`${uid}-modifications`} className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                    Modifications
+                  </label>
+                  <textarea
+                    id={`${uid}-modifications`}
+                    value={formModifications}
+                    onChange={(e) => setFormModifications(e.target.value)}
+                    placeholder={'One per line\ne.g. swap milk for oat milk\nmake it mild'}
+                    rows={3}
+                    className="glass-input w-full px-4 py-3 rounded-xl text-sm resize-none"
+                  />
+                </div>
               </div>
 
               {formError && (

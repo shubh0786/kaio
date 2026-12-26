@@ -8,6 +8,7 @@ import EmptyState from './EmptyState';
 import { gatherPack, exportVerificationPdf, type VerificationPack } from '../lib/verificationPack';
 import { CertificatesCard } from './Phase2Alerts';
 import { AuditTrailCard, VerifierScoreCard } from './Phase3Cards';
+import { VerifierShareCard } from './VerifierShare';
 import type { Tab } from '../lib/nav';
 import { Reveal, AnimatedNumber } from './motion';
 
@@ -51,7 +52,9 @@ export default function VerifyHome({ onOpen }: { onOpen?: (tab: Tab) => void }) 
 
       <Reveal index={2}><AuditTrailCard /></Reveal>
 
-      <Reveal index={3}>
+      <Reveal index={3}><VerifierShareCard from={from} to={to} /></Reveal>
+
+      <Reveal index={4}>
       <Card size="lg" className="mb-4 min-w-0 max-w-full">
         <div className="flex items-center gap-2 mb-3 min-w-0">
           <CalendarDays size={18} className="shrink-0" style={{ color: 'var(--navy)' }} />
