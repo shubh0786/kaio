@@ -316,25 +316,14 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
   const stepRefs = useRef<Array<HTMLElement | null>>([]);
   const [activeStep, setActiveStep] = useState(0);
   const [openFaq, setOpenFaq] = useState(0);
-  /* Website-only theme: saved choice wins, else prefers-color-scheme. */
+  /* Website-only theme: light by default, saved choice wins. */
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       const saved = window.localStorage.getItem('kaio-website-theme');
       if (saved === 'light' || saved === 'dark') return saved;
     } catch { /* storage unavailable */ }
-    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    return 'light';
   });
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = (e: MediaQueryListEvent) => {
-      try {
-        if (window.localStorage.getItem('kaio-website-theme')) return;
-      } catch { /* storage unavailable */ }
-      setTheme(e.matches ? 'dark' : 'light');
-    };
-    mq.addEventListener?.('change', onChange);
-    return () => mq.removeEventListener?.('change', onChange);
-  }, []);
   const toggleTheme = () => {
     setTheme((t) => {
       const next = t === 'dark' ? 'light' : 'dark';
@@ -441,9 +430,9 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
 
   return (
     <div ref={rootRef} className="kaio-landing" data-theme={theme}>
-      {/* ---------- animated big-logo background (website only) ---------- */}
+      {/* ---------- static medium logo background (website only) ---------- */}
       <div className="kl-bg" aria-hidden="true">
-        <div className="kl-bg-logo-wrap kl-parallax" data-parallax="0.04">
+        <div className="kl-bg-logo-wrap">
           <img className="kl-bg-logo" src={navLogo} alt="" loading="eager" decoding="async" />
         </div>
         <div className="kl-bg-shade" />
