@@ -7,7 +7,6 @@ import {
 } from 'lucide-react';
 import { KaioLogo } from './KaioLogo';
 import { cafeHero, displayPhoto, fridgePhoto, freezerPhoto } from '../lib/kaioPhotos';
-import './landing.css';
 
 /**
  * Kaio WEBSITE landing only. White/black + lime palette is forced by the
