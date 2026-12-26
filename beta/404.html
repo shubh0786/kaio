@@ -4,11 +4,14 @@
     <meta charset="utf-8" />
     <title>Kaio — food safety, sorted.</title>
     <script>
-      // GitHub Pages fallback for the beta deploy: unknown paths under /kaio/beta/
-      // redirect back to the beta app shell. Hash routing handles the rest.
+      // GitHub Pages fallback: redirect any unknown path under /kaio/ back to the
+      // app shell. Hash routing handles the rest client-side (no deep-link 404s).
       (function () {
         var l = window.location;
-        var base = '/kaio/beta/';
+        var parts = l.pathname.split('/');
+        // Keep beta testers in beta: /kaio/beta/<unknown> -> /kaio/beta/
+        var depth = parts[2] === 'beta' ? 3 : 2;
+        var base = parts.slice(0, depth).join('/') + '/';
         l.replace(l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') + base + l.hash);
       })();
     </script>
