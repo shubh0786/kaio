@@ -9,9 +9,9 @@ import {
   formatNutrition,
   loadMenu,
   saveMenu,
-  seedDemoMenu,
   type MenuItem,
 } from '../src/lib/menuAssistant';
+import { testMenuItems } from './menuFixture';
 import {
   ASK_LANGUAGES,
   getAskStrings,
@@ -167,7 +167,7 @@ test('nutrition + modifications survive save/load; bad values sanitised', () => 
 /* ---------------- Modifications ---------------- */
 
 test('modifications: can make without X (named, general, not removable)', () => {
-  const menu = seedDemoMenu();
+  const menu = testMenuItems();
 
   const yes = askMenu(menu, 'Can you make the Chicken Wrap without mayo?');
   assert.match(yes.answer, /without mayo/i);
@@ -223,7 +223,7 @@ test('modifications: can make without X (named, general, not removable)', () => 
 /* ---------------- Unanswered log ---------------- */
 
 test('askMenu flags unanswered questions (no match / missing info)', () => {
-  const menu = seedDemoMenu();
+  const menu = testMenuItems();
   assert.equal(askMenu(menu, 'Do you sell sushi?').unanswered, true);
   assert.equal(askMenu(menu, 'What vegan breakfast options are there?').unanswered, true);
   assert.equal(askMenu(menu, 'What vegan options do you have?').unanswered, false);
@@ -312,7 +312,7 @@ test('i18n: every language has greeting, filters, warning and templates', () => 
 });
 
 test('i18n: answers in te reo / Spanish / Hindi, item names unchanged', () => {
-  const menu = seedDemoMenu();
+  const menu = testMenuItems();
 
   const es = askMenu(menu, '¿Qué hay sin gluten?', { language: 'es' });
   assert.ok(es.matches.some((i) => i.name === 'Gluten-Free Brownie'));
@@ -371,8 +371,8 @@ test('i18n: normalizeAskQuestion maps common phrases to parser keywords', () => 
   assert.match(normalizeAskQuestion('Chicken Wrap sin mayonesa'), /chicken wrap without mayo/);
 });
 
-test('seed demo menu carries approved nutrition + modifications and fits a link', () => {
-  const seed = seedDemoMenu();
+test('test fixture carries approved nutrition + modifications and fits a link', () => {
+  const seed = testMenuItems();
   assert.ok(seed.every((i) => approvedNutrition(i) !== null));
   assert.ok(seed.some((i) => (i.removableIngredients?.length ?? 0) > 0));
   assert.ok(seed.some((i) => (i.modifications?.length ?? 0) > 0));

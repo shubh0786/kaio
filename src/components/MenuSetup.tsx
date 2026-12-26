@@ -5,7 +5,6 @@ import {
 } from 'lucide-react';
 import {
   estimateNutrition, formatNutrition, inferProfile, loadMenu, saveMenu,
-  seedDemoMenu,
   type Allergen, type DietaryTag, type MenuItem, type NutritionInfo,
 } from '../lib/menuAssistant';
 import { seedMajesticMenu } from '../lib/majesticMenu';
@@ -449,18 +448,6 @@ export function MenuSetup() {
     });
   };
 
-  const loadDemo = () => {
-    if (items.length > 0 && !window.confirm(
-      `Load the demo menu? This replaces your current ${items.length} item${items.length === 1 ? '' : 's'}. Demo items come pre-approved, so they will be visible to staff and customers straight away.`,
-    )) {
-      return;
-    }
-    const seeded = seedDemoMenu();
-    persist(seeded);
-    setSearch('');
-    setStatusFilter('all');
-    setMessage(`Demo menu loaded — ${seeded.length} items, pre-approved and visible to staff and customers. Unapprove or delete any you don't want shown.`);
-  };
 
   const loadMajestic = () => {
     if (items.length > 0 && !window.confirm(
@@ -593,13 +580,6 @@ export function MenuSetup() {
           </button>
           <button
             type="button"
-            onClick={loadDemo}
-            className="btn-outline flex-1 min-w-[140px] min-h-[44px] rounded-xl text-sm flex items-center justify-center gap-2"
-          >
-            <Sparkles size={16} /> Load demo menu
-          </button>
-          <button
-            type="button"
             onClick={loadMajestic}
             className="btn-outline flex-1 min-w-[140px] min-h-[44px] rounded-xl text-sm flex items-center justify-center gap-2"
           >
@@ -663,7 +643,7 @@ export function MenuSetup() {
           <UtensilsCrossed size={28} className="mx-auto" style={{ color: 'var(--text-faint)' }} />
           <p className="text-sm mt-3" style={{ color: 'var(--text-faint)' }}>No menu items yet</p>
           <p className="text-xs mt-1 break-words" style={{ color: 'var(--text-faint)' }}>
-            Add your first item, load the Majestic menu, or load the demo menu to see how it works.
+            Add your first item, or load the Majestic menu.
           </p>
         </div>
       )}

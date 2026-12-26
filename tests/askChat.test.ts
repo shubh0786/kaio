@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { seedDemoMenu, type MenuItem } from '../src/lib/menuAssistant';
+import type { MenuItem } from '../src/lib/menuAssistant';
+import { testMenuItems } from './menuFixture';
 import {
   QUICK_FILTERS,
   answerChatQuestion,
@@ -9,7 +10,7 @@ import {
   filterApprovedMenu,
 } from '../src/lib/askChat';
 
-const menu = seedDemoMenu();
+const menu = testMenuItems();
 
 test('chat: empty question with no chips is a no-op', () => {
   assert.equal(answerChatQuestion(menu, '   ', [], 'en'), null);

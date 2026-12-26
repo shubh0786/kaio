@@ -9,9 +9,9 @@ import {
   loadMenu,
   MENU_KEY,
   saveMenu,
-  seedDemoMenu,
   type MenuItem,
 } from '../src/lib/menuAssistant';
+import { testMenuItems } from './menuFixture';
 import { installLocalStorageStub, type LocalStorageStub } from './localStorageStub';
 
 let store: LocalStorageStub;
@@ -155,7 +155,7 @@ test('loadMenu/saveMenu round-trip under kaio-menu-items; corrupt data is safe',
   assert.equal(MENU_KEY, 'kaio-menu-items');
   assert.deepEqual(loadMenu(), []);
 
-  const items = seedDemoMenu().slice(0, 2);
+  const items = testMenuItems().slice(0, 2);
   saveMenu(items);
   assert.ok(store.getItem(MENU_KEY)?.includes('Flat White'));
   assert.deepEqual(loadMenu(), items);
@@ -189,8 +189,8 @@ test('loadMenu migrates the legacy allergen-register shape as unapproved', () =>
   assert.equal(loaded[0].approved, false);
 });
 
-test('seedDemoMenu: 8-10 approved cafe items with prices and categories', () => {
-  const seed = seedDemoMenu();
+test('test fixture: 8-10 approved cafe items with prices and categories', () => {
+  const seed = testMenuItems();
   assert.ok(seed.length >= 8 && seed.length <= 10, String(seed.length));
   assert.ok(seed.every((i) => i.approved));
   assert.equal(new Set(seed.map((i) => i.id)).size, seed.length);
@@ -215,7 +215,7 @@ test('seedDemoMenu: 8-10 approved cafe items with prices and categories', () => 
 
 test('askMenu: only approved items, whatever the question', () => {
   const menu = [
-    ...seedDemoMenu(),
+    ...testMenuItems(),
     item({
       id: 'secret',
       name: 'Secret Vegan Bowl',
@@ -236,11 +236,11 @@ test('askMenu: only approved items, whatever the question', () => {
   assert.ok(!named.answer.includes('Secret Vegan Bowl'));
 
   const all = askMenu(menu, 'Show me the menu');
-  assert.equal(all.matches.length, seedDemoMenu().length);
+  assert.equal(all.matches.length, testMenuItems().length);
 });
 
 test('askMenu: allergen-free, dietary, category and named-item questions', () => {
-  const menu = seedDemoMenu();
+  const menu = testMenuItems();
 
   const glutenFree = askMenu(menu, 'Do you have anything gluten free?');
   assert.ok(glutenFree.matches.some((i) => i.name === 'Gluten-Free Brownie'));
@@ -284,7 +284,7 @@ test('askMenu: allergen-free, dietary, category and named-item questions', () =>
 });
 
 test('askMenu: always warns, never guarantees safety', () => {
-  const menu = seedDemoMenu();
+  const menu = testMenuItems();
   for (const question of [
     'What vegan options do you have?',
     'Anything gluten free?',
@@ -311,7 +311,7 @@ test('askMenu: always warns, never guarantees safety', () => {
 
 test('filterMenu: query, allergenFree (incl. mayContain) and dietary', () => {
   const menu = [
-    ...seedDemoMenu(),
+    ...testMenuItems(),
     item({
       id: 'draft',
       name: 'Draft Salad',
@@ -351,7 +351,7 @@ test('filterMenu: query, allergenFree (incl. mayContain) and dietary', () => {
 
 test('encodeMenuHash/decodeMenuHash: approved only, photos stripped, round-trips', () => {
   const menu = [
-    ...seedDemoMenu(),
+    ...testMenuItems(),
     item({ id: 'draft', name: 'Draft Item', approved: false }),
   ];
   menu[0] = { ...menu[0], photo: 'data:image/jpeg;base64,AAAA' };
@@ -363,13 +363,13 @@ test('encodeMenuHash/decodeMenuHash: approved only, photos stripped, round-trips
 
   const decoded = decodeMenuHash(hash);
   assert.ok(decoded);
-  assert.equal(decoded.length, seedDemoMenu().length);
+  assert.equal(decoded.length, testMenuItems().length);
   assert.ok(decoded.every((i) => i.approved));
   assert.ok(!decoded.some((i) => i.id === 'draft'));
   assert.ok(decoded.every((i) => i.photo === undefined));
   assert.deepEqual(
     decoded.map((i) => i.name),
-    seedDemoMenu().map((i) => i.name),
+    testMenuItems().map((i) => i.name),
   );
 
   // Hash-prefix forms decode too.
