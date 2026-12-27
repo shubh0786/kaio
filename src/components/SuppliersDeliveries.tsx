@@ -11,6 +11,7 @@ import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 import { RECEIVING_CATEGORIES, RECEIVING_UNITS, newRecordId } from '../lib/chompRecords';
 import { addSupplierOrder, cancelSupplierOrder, listSupplierOrders, type SupplierOrder, type SupplierOrderItem } from '../lib/supplierOrders';
 import { parseBidfoodCsv, ordersFromRows, importSupplierOrders, type ParsedImport } from '../lib/bidfoodImport';
+import { listReceivingDeliveries, receivingSummary } from '../lib/deliveryRecords';
 
 interface Supplier {
   id: string;
@@ -105,6 +106,7 @@ function DetailRow({ label, value, icon }: { label: string; value: string; icon?
 export default function SuppliersDeliveries({ recorder }: { recorder: string }) {
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => load(SUPPLIERS_KEY, []));
   const [deliveries, setDeliveries] = useState<DeliveryRecord[]>(() => load(DELIVERIES_KEY, []));
+  const [receiving] = useState(listReceivingDeliveries);
   const [activeTab, setActiveTab] = useState<'suppliers' | 'orders' | 'deliveries'>('suppliers');
   const [showSheet, setShowSheet] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -253,7 +255,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
         </button>
         <button type="button" onClick={() => setActiveTab('deliveries')}
           className={`flex-1 min-h-[44px] px-4 py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-all ${activeTab === 'deliveries' ? 'btn-primary' : 'btn-outline'}`}>
-          <Package size={16} /> Deliveries
+          <Package size={16} /> Deliveries{deliveries.length + receiving.length ? ` (${deliveries.length + receiving.length})` : ''}
         </button>
       </div>
 
@@ -404,14 +406,22 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
           <p className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
             MPI requires you to check deliveries are safe, undamaged, at correct temperature, and not past use-by date.
           </p>
-          {deliveries.length === 0 ? (
+          {deliveries.length + receiving.length === 0 ? (
             <div className="card rounded-2xl p-8 text-center shadow-sm" style={{ color: 'var(--text)' }}>
               <Truck size={32} className="mx-auto mb-2 opacity-30" />
               <p className="font-medium" style={{ color: 'var(--text-muted)' }}>No delivery records yet</p>
               <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>Tap + to record a delivery</p>
             </div>
-          ) : (
-            deliveries.map(d => {
+          ) : (<>
+            {receiving.map(r => (
+              <div key={r.id} className="card rounded-2xl p-4 space-y-1">
+                <div className="flex justify-between gap-2"><p className="font-semibold" style={{color:'var(--text)'}}>{r.supplierName}{r.orderReference ? ` · ${r.orderReference}` : ''}</p><span className={`text-xs font-bold px-2 py-1 rounded-full ${r.problems ? 'badge-danger' : 'badge-success'}`}>{r.problems ? 'Problem' : 'Received'}</span></div>
+                <p className="text-xs" style={{color:'var(--text-muted)'}}>{format(new Date(r.date), 'EEE dd MMM yyyy')} · {r.recorder}</p>
+                <p className="text-sm" style={{color:'var(--text-muted)'}}>{receivingSummary(r)}</p>
+                {r.problems && <p className="text-sm text-red-500">{r.problemDetail} · {r.correctiveAction}</p>}
+              </div>
+            ))}
+            {deliveries.map(d => {
               const isExpanded = expandedId === d.id;
               const allOk = d.conditionOk && d.packagingIntact && d.useByDateOk && (!d.tempRequired || d.tempOk);
               return (
@@ -463,8 +473,8 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                   )}
                 </div>
               );
-            })
-          )}
+            })}
+          </>)}
         </div>
       )}
 
