@@ -10,6 +10,7 @@ import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 import { RECEIVING_CATEGORIES, RECEIVING_UNITS, newRecordId } from '../lib/chompRecords';
 import { addSupplierOrder, cancelSupplierOrder, listSupplierOrders, type SupplierOrder, type SupplierOrderItem } from '../lib/supplierOrders';
+import { parseBidfoodCsv, ordersFromRows, importSupplierOrders, type ParsedImport } from '../lib/bidfoodImport';
 
 interface Supplier {
   id: string;
@@ -126,6 +127,33 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
     setOrders(listSupplierOrders()); setOrderError(''); setOrderRef(''); setOrderNotes('');
     setOrderItems([{ id: newRecordId(), name: '', quantity: '', unit: 'packs', storageClass: 'chilled' }]);
     toast.success('Expected order saved — staff can receive it under Delivery arrived');
+  };
+
+  const [importText, setImportText] = useState('');
+  const [importPreview, setImportPreview] = useState<ParsedImport | null>(null);
+  const [importMsg, setImportMsg] = useState('');
+  const bidfoodSupplier = suppliers.find((s) => /bidfood/i.test(s.name));
+  const previewImport = (parsed: ParsedImport) => { setImportPreview(parsed); setImportMsg(parsed.errors.join(' · ')); };
+  const onImportFile = async (file: File) => {
+    const opts = { supplierName: bidfoodSupplier?.name ?? 'Bidfood', supplierId: bidfoodSupplier?.id ?? '', fallbackDate: format(new Date(), 'yyyy-MM-dd'), createdBy: recorder };
+    try {
+      if (/\.xlsx$/i.test(file.name)) {
+        const ExcelJS = (await import('exceljs')).default;
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(await file.arrayBuffer());
+        const rows: string[][] = [];
+        wb.worksheets[0]?.eachRow((r) => rows.push((r.values as unknown[]).slice(1).map((v) => v == null ? '' : v instanceof Date ? v.toISOString().slice(0, 10) : String((v as { text?: string }).text ?? v))));
+        previewImport(ordersFromRows(rows, opts));
+      } else previewImport(parseBidfoodCsv(await file.text(), opts));
+    } catch { setImportMsg('Could not read that file — use Bidfood OrderLines CSV or XLSX.'); }
+  };
+  const runImport = () => {
+    if (!importPreview?.orders.length) return;
+    if (!bidfoodSupplier) persistSuppliers([...suppliers, { ...emptySupplier(), id: crypto.randomUUID(), name: 'Bidfood', productsSupplied: 'Imported orders' }]);
+    const res = importSupplierOrders(importPreview.orders, pinSessionSignOff() ?? unsignedSignOff(recorder));
+    setOrders(listSupplierOrders()); setImportPreview(null); setImportText('');
+    setImportMsg(`${res.imported} order(s) imported${res.duplicates ? `, ${res.duplicates} duplicate(s) skipped` : ''}${res.errors.length ? ` — ${res.errors.join(' · ')}` : ''}. Staff receive under Delivery arrived.`);
+    if (res.imported) toast.success('Bidfood orders imported');
   };
 
   const persistSuppliers = useCallback((s: Supplier[]) => { setSuppliers(s); save(SUPPLIERS_KEY, s); }, []);
@@ -300,6 +328,29 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
 
       {activeTab === 'orders' && (
         <div className="space-y-3">
+          <div className="card rounded-2xl p-4 space-y-3">
+            <h3 className="font-bold" style={{ color: 'var(--text)' }}>Import Bidfood order (CSV / XLSX)</h3>
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>MyBidfood → Accounts → Report Exports → OrderLines → Export now (CSV). Upload or paste it here — items, qty, date and order ref become expected orders automatically. Duplicates are skipped.</p>
+            <label className="btn-outline w-full min-h-[44px] rounded-xl text-sm font-semibold flex items-center justify-center cursor-pointer">
+              Upload OrderLines file
+              <input type="file" accept=".csv,.xlsx,.txt,.tsv" className="hidden" aria-label="Upload Bidfood OrderLines file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImportFile(f); e.target.value = ''; }} />
+            </label>
+            <textarea value={importText} onChange={(e) => setImportText(e.target.value)} rows={3} placeholder="…or paste CSV here" aria-label="Paste Bidfood CSV"
+              className="glass-input w-full min-h-[44px] px-4 py-3 rounded-xl" style={{ color: 'var(--text)' }} />
+            {importText.trim() && <button type="button" onClick={() => previewImport(parseBidfoodCsv(importText, { supplierName: bidfoodSupplier?.name ?? 'Bidfood', supplierId: bidfoodSupplier?.id ?? '', fallbackDate: format(new Date(), 'yyyy-MM-dd'), createdBy: recorder }))} className="btn-outline w-full min-h-[44px] rounded-xl text-sm font-semibold">Preview pasted CSV</button>}
+            {importPreview && importPreview.orders.length > 0 && (
+              <div className="rounded-xl p-3 space-y-2" style={{ background: 'var(--bg-alt)' }}>
+                {importPreview.orders.map((o) => (
+                  <p key={o.id} className="text-sm" style={{ color: 'var(--text)' }}>
+                    <strong>{o.supplierName}{o.reference ? ` · ${o.reference}` : ''}</strong> · {o.expectedDate} · {o.items.map((i) => `${i.name} ×${i.quantity} ${i.unit} (${i.storageClass})`).join(', ')}
+                  </p>
+                ))}
+                {importPreview.skippedRows > 0 && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{importPreview.skippedRows} row(s) skipped (no product/qty).</p>}
+                <button type="button" onClick={runImport} className="btn-primary w-full min-h-[44px] rounded-xl text-sm font-semibold">Import {importPreview.orders.length} expected order(s)</button>
+              </div>
+            )}
+            {importMsg && <p role="status" className="text-sm" style={{ color: 'var(--text-muted)' }}>{importMsg}</p>}
+          </div>
           <div className="card rounded-2xl p-4 space-y-3">
             <h3 className="font-bold" style={{ color: 'var(--text)' }}>New expected order</h3>
             <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Manager: enter what you ordered. When it arrives, staff tap Delivery arrived, pick this order, and check item by item. Local only — nothing is sent to the supplier.</p>
