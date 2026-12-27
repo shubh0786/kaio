@@ -168,6 +168,22 @@ function toShortStringList(value: unknown): string[] {
   return out;
 }
 
+/** Cap for a stored menu photo data URL (matches MenuSetup compression). */
+export const MAX_MENU_PHOTO_CHARS = 200_000;
+
+/**
+ * L1: a menu photo may only ever be an inline raster image. Restored or
+ * hand-edited storage must not load external/tracking images, javascript:/
+ * data:text payloads, or script-bearing SVG. Base64 body only, size-capped.
+ */
+export function isAllowedMenuPhoto(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= MAX_MENU_PHOTO_CHARS &&
+    /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)
+  );
+}
+
 function sanitiseItem(value: unknown, index: number): MenuItem | null {
   if (!value || typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
@@ -208,7 +224,7 @@ function sanitiseItem(value: unknown, index: number): MenuItem | null {
         : new Date().toISOString(),
   };
   if (price !== undefined) item.price = price;
-  if (typeof raw.photo === 'string' && raw.photo) item.photo = raw.photo;
+  if (isAllowedMenuPhoto(raw.photo)) item.photo = raw.photo;
   const nutrition = toNutrition(raw.nutrition);
   if (nutrition) item.nutrition = nutrition;
   return item;
@@ -1376,8 +1392,12 @@ export interface DecodedMenuLink {
   verification: MenuLinkVerification;
   /** Public-key fingerprint for signed links, null otherwise. */
   fingerprint: string | null;
-  /** True when generatedAt is over MENU_STALE_DAYS old (or in the future). */
+  /** True when generatedAt is over MENU_STALE_DAYS old (or in the future),
+   *  or when the menu's age is unknown (legacy/no-date — see ageUnknown). */
   stale: boolean;
+  /** M6: true for legacy v1 / no-date menus whose age cannot be known.
+   *  UI must say so and tell customers to confirm allergens with staff. */
+  ageUnknown: boolean;
 }
 
 export interface EncodedMenuLink {
@@ -1391,7 +1411,8 @@ export interface EncodedMenuLink {
 }
 
 function isStaleMenu(generatedAt: string | null, now: Date): boolean {
-  if (!generatedAt) return false;
+  // No date = age unknown = treat as stale (M6), never as fresh.
+  if (!generatedAt) return true;
   const generated = Date.parse(generatedAt);
   if (!Number.isFinite(generated)) return true;
   const ageMs = now.getTime() - generated;
@@ -1466,7 +1487,8 @@ export async function decodeMenuLink(
       generatedAt: null,
       verification: 'unverified',
       fingerprint: null,
-      stale: false,
+      stale: true,
+      ageUnknown: true,
     };
   }
 
@@ -1489,6 +1511,7 @@ export async function decodeMenuLink(
       verification: 'unverified',
       fingerprint: null,
       stale: isStaleMenu(generatedAt, now),
+      ageUnknown: generatedAt === null,
     };
   }
 
@@ -1515,6 +1538,7 @@ export async function decodeMenuLink(
       verification: 'failed',
       fingerprint,
       stale: false,
+      ageUnknown: false,
     };
   }
   return {
@@ -1524,5 +1548,6 @@ export async function decodeMenuLink(
     verification: 'verified',
     fingerprint,
     stale: isStaleMenu(generatedAt, now),
+    ageUnknown: false,
   };
 }

@@ -7,6 +7,7 @@ import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 import { FieldError, fieldA11yProps, invalidFieldStyle } from './FieldError';
+import { prefersReducedMotion, useBetaCollapseDelete } from '../lib/betaTransitions';
 
 interface Complaint {
   id: string;
@@ -24,6 +25,10 @@ interface Complaint {
 const STORAGE_KEY = STORAGE_KEYS.complaints;
 
 export default function CustomerComplaints({ recorder }: { recorder: string }) {
+  // Beta-only delete collapse; live / reduced-motion deletes immediately
+  // with no extra classes, exactly as before.
+  const { requestDelete, collapseClass: betaCollapseClass } = useBetaCollapseDelete();
+  const collapseClass = (id: string) => (prefersReducedMotion() ? '' : betaCollapseClass(id));
   const [complaints, setComplaints] = useState<Complaint[]>(() => load(STORAGE_KEY, []));
   const [showSheet, setShowSheet] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -100,7 +105,7 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
         {complaints.map((c) => {
           const isExpanded = expandedId === c.id;
           return (
-            <div key={c.id} className="card rounded-2xl p-4">
+            <div key={c.id} className={`card rounded-2xl p-4 ${collapseClass(c.id)}`}>
               <div
                 className="flex items-start justify-between gap-3 cursor-pointer"
                 onClick={() => setExpandedId(isExpanded ? null : c.id)}
@@ -143,7 +148,7 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
                   )}
                   <p className="text-xs" style={{ color: 'var(--text-faint)' }}>Recorded by {c.recordedBy}</p>
                   <button
-                    onClick={(e) => { e.stopPropagation(); deleteComplaint(c.id); }}
+                    onClick={(e) => { e.stopPropagation(); requestDelete(c.id, () => deleteComplaint(c.id)); }}
                     className="w-full py-3 min-h-[44px] rounded-xl text-sm font-semibold text-red-500 bg-danger-light active:scale-[0.97] transition-all"
                   >
                     Delete Complaint

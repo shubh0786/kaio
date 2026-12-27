@@ -22,7 +22,7 @@ const SEC = 1000;
 beforeEach(async () => {
   installLocalStorageStub();
   (globalThis as { sessionStorage: unknown }).sessionStorage = installLocalStorageStub();
-  await setStaffPin('staff-1', 'Aroha', '1234');
+  await setStaffPin('staff-1', 'Aroha', '7391');
   setPinsEnabled(true);
 });
 
@@ -59,10 +59,10 @@ test('staff PIN locks after 5 wrong tries, even for the correct PIN, then recove
   }
   assert.equal(getPinLockoutRemainingMs(staffPinScope('staff-1'), T0), 30 * SEC);
   // Correct PIN is refused during the lockout...
-  assert.equal(await verifyStaffPin('staff-1', '1234', T0 + 10 * SEC), false);
-  assert.equal(await signOffWithPin('staff-1', '1234', T0 + 10 * SEC), null);
+  assert.equal(await verifyStaffPin('staff-1', '7391', T0 + 10 * SEC), false);
+  assert.equal(await signOffWithPin('staff-1', '7391', T0 + 10 * SEC), null);
   // ...and works once it expires, resetting the count.
-  const stamp = await signOffWithPin('staff-1', '1234', T0 + 31 * SEC);
+  const stamp = await signOffWithPin('staff-1', '7391', T0 + 31 * SEC);
   assert.equal(stamp?.signed, true);
   assert.equal(getPinLockoutRemainingMs(staffPinScope('staff-1'), T0 + 31 * SEC), 0);
   // Count really reset: one wrong PIN does not re-lock.
@@ -72,36 +72,36 @@ test('staff PIN locks after 5 wrong tries, even for the correct PIN, then recove
 
 test('success before lockout resets the failure count', async () => {
   for (let i = 0; i < 4; i++) await verifyStaffPin('staff-1', '0000', T0);
-  assert.equal(await verifyStaffPin('staff-1', '1234', T0), true);
+  assert.equal(await verifyStaffPin('staff-1', '7391', T0), true);
   for (let i = 0; i < 4; i++) await verifyStaffPin('staff-1', '0000', T0);
   assert.equal(getPinLockoutRemainingMs(staffPinScope('staff-1'), T0), 0);
 });
 
 test('lockout is per staff member and cleared by setting a fresh PIN', async () => {
-  await setStaffPin('staff-2', 'Ben', '9876');
+  await setStaffPin('staff-2', 'Ben', '4820');
   for (let i = 0; i < 5; i++) await verifyStaffPin('staff-1', '0000', T0);
   assert.ok(getPinLockoutRemainingMs(staffPinScope('staff-1'), T0) > 0);
-  assert.equal(await verifyStaffPin('staff-2', '9876', T0), true);
+  assert.equal(await verifyStaffPin('staff-2', '4820', T0), true);
 
-  await setStaffPin('staff-1', 'Aroha', '5555');
+  await setStaffPin('staff-1', 'Aroha', '9153');
   assert.equal(getPinLockoutRemainingMs(staffPinScope('staff-1'), T0), 0);
-  assert.equal(await verifyStaffPin('staff-1', '5555', T0), true);
+  assert.equal(await verifyStaffPin('staff-1', '9153', T0), true);
 });
 
 test('manager PIN throttles the same way and recovers after expiry', async () => {
-  await setManagerPin('1234');
+  await setManagerPin('7391');
   for (let i = 0; i < 5; i++) {
     assert.equal(await verifyManagerPin('9999', T0), false);
   }
-  assert.equal(await verifyManagerPin('1234', T0 + 5 * SEC), false);
-  assert.equal(await verifyManagerPin('1234', T0 + 31 * SEC), true);
+  assert.equal(await verifyManagerPin('7391', T0 + 5 * SEC), false);
+  assert.equal(await verifyManagerPin('7391', T0 + 31 * SEC), true);
   // Reset on success: a single wrong PIN does not re-lock.
   assert.equal(await verifyManagerPin('9999', T0 + 32 * SEC), false);
-  assert.equal(await verifyManagerPin('1234', T0 + 32 * SEC), true);
+  assert.equal(await verifyManagerPin('7391', T0 + 32 * SEC), true);
 });
 
 test('resetPinThrottle clears a lockout immediately', async () => {
   for (let i = 0; i < 5; i++) await verifyStaffPin('staff-1', '0000', T0);
   resetPinThrottle(staffPinScope('staff-1'));
-  assert.equal(await verifyStaffPin('staff-1', '1234', T0), true);
+  assert.equal(await verifyStaffPin('staff-1', '7391', T0), true);
 });

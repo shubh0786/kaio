@@ -63,6 +63,39 @@ export function isValidPin(pin: string): boolean {
   return /^\d{4}$/.test(pin);
 }
 
+/**
+ * L13: easy-to-guess PINs are refused when a PIN is set/changed (existing
+ * weak PINs keep verifying until changed — locking staff out mid-shift
+ * would be worse; the denylist bites on the next change). Covers repeats,
+ * straight runs, alternating/pair patterns and the most common choices
+ * from published PIN-frequency lists. Denylist only — attempt throttling
+ * is unchanged.
+ */
+const COMMON_WEAK_PINS = new Set([
+  '1234', '4321', '1111', '0000', '1212', '7777', '1004', '2000', '4444',
+  '2222', '6969', '9999', '3333', '5555', '6666', '1122', '1313', '8888',
+  '2001', '1010', '1230', '2580', '0852', '1357', '2468', '0123', '3210',
+  '9876', '6543', '5432', '8765', '7654', '2345', '3456', '4567', '5678',
+  '6789', '1123', '1231', '1112', '1000', '1110', '0001', '0011', '1100',
+  '1211', '2121', '2020', '2021', '2022', '2023', '2024', '2025', '2026',
+  '1900', '1990', '1995', '1999', '8008', '8080', '4320', '0124', '1243',
+]);
+
+export const WEAK_PIN_MESSAGE =
+  'That PIN is too easy to guess (like 1234 or 1111). Choose a less obvious 4-digit PIN.';
+
+export function isWeakPin(pin: string): boolean {
+  if (!isValidPin(pin)) return false;
+  if (COMMON_WEAK_PINS.has(pin)) return true;
+  const d = [...pin].map(Number);
+  if (d.every((n) => n === d[0])) return true; // 0000, 1111, ...
+  if (d[0] === d[2] && d[1] === d[3]) return true; // 1212, 1010, ...
+  if (d[0] === d[1] && d[2] === d[3]) return true; // 1122, 9900, ...
+  const ascending = d.every((n, i) => i === 0 || n === d[i - 1] + 1);
+  const descending = d.every((n, i) => i === 0 || n === d[i - 1] - 1);
+  return ascending || descending; // 2345, 9876, ...
+}
+
 function randomSalt(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
@@ -76,7 +109,53 @@ export async function hashPin(pin: string, salt: string): Promise<string> {
 }
 
 export function listStaffPins(): StaffPin[] {
-  return load<StaffPin[]>(PINS_KEY, []);
+  const raw = load<unknown>(PINS_KEY, []);
+  if (!Array.isArray(raw)) return [];
+  // Drop malformed entries so corrupt storage can never crash sign-off
+  // or resurrect a half-written PIN record.
+  return raw.filter((p): p is StaffPin => {
+    if (!p || typeof p !== 'object') return false;
+    const r = p as Partial<StaffPin>;
+    return typeof r.staffId === 'string' && !!r.staffId &&
+      typeof r.staffName === 'string' &&
+      typeof r.salt === 'string' && !!r.salt &&
+      typeof r.hash === 'string' && !!r.hash;
+  });
+}
+
+/** Ids on the current staff list (empty when no staff have been added). */
+function currentStaffIds(): string[] {
+  const staff = load<unknown>(STORAGE_KEYS.staffList, []);
+  if (!Array.isArray(staff)) return [];
+  return staff
+    .filter((s): s is { id: string } =>
+      !!s && typeof s === 'object' && typeof (s as { id?: unknown }).id === 'string')
+    .map((s) => s.id);
+}
+
+/**
+ * M3: a PIN whose staff member is no longer on the staff list is an
+ * orphan — it must not sign records or hold a session. Only judged when
+ * a staff list exists: with no staff added yet, the recorder-fallback
+ * PIN (see staffOptions) is the legitimate signer, and pre-staff-list
+ * devices keep working. The 'recorder' fallback id is an orphan once
+ * real staff exist.
+ */
+export function isOrphanPinId(staffId: string): boolean {
+  const ids = currentStaffIds();
+  if (ids.length === 0) return false;
+  return !ids.includes(staffId);
+}
+
+/**
+ * PIN records with no matching current staff member (M3), for the
+ * PinSettings revoke list. Uses the same options the settings screen
+ * offers (staff list, or the recorder fallback when it is empty), so a
+ * PIN shown as manageable there is never also listed as an orphan.
+ */
+export function listOrphanStaffPins(recorder = ''): StaffPin[] {
+  const known = new Set(staffOptions(recorder).map((s) => s.id));
+  return listStaffPins().filter((p) => !known.has(p.staffId));
 }
 
 export function hasPinFor(staffId: string): boolean {
@@ -92,28 +171,48 @@ export function pinToggleOn(): boolean {
   return loadStr(ENABLED_KEY) === '1';
 }
 
-export function setPinsEnabled(on: boolean) {
-  saveStr(ENABLED_KEY, on ? '1' : '0');
-  // Turning sign-off off ends any signed-in session with it.
+/** Returns false when the toggle could not be saved (M5) — callers must
+ *  surface that instead of claiming PIN sign-off changed state. */
+export function setPinsEnabled(on: boolean): boolean {
+  const saved = saveStr(ENABLED_KEY, on ? '1' : '0');
+  // Turning sign-off off ends any signed-in session with it, even if the
+  // toggle write failed (fail closed for the live session).
   if (!on) clearPinSession();
+  return saved;
 }
 
 export async function setStaffPin(staffId: string, staffName: string, pin: string): Promise<void> {
   if (!isValidPin(pin)) throw new Error('PIN must be exactly 4 digits.');
+  if (isWeakPin(pin)) throw new Error(WEAK_PIN_MESSAGE);
+  // M3: never create a PIN for someone no longer on the staff list.
+  if (isOrphanPinId(staffId)) {
+    throw new Error('That person is no longer in the staff list, so no PIN was set.');
+  }
   const salt = randomSalt();
   const hash = await hashPin(pin, salt);
   const rest = listStaffPins().filter((p) => p.staffId !== staffId);
-  save(PINS_KEY, [...rest, { staffId, staffName, salt, hash, updatedAt: new Date().toISOString() }]);
+  // M5 fail closed: a PIN that could not be written must not be reported
+  // as saved, and the old PIN/session/throttle stay exactly as they were.
+  if (!save(PINS_KEY, [...rest, { staffId, staffName, salt, hash, updatedAt: new Date().toISOString() }])) {
+    throw new Error('PIN could not be saved on this device (storage may be full). It has not been changed — free up space and try again.');
+  }
   // A changed PIN must not keep riding on a session opened with the old one,
   // and setting a fresh PIN clears any lockout from guessing the old one.
   resetPinThrottle(staffPinScope(staffId));
   if (readPinSession()?.staffId === staffId) clearPinSession();
 }
 
-export function removeStaffPin(staffId: string) {
-  save(PINS_KEY, listStaffPins().filter((p) => p.staffId !== staffId));
-  resetPinThrottle(staffPinScope(staffId));
+/**
+ * Remove a staff PIN. Returns false when the removal could not be saved
+ * (M5) — the PIN may still exist, so callers must not claim it is gone.
+ * The live session for that person is ended either way (revoke intent
+ * fails closed); the throttle is only reset once removal is persisted.
+ */
+export function removeStaffPin(staffId: string): boolean {
+  const saved = save(PINS_KEY, listStaffPins().filter((p) => p.staffId !== staffId));
   if (readPinSession()?.staffId === staffId) clearPinSession();
+  if (saved) resetPinThrottle(staffPinScope(staffId));
+  return saved;
 }
 
 // ---- PIN attempt throttling ----
@@ -233,7 +332,9 @@ export async function verifyStaffPin(
   now: number = Date.now(),
 ): Promise<boolean> {
   const rec = listStaffPins().find((p) => p.staffId === staffId);
-  if (!rec || !isValidPin(pin)) return false;
+  // M3: an orphan PIN (staff member deleted before PIN cleanup existed)
+  // never verifies, even with the correct PIN, until revoked/re-added.
+  if (!rec || !isValidPin(pin) || isOrphanPinId(staffId)) return false;
   const scope = staffPinScope(staffId);
   if (getPinLockoutRemainingMs(scope, now) > 0) return false;
   const ok = (await hashPin(pin, rec.salt)) === rec.hash;
@@ -254,14 +355,16 @@ export function pinSessionMinutes(): number {
     : DEFAULT_PIN_SESSION_MINUTES;
 }
 
-export function setPinSessionMinutes(minutes: number) {
+/** Returns false when the window could not be saved (M5). */
+export function setPinSessionMinutes(minutes: number): boolean {
   const valid = (PIN_SESSION_MINUTE_OPTIONS as readonly number[]).includes(minutes)
     ? minutes
     : DEFAULT_PIN_SESSION_MINUTES;
-  saveStr(STORAGE_KEYS.pinSessionMinutes, String(valid));
+  const saved = saveStr(STORAGE_KEYS.pinSessionMinutes, String(valid));
   // "Ask every time" takes effect immediately; a shorter window is applied
   // on the next getPinSession() check against lastActivityAt.
   if (valid === 0) clearPinSession();
+  return saved;
 }
 
 // In-memory fallback for the rare browser where sessionStorage throws
@@ -352,8 +455,10 @@ export function getPinSession(now: number = Date.now()): PinSession | null {
     minutes === 0 ||
     !pinsEnabled() ||
     !rec ||
+    isOrphanPinId(session.staffId) || // M3: deleted staff keep no session
     session.lastActivityAt > now || // clock moved backwards: don't trust it
-    now - session.lastActivityAt > minutes * 60_000
+    now - session.lastActivityAt > minutes * 60_000 ||
+    now - session.startedAt > 4 * 60 * 60_000 // M4 absolute cap, matches Guided revalidation
   ) {
     clearPinSession();
     return null;

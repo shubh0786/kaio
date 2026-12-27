@@ -10,6 +10,7 @@ import {
   pinSessionSignOff, unsignedSignOff, MANAGER_PIN_SCOPE, type SignOff,
 } from '../lib/pinAuth';
 import PinSignOff from '../components/PinSignOff';
+import { assertBackupFileSize } from '../lib/backup';
 import {
   BULK_MAX_DAYS, exportSignatureLine, localToday, sanitizeTempImport,
   validateBulkUpdate,
@@ -350,6 +351,7 @@ export function BackupRestoreModal({ onClose }: { onClose: () => void }) {
     setMessage(null);
     setPendingImport(null);
     setPin(''); setPinError('');
+    try { assertBackupFileSize(file); } catch (error) { setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'Backup file is too large — nothing was changed.' }); return; }
     const reader = new FileReader();
     reader.onload = (ev) => {
       if (typeof ev.target?.result !== 'string') {

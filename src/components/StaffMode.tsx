@@ -4,7 +4,7 @@ import { Card, SectionTitle } from './ui/Card';
 import { Button } from './ui/Button';
 import { hasManagerPin, removeManagerPin, setManagerPin, verifyManagerPin } from '../lib/staffMode';
 import {
-  getPinLockoutRemainingMs, isValidPin, MANAGER_PIN_SCOPE, pinLockoutMessage,
+  getPinLockoutRemainingMs, isValidPin, isWeakPin, MANAGER_PIN_SCOPE, pinLockoutMessage, WEAK_PIN_MESSAGE,
 } from '../lib/pinAuth';
 
 /**
@@ -21,7 +21,8 @@ export function StaffModeCard({ onEnterStaffMode }: { onEnterStaffMode: () => vo
       setMsg('Manager PIN must be exactly 4 digits.');
       return;
     }
-    await setManagerPin(draft);
+    if (isWeakPin(draft)) { setMsg(WEAK_PIN_MESSAGE); return; }
+    if (!(await setManagerPin(draft))) { setMsg('Manager PIN could not be saved (storage full?) — PIN not changed.'); return; }
     setDraft('');
     setPinSet(true);
     setMsg('Manager PIN saved. Staff will need it to exit Staff mode.');
@@ -72,7 +73,7 @@ export function StaffModeCard({ onEnterStaffMode }: { onEnterStaffMode: () => vo
                 aria-label="Remove manager PIN"
                 onClick={() => {
                   if (!confirm('Remove the manager PIN? Anyone will be able to exit Staff mode.')) return;
-                  removeManagerPin(); setPinSet(false); setMsg('Manager PIN removed.');
+                  if (removeManagerPin()) { setPinSet(false); setMsg('Manager PIN removed.'); } else setMsg('Manager PIN could not be removed (storage error) — still set.');
                 }}
                 style={{ color: '#ef4444' }}
               >

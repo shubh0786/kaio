@@ -172,6 +172,32 @@ export interface AdminDocument {
   link: string;
 }
 
+/**
+ * L3: document links are user/restore-supplied and rendered as hrefs, so
+ * only https/http/mailto may survive. Anything else (javascript:, data:,
+ * vbscript:, protocol-relative, whitespace/control-char smuggling) becomes
+ * '' and renders as no link. Returns the trimmed URL or ''.
+ */
+export function safeDocumentHref(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  // eslint-disable-next-line no-control-regex -- rejecting control chars is the point (L3)
+  if (!trimmed || /[\s\u0000-\u001f\u007f]/.test(trimmed)) return '';
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return '';
+  }
+  if (url.protocol === 'https:' || url.protocol === 'http:') {
+    return url.hostname ? trimmed : '';
+  }
+  if (url.protocol === 'mailto:') {
+    return url.pathname.includes('@') ? trimmed : '';
+  }
+  return '';
+}
+
 export function sanitizeDocuments(raw: unknown): AdminDocument[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -181,7 +207,7 @@ export function sanitizeDocuments(raw: unknown): AdminDocument[] {
       folder: (DOCUMENT_FOLDERS as readonly string[]).includes(str(r.folder)) ? (r.folder as DocumentFolder) : 'Plan',
       title: (r.title as string).trim(),
       expiryDate: isDateString(r.expiryDate) ? (r.expiryDate as string) : '',
-      owner: str(r.owner), notes: str(r.notes), link: str(r.link),
+      owner: str(r.owner), notes: str(r.notes), link: safeDocumentHref(r.link),
     }));
 }
 

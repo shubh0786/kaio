@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 import { KAIO_SCHEMA_VERSION, loadStr, saveStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import {
+  assertBackupFileSize,
   BACKUP_PIN_EXCLUSION_NOTE,
   gatherBackupData,
   previewBackup,
@@ -124,6 +125,7 @@ export default function GlobalExport({ recorder, onClose }: { recorder: string; 
     setStatus('idle');
     setStatusMsg('');
     setPendingRestore(null);
+    try { assertBackupFileSize(file); } catch (error) { fail(error instanceof Error ? error.message : 'Backup file is too large. Nothing was changed.'); return; }
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {

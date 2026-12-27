@@ -52,7 +52,7 @@ export interface ScoreInput {
 export interface ScoreFix {
   id: string;
   message: string;
-  tab?: Tab | 'trust';
+  tab?: Tab;
   points: number; // points this fix would recover (approx.)
 }
 
@@ -97,7 +97,7 @@ export function computeVerifierScore(input: ScoreInput): VerifierScore {
       fixes.push({
         id: 'records',
         message: `${missing} daily check${missing === 1 ? '' : 's'} missing in the last ${input.windowDays} days (${input.openDays} open days). Keep temps, diary and cleaning logged every open day.`,
-        tab: 'home',
+        tab: 'today',
         points: round1(SCORE_WEIGHTS.records * (1 - ratio)),
       });
     }
@@ -120,7 +120,7 @@ export function computeVerifierScore(input: ScoreInput): VerifierScore {
     fixes.push({
       id: 'certs-none',
       message: 'Add supplier certificates, staff training and venue registration expiry dates in Trust & verifier.',
-      tab: 'trust',
+      tab: 'verify',
       points: SCORE_WEIGHTS.certificates / 2,
     });
   } else {
@@ -130,7 +130,7 @@ export function computeVerifierScore(input: ScoreInput): VerifierScore {
       fixes.push({
         id: 'certs-expired',
         message: `Renew ${input.expiredCerts} expired certificate${input.expiredCerts === 1 ? '' : 's'} before verification.`,
-        tab: 'trust',
+        tab: 'verify',
         points: Math.min(SCORE_WEIGHTS.certificates, input.expiredCerts * 7.5),
       });
     }
@@ -138,7 +138,7 @@ export function computeVerifierScore(input: ScoreInput): VerifierScore {
       fixes.push({
         id: 'certs-soon',
         message: `${input.expiringCerts} certificate${input.expiringCerts === 1 ? '' : 's'} expire within 30 days — book renewals now.`,
-        tab: 'trust',
+        tab: 'verify',
         points: Math.min(SCORE_WEIGHTS.certificates, input.expiringCerts * 2.5),
       });
     }
@@ -151,7 +151,7 @@ export function computeVerifierScore(input: ScoreInput): VerifierScore {
     fixes.push({
       id: 'trends',
       message: `Check ${input.trendBad + input.trendWarn} unit${input.trendBad + input.trendWarn === 1 ? '' : 's'} with temperature trend warnings on Home.`,
-      tab: 'home',
+      tab: 'today',
       points: Math.min(SCORE_WEIGHTS.trends, trendLost),
     });
   }
@@ -164,7 +164,7 @@ export function computeVerifierScore(input: ScoreInput): VerifierScore {
       message: input.backup === 'never'
         ? 'Back up your records — they live on this device only.'
         : 'Back up again — your last backup is over a week old.',
-      tab: 'trust',
+      tab: 'settings',
       points: input.backup === 'never' ? 10 : 6,
     });
   }
@@ -175,7 +175,7 @@ export function computeVerifierScore(input: ScoreInput): VerifierScore {
     fixes.push({
       id: 'pin',
       message: 'Turn on PIN sign-off in Trust & verifier so records show who recorded them.',
-      tab: 'trust',
+      tab: 'settings',
       points: 10,
     });
   }

@@ -3,6 +3,8 @@ import { KAIO_SCHEMA_VERSION, isDemoMode, save, saveStr } from './storage';
 import { STORAGE_KEYS, isKaioStorageKey } from './storageKeys';
 import { buildSetupConfig, saveSetupConfig } from './setupConfig';
 import { majesticUnits } from './chompTemplate';
+import { clearPinSession, pinSessionSignOff, type SignOff } from './pinAuth';
+import { managerPinState } from './staffMode';
 
 /**
  * Test / demo mode.
@@ -156,6 +158,8 @@ export function enterDemoMode(now = new Date()): void {
     throw new Error('The snapshot of your real data could not be verified, so demo mode was not started. Nothing was changed.');
   }
   clearKaioKeys();
+  // M5: a PIN session from the real venue must not carry into demo.
+  clearPinSession();
   seedDemoVenue(now);
 }
 
@@ -187,6 +191,9 @@ export function exitDemoMode(): void {
     throw new Error('Your real data could not be verified after restoring. Your snapshot is still saved — tap Exit demo again.');
   }
   localStorage.removeItem(DEMO_SNAPSHOT_KEY);
+  // M5: a PIN session opened in demo must not carry into the real venue
+  // (restored PINs could make it valid again for a different dataset).
+  clearPinSession();
 }
 
 // Record-list keys whose entries carry a `date` (yyyy-MM-dd) field.
@@ -208,6 +215,16 @@ const DATED_LIST_KEYS = [
 
 export interface ClearTodayResult {
   removed: number;
+  /** False when records were removed but the audit tombstone could not
+   *  be saved (storage full) — the UI must warn about that. */
+  tombstoneSaved: boolean;
+}
+
+export interface ClearTodayOptions {
+  /** Set by the UI only after verifyManagerPin() succeeded (M1 gate). */
+  managerPinVerified?: boolean;
+  /** Sign-off for the tombstone; defaults to the live PIN session. */
+  signOff?: SignOff;
 }
 
 /**
@@ -215,11 +232,24 @@ export interface ClearTodayResult {
  * actions, snoozes). Setup, units, staff and all earlier records stay
  * exactly as they were. Audit entries are never deleted (M1): when
  * anything is removed, a tombstone entry recording the clear is
- * appended to the trail instead. Operates only on current keys, so in
+ * appended to the trail instead, signed from the live PIN session when
+ * one exists. Manager-PIN gate (M1): when a manager PIN is set, the
+ * caller must have verified it first; an unreadable manager PIN blocks
+ * the clear outright (M5 fail closed). With no manager PIN set there is
+ * no credential to check, so the clear proceeds from Settings as before
+ * and the tombstone records that. Operates only on current keys, so in
  * demo it clears demo data and cannot touch the real-data snapshot.
- * Returns how many records were removed (audit entries not counted).
+ * Returns how many records were removed (audit entries not counted;
+ * records whose removal could not be saved are not counted either).
  */
-export function clearTodaysRecords(now = new Date()): ClearTodayResult {
+export function clearTodaysRecords(now = new Date(), opts: ClearTodayOptions = {}): ClearTodayResult {
+  const pinState = managerPinState();
+  if (pinState === 'unreadable') {
+    throw new Error('Clear-today was not done: the manager PIN on this device could not be read, so it cannot be checked. Change or remove the manager PIN in Settings, then try again. Nothing was changed.');
+  }
+  if (pinState === 'set' && !opts.managerPinVerified) {
+    throw new Error('Clear-today was not done: enter the manager PIN first. Nothing was changed.');
+  }
   const today = format(now, 'yyyy-MM-dd');
   let removed = 0;
 
@@ -230,9 +260,8 @@ export function clearTodaysRecords(now = new Date()): ClearTodayResult {
     try { list = JSON.parse(raw); } catch { continue; }
     if (!Array.isArray(list)) continue;
     const kept = list.filter((e) => !(e && typeof e === 'object' && (e as { date?: unknown }).date === today));
-    if (kept.length !== list.length) {
+    if (kept.length !== list.length && save(key, kept)) {
       removed += list.length - kept.length;
-      save(key, kept);
     }
   }
 
@@ -243,32 +272,35 @@ export function clearTodaysRecords(now = new Date()): ClearTodayResult {
       const diary = JSON.parse(diaryRaw) as Record<string, unknown>;
       if (diary && typeof diary === 'object' && today in diary) {
         delete diary[today];
-        removed += 1;
-        save(STORAGE_KEYS.diaryChecks, diary);
+        if (save(STORAGE_KEYS.diaryChecks, diary)) removed += 1;
       }
     } catch { /* leave unparseable data alone */ }
   }
 
   // Audit trail: never delete entries (M1). Append a tombstone so the
-  // clear itself is on the record. Unparseable trail is left alone.
+  // clear itself is on the record, signed from the PIN session when
+  // available. Unparseable trail is left alone (tombstoneSaved false).
+  let tombstoneSaved = removed === 0;
   if (removed > 0) {
+    const signOff = opts.signOff ?? pinSessionSignOff(now.getTime());
     const tombstone = {
       id: `audit-${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`,
       at: now.toISOString(),
-      who: localStorage.getItem(STORAGE_KEYS.recorder) || 'Recorder',
-      signed: false,
+      who: signOff?.staffName || localStorage.getItem(STORAGE_KEYS.recorder) || 'Recorder',
+      signed: signOff?.signed ?? false,
       module: 'demo-reset',
       refId: `clear-today-${today}`,
       action: 'delete',
-      detail: `Clear-today removed ${removed} record${removed === 1 ? '' : 's'} dated ${today}. Audit entries were kept.`,
+      detail: `Clear-today removed ${removed} record${removed === 1 ? '' : 's'} dated ${today}. Audit entries were kept.` +
+        (opts.managerPinVerified ? ' Manager PIN verified.' : ''),
     };
     const auditRaw = localStorage.getItem(STORAGE_KEYS.auditTrail);
     if (!auditRaw) {
-      save(STORAGE_KEYS.auditTrail, [tombstone]);
+      tombstoneSaved = save(STORAGE_KEYS.auditTrail, [tombstone]);
     } else {
       try {
         const audit = JSON.parse(auditRaw) as unknown;
-        if (Array.isArray(audit)) save(STORAGE_KEYS.auditTrail, [tombstone, ...audit]);
+        if (Array.isArray(audit)) tombstoneSaved = save(STORAGE_KEYS.auditTrail, [tombstone, ...audit]);
       } catch { /* leave unparseable data alone */ }
     }
   }
@@ -285,7 +317,7 @@ export function clearTodaysRecords(now = new Date()): ClearTodayResult {
     } catch { /* leave unparseable data alone */ }
   }
 
-  return { removed };
+  return { removed, tombstoneSaved };
 }
 
 /**
@@ -304,5 +336,7 @@ export function fullReset(): void {
   if (hasDemoSnapshot()) {
     throw new Error('Full reset was not done: a snapshot of your real data is saved on this device (demo mode). The backup you downloaded contains the current demo data, not your real data. Exit demo first to restore your real data, then reset if you still want to. Nothing was changed.');
   }
+  // M5: no PIN session survives a full reset.
+  clearPinSession();
   clearKaioKeys();
 }

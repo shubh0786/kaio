@@ -9,6 +9,10 @@ import { clearTodaysRecords, enterDemoMode, exitDemoMode, fullReset, hasDemoSnap
 import { displayPhoto } from '../lib/kaioPhotos';
 import { toast } from '../lib/toast';
 import { expireAllPendingDeletes } from '../lib/undoDelete';
+import { managerPinState, verifyManagerPin } from '../lib/staffMode';
+import {
+  getPinLockoutRemainingMs, isValidPin, MANAGER_PIN_SCOPE, pinLockoutMessage,
+} from '../lib/pinAuth';
 
 /**
  * Demo venue / reset card — Settings only, for trials and training.
@@ -28,6 +32,10 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
   const [snapshotExists] = useState(() => hasDemoSnapshot());
   const orphanedSnapshot = snapshotExists && !demoActive;
   const [confirmClear, setConfirmClear] = useState(false);
+  // M1: clear-today is manager-PIN gated when a manager PIN is set;
+  // an unreadable manager PIN blocks it outright (M5 fail closed).
+  const [managerPin] = useState(() => managerPinState());
+  const [clearPinDraft, setClearPinDraft] = useState('');
   const [resetStep, setResetStep] = useState<0 | 1 | 2>(0);
   const [resetText, setResetText] = useState('');
   const [backedUp, setBackedUp] = useState(false);
@@ -67,16 +75,33 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
     }
   };
 
-  const clearToday = () => {
+  const clearToday = async () => {
     setError('');
     try {
+      let managerPinVerified = false;
+      if (managerPin === 'unreadable') {
+        throw new Error('Clear-today was not done: the manager PIN on this device could not be read, so it cannot be checked. Change or remove the manager PIN in Settings, then try again. Nothing was changed.');
+      }
+      if (managerPin === 'set') {
+        if (!isValidPin(clearPinDraft) || !(await verifyManagerPin(clearPinDraft))) {
+          const remaining = getPinLockoutRemainingMs(MANAGER_PIN_SCOPE);
+          setClearPinDraft('');
+          throw new Error(remaining > 0
+            ? pinLockoutMessage(remaining)
+            : 'Wrong manager PIN — today’s records were not cleared.');
+        }
+        managerPinVerified = true;
+        setClearPinDraft('');
+      }
       expireAllPendingDeletes();
-      const { removed } = clearTodaysRecords();
+      const { removed, tombstoneSaved } = clearTodaysRecords(new Date(), { managerPinVerified });
       const msg = removed === 0
         ? 'No records dated today were found — checks are already due.'
-        : `Removed ${removed} record${removed === 1 ? '' : 's'} dated today. Guided checks are due again.`;
+        : `Removed ${removed} record${removed === 1 ? '' : 's'} dated today. Guided checks are due again.` +
+          (tombstoneSaved ? '' : ' Warning: the audit note about this clear could not be saved (device storage may be full).');
       setNotice(msg);
-      toast.success(msg);
+      if (removed > 0 && !tombstoneSaved) toast.error(msg);
+      else toast.success(msg);
       setConfirmClear(false);
       setTimeout(() => reloadTo('guided'), 900);
     } catch (e) {
@@ -183,9 +208,37 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
             <p className="text-sm mb-2 break-words" style={{ color: 'var(--text)' }}>
               Remove records dated today only? Units, staff, setup and earlier records stay. Audit history is kept — a note about the clear is added to it.
             </p>
+            {managerPin === 'set' && (
+              <>
+                <p className="text-sm mb-2 break-words" style={{ color: 'var(--text-muted)' }}>
+                  Enter the manager PIN to clear today’s records.
+                </p>
+                <input
+                  value={clearPinDraft}
+                  onChange={(e) => setClearPinDraft(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="Manager PIN"
+                  aria-label="Manager PIN to clear today’s records"
+                  className="kinput mb-2 min-w-0 max-w-full"
+                  inputMode="numeric"
+                  type="password"
+                  autoComplete="off"
+                />
+              </>
+            )}
+            {managerPin === 'unreadable' && (
+              <p className="text-sm mb-2 break-words" style={{ color: 'var(--danger, #dc2626)' }}>
+                The manager PIN on this device could not be read, so clear-today is blocked. Change or remove the manager PIN in Settings, then try again.
+              </p>
+            )}
             <div className="flex flex-col min-[430px]:flex-row flex-wrap gap-2 min-w-0">
-              <Button variant="secondary" onClick={() => setConfirmClear(false)} className="flex-1 min-w-0 max-w-full whitespace-normal break-words">Cancel</Button>
-              <Button onClick={clearToday} className="flex-1 min-w-0 max-w-full whitespace-normal break-words">Yes, clear today</Button>
+              <Button variant="secondary" onClick={() => { setConfirmClear(false); setClearPinDraft(''); }} className="flex-1 min-w-0 max-w-full whitespace-normal break-words">Cancel</Button>
+              <Button
+                disabled={managerPin === 'unreadable' || (managerPin === 'set' && !isValidPin(clearPinDraft))}
+                onClick={() => void clearToday()}
+                className="flex-1 min-w-0 max-w-full whitespace-normal break-words"
+              >
+                Yes, clear today
+              </Button>
             </div>
           </div>
         )}

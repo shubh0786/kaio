@@ -7,6 +7,7 @@ import {
   AUDIT_MODULES,
   auditModuleLabel,
   filterAuditTrail,
+  auditTrailStatus,
   listAuditTrail,
 } from '../lib/auditTrail';
 import { gatherVerifierScore } from '../lib/verifierScore';
@@ -19,8 +20,9 @@ import {
 } from '../lib/closedDays';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
-import { pinSessionSignOff } from '../lib/pinAuth';
+import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 import type { Tab } from '../lib/nav';
+import { BetaOdometer } from './BetaTransitions';
 
 const todayStr = () => format(new Date(), 'yyyy-MM-dd');
 
@@ -54,6 +56,11 @@ export function AuditTrailCard() {
         Every edit, diary and cleaning completion, and corrective action — who made it and when. Read-only — entries can't be changed or deleted here.
       </p>
 
+      {auditTrailStatus().nearLimit && (
+        <p className="text-sm mb-3 break-words" role="alert" style={{ color: 'var(--text)' }}>
+          Audit trail is nearly full ({auditTrailStatus().count} entries). Download a backup soon — oldest entries will be removed when it fills.
+        </p>
+      )}
       {entries.length === 0 ? (
         <p className="text-sm break-words" style={{ color: 'var(--text-muted)' }}>
           No audit entries yet. Temperature edits, corrective actions, and diary and cleaning changes will appear here.
@@ -137,7 +144,8 @@ export function VerifierScoreCard({
         <SectionTitle className="min-w-0 break-words">Verifier readiness</SectionTitle>
       </div>
       <div className="flex items-center gap-4 mb-2 min-w-0">
-        <span className="text-4xl font-bold shrink-0" style={{ color }}>{result.score}</span>
+        {/* Beta: digits roll (aria-label on primitive); live: plain number, same class/style. */}
+        <BetaOdometer value={result.score} className="text-4xl font-bold shrink-0" style={{ color }} />
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold break-words leading-snug" style={{ color: 'var(--text)' }}>{result.label}</p>
           <p className="text-xs break-words leading-snug" style={{ color: 'var(--text-muted)' }}>
@@ -200,9 +208,14 @@ export function ClosedDaysCard() {
   const [note, setNote] = useState('');
   const today = todayStr();
   const closedToday = isClosedDay(today, ranges);
+  // M13: declaring past days closed is retrospective evidence — a reason
+  // is required (also enforced in addClosedRange) and the declaration is
+  // audited with its declared-at date.
+  const pastRange = Boolean(from && to && (from <= to ? from : to) < today);
+  const reasonMissing = pastRange && !note.trim();
 
   const add = () => {
-    if (!from || !to) return;
+    if (!from || !to || reasonMissing) return;
     setRanges(addClosedRange(from, to, note));
     setNote('');
   };
@@ -232,25 +245,30 @@ export function ClosedDaysCard() {
                     : `${format(parseISO(r.from), 'd MMM')} – ${format(parseISO(r.to), 'd MMM yyyy')}`}
                 </p>
                 {r.note && <p className="text-xs break-words leading-snug" style={{ color: 'var(--text-muted)' }}>{r.note}</p>}
+                <p className="text-xs break-words leading-snug" style={{ color: 'var(--text-faint)' }}>
+                  {r.declaredAt
+                    ? `Declared ${format(parseISO(r.declaredAt), 'd MMM yyyy')}`
+                    : 'Declared date not recorded'}
+                </p>
               </div>
               <button
                 type="button"
                 aria-label="Remove closed period"
                 onClick={() => {
-                  // No recorder prop on this card: audit only when a PIN
-                  // session names the actor.
-                  const signOff = pinSessionSignOff();
+                  // M13: audit unconditionally — PIN-signed when a session
+                  // is live, unsigned otherwise. No recorder prop here.
+                  const signOff = pinSessionSignOff() ?? unsignedSignOff('Recorder');
                   deleteListItemWithUndo({
                     label: `Closed period ${r.from}${r.to !== r.from ? ` – ${r.to}` : ''}`,
                     id: r.id,
                     getItems: loadClosedRanges,
                     persist: (next) => { saveClosedRanges(next); setRanges(next); },
                     onDelete: (removed) => {
-                      if (signOff) appendAudit(signOff, 'closed-days', removed.id, 'delete',
+                      appendAudit(signOff, 'closed-days', removed.id, 'delete',
                         `Closed period deleted: ${removed.from} – ${removed.to}${removed.note ? ` (${removed.note})` : ''}`);
                     },
                     onUndo: (removed) => {
-                      if (signOff) appendAudit(signOff, 'closed-days', removed.id, 'create',
+                      appendAudit(signOff, 'closed-days', removed.id, 'create',
                         `Closed period restored (undo delete): ${removed.from} – ${removed.to}${removed.note ? ` (${removed.note})` : ''}`);
                     },
                   });
@@ -276,10 +294,18 @@ export function ClosedDaysCard() {
         </div>
       </div>
       <div className="mb-3 min-w-0">
-        <label className="kfield-label break-words" htmlFor="closed-note">Reason (optional)</label>
+        <label className="kfield-label break-words" htmlFor="closed-note">
+          {pastRange ? 'Reason (required for past dates)' : 'Reason (optional)'}
+        </label>
         <input id="closed-note" className="kinput min-w-0 max-w-full" placeholder="e.g. Christmas shutdown" value={note} onChange={(e) => setNote(e.target.value)} />
+        {pastRange && (
+          <p className="text-xs mt-1 break-words" style={{ color: 'var(--text-muted)' }}>
+            These dates are in the past. The reason and today's declaration date are recorded
+            in the audit trail and shown to verifiers.
+          </p>
+        )}
       </div>
-      <Button size="md" icon={Plus} disabled={!from || !to} onClick={add} className="max-w-full whitespace-normal break-words [&>svg]:shrink-0">Mark closed</Button>
+      <Button size="md" icon={Plus} disabled={!from || !to || reasonMissing} onClick={add} className="max-w-full whitespace-normal break-words [&>svg]:shrink-0">Mark closed</Button>
       <p className="text-xs mt-3 flex flex-wrap items-center gap-1 break-words" style={{ color: 'var(--text-faint)' }}>
         <Lock size={12} className="shrink-0" /> Stored on this device only, like all Kaio data.
       </p>

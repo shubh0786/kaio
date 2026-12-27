@@ -13,6 +13,7 @@ import TodayTasks from './components/TodayTasks';
 import QuickTempCheck from './components/QuickTempCheck';
 import ChillerGrid from './components/ChillerGrid';
 import GuidedFlow from './components/GuidedFlow';
+import StaffLockBar from './components/StaffLockBar';
 import StaffHome, { type StaffEvent } from './components/StaffHome';
 import type { StaffGroupId } from './lib/staffGroups';
 import type { ChompKind } from './lib/chompRecords';
@@ -25,6 +26,13 @@ import EmptyState from './components/EmptyState';
 import { ManagerPinPrompt } from './components/StaffMode';
 import { loadStaffMode, saveStaffMode, canAccessStaffView, hasManagerPin } from './lib/staffMode';
 import { getScrollPosition, saveScrollPosition } from './lib/scrollRestore';
+import { getDesign, type KaioDesign } from './lib/design';
+import {
+  BETA_SHARED_DATA_TITLE,
+  BETA_SHARED_DATA_WARNING,
+  isBetaBlockedActionLabel,
+  isBetaBuild,
+} from './components/BetaBadge';
 
 const TempLogApp = lazy(() => import('./temp-log/TempLogApp'));
 const DailyDiary = lazy(() => import('./components/DailyDiary'));
@@ -81,6 +89,16 @@ function App() {
   });
   const [recorder, setRecorder] = useState(() => loadStr(STORAGE_KEYS.recorder));
   const [dark, setDark] = useState(() => loadStr(STORAGE_KEYS.theme) !== 'light'); // mock direction: deep-navy dark by default
+  // Beta-only design trial: getDesign() is always 'old' in live builds, so
+  // effDark === dark there and the locked teal/sun design is untouched.
+  const [design, setDesign] = useState<KaioDesign>(() => getDesign());
+  const effDark = dark && design === 'old';
+  useEffect(() => {
+    if (!__KAIO_BETA__) return;
+    const on = (e: Event) => setDesign((e as CustomEvent<KaioDesign>).detail);
+    window.addEventListener('kaio-design', on);
+    return () => window.removeEventListener('kaio-design', on);
+  }, []);
   const [themeAnim, setThemeAnim] = useState(false);
   const [animTarget, setAnimTarget] = useState(false);
   const [showExport, setShowExport] = useState(false);
@@ -112,6 +130,62 @@ function App() {
     return () => window.removeEventListener(STORAGE_ERROR_EVENT, onStorageError);
   }, []);
 
+  // M10 interim beta guard: beta shares this device's live localStorage
+  // (same origin), so reset/restore/clear-today/demo must not run here.
+  // DemoModeCard/GlobalExport are outside this batch's ownership, so the
+  // guard lives at App level: matching buttons are disabled as they mount
+  // (MutationObserver) and clicks/changes are stopped in the capture phase
+  // as a backstop. Backup download stays available; exiting demo to
+  // restore real data stays available (recovery path).
+  useEffect(() => {
+    if (!isBetaBuild()) return;
+    const blockedButton = (el: Element | null): HTMLButtonElement | null => {
+      const button = el?.closest?.('button');
+      if (!button) return null;
+      const label = `${button.textContent ?? ''} ${button.getAttribute('aria-label') ?? ''}`;
+      return isBetaBlockedActionLabel(label) ? (button as HTMLButtonElement) : null;
+    };
+    const disableBlocked = () => {
+      document.querySelectorAll('button').forEach((button) => {
+        if (button.dataset.kaioBetaBlocked === '1') return;
+        const label = `${button.textContent ?? ''} ${button.getAttribute('aria-label') ?? ''}`;
+        if (!isBetaBlockedActionLabel(label)) return;
+        button.dataset.kaioBetaBlocked = '1';
+        button.disabled = true;
+        button.setAttribute('aria-disabled', 'true');
+        button.title = 'Disabled in beta — beta shares this device’s live data. Use the live app.';
+        button.style.opacity = '0.5';
+      });
+      document
+        .querySelectorAll<HTMLInputElement>('input[type="file"][aria-label="Select backup file"]')
+        .forEach((input) => {
+          input.disabled = true;
+        });
+    };
+    const stopBlocked = (event: Event) => {
+      const target = event.target as Element | null;
+      const isRestoreFile =
+        target instanceof HTMLInputElement &&
+        target.type === 'file' &&
+        target.getAttribute('aria-label') === 'Select backup file';
+      if (isRestoreFile || blockedButton(target)) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+      }
+    };
+    disableBlocked();
+    const observer = new MutationObserver(disableBlocked);
+    observer.observe(document.body, { childList: true, subtree: true });
+    document.addEventListener('click', stopBlocked, true);
+    document.addEventListener('change', stopBlocked, true);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('click', stopBlocked, true);
+      document.removeEventListener('change', stopBlocked, true);
+    };
+  }, []);
+
   useEffect(() => {
     const onOn = () => setOnline(true);
     const onOff = () => setOnline(false);
@@ -136,12 +210,12 @@ function App() {
 
   const themePersistedRef = useRef(dark);
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.classList.toggle('dark', effDark);
     if (themePersistedRef.current !== dark) {
       themePersistedRef.current = dark;
       saveStr(STORAGE_KEYS.theme, dark ? 'dark' : 'light');
     }
-  }, [dark]);
+  }, [dark, effDark]);
 
   // Scroll restoration: returning to a screen restores where the user
   // left it; a first visit starts at the top. Positions are saved on
@@ -256,7 +330,7 @@ function App() {
           <SettingsHome
             recorder={recorder}
             updateRecorder={updateRecorder}
-            dark={dark}
+            dark={effDark}
             toggleTheme={toggleTheme}
             onBackup={() => setShowExport(true)}
             onAbout={() => setShowAbout(true)}
@@ -289,6 +363,14 @@ function App() {
       default: return <EmptyState title="Not found" description="This view doesn't exist." actionLabel="Back to Today" onAction={() => go('today')} />;
     }
   };
+
+  const betaBanner = isBetaBuild() && (
+    <div className="w-full min-w-0 px-3 min-[400px]:px-4 pt-3">
+      <AlertBanner variant="warning" title={BETA_SHARED_DATA_TITLE}>
+        {BETA_SHARED_DATA_WARNING}
+      </AlertBanner>
+    </div>
+  );
 
   const demoBanner = hasDemoSnapshot() && (
     <div className="w-full min-w-0 px-3 min-[400px]:px-4 pt-3">
@@ -336,6 +418,7 @@ function App() {
   if (!setupDone) {
     return (
       <>
+        {betaBanner}
         {storageBanner}
         <SetupWizard onComplete={() => setSetupDone(true)} />
         <Suspense fallback={null}>
@@ -350,7 +433,7 @@ function App() {
       {/* Desktop sidebar */}
       <aside className="hidden md:flex flex-col w-60 fixed top-0 left-0 bottom-0 z-40" style={{ background: 'var(--bg-sidebar)', borderRight: '1px solid var(--border)' }}>
         <div className="px-5 py-5 flex items-center">
-          <KaioLogo dark={dark} className="h-10 w-auto max-w-[150px]" />
+          <KaioLogo dark={effDark} className="h-10 w-auto max-w-[150px]" />
         </div>
         <nav className="flex-1 overflow-y-auto py-2 px-2">
           {!isStaff && AREA_NAV.map((a) => {
@@ -376,14 +459,15 @@ function App() {
             </button>
           )}
           <button onClick={toggleTheme} className="motion-tap w-full min-h-11 flex items-center gap-2.5 px-2 py-2 rounded-lg text-left" style={{ color: 'var(--text-muted)' }}>
-            <span className="theme-icon inline-block">{dark ? <Sun size={16} /> : <Moon size={16} />}</span>
-            <span className="text-[12px] font-medium">{dark ? 'Light mode' : 'Dark mode'}</span>
+            <span className="theme-icon inline-block">{effDark ? <Sun size={16} /> : <Moon size={16} />}</span>
+            <span className="text-[12px] font-medium">{effDark ? 'Light mode' : 'Dark mode'}</span>
           </button>
         </div>
       </aside>
 
       {/* Main */}
       <div className="flex-1 min-w-0 w-full md:ml-60 min-h-screen flex flex-col">
+        {betaBanner}
         {demoBanner}
         {storageBanner}
         {!online && (
@@ -405,7 +489,7 @@ function App() {
               {isDetail ? (
                 <span className="text-sm font-semibold truncate min-w-0" style={{ color: 'var(--text)' }}>{detailTitle}</span>
               ) : (
-                <KaioLogo dark={dark} className="h-9 w-auto max-w-[132px] min-w-0 object-contain" />
+                <KaioLogo dark={effDark} className="h-9 w-auto max-w-[132px] min-w-0 object-contain" />
               )}
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -415,7 +499,7 @@ function App() {
                 </button>
               )}
               <button onClick={toggleTheme} className="motion-tap motion-tap--sm grid place-items-center min-w-11 min-h-11 shrink-0 rounded-lg" style={{ color: 'var(--text-muted)' }} aria-label="Toggle theme">
-                <span className="theme-icon inline-block">{dark ? <Sun size={18} /> : <Moon size={18} />}</span>
+                <span className="theme-icon inline-block">{effDark ? <Sun size={18} /> : <Moon size={18} />}</span>
               </button>
             </div>
           </div>
@@ -431,6 +515,7 @@ function App() {
           </div>
         )}
 
+        {isStaff && !isGuided && <div className="px-4 pt-3"><StaffLockBar /></div>}
         <div className={`flex-1 min-w-0 w-full ${!isStaff ? 'content-area-mobile' : ''}`} style={{ background: 'var(--bg-content)' }}>
           <div key={view} className="motion-page-enter min-w-0 max-w-full">
           {isStaffHome ? (

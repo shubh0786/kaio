@@ -9,6 +9,7 @@ import CleaningMap from './CleaningMap';
 import { LateEntryField } from './LateEntryField';
 import { lateReasonRequired, validateLateEntry, withLateAuditDetail } from '../lib/lateEntry';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
+import { prefersReducedMotion, useBetaCollapseDelete } from '../lib/betaTransitions';
 
 interface CleaningEntry {
   id: string;
@@ -30,6 +31,10 @@ const CLEANING_KEY = STORAGE_KEYS.cleaningLog;
 const MAINTENANCE_KEY = STORAGE_KEYS.maintenanceLog;
 
 export default function CleaningMaintenance({ recorder }: { recorder: string }) {
+  // Beta-only delete collapse (both tabs); live / reduced-motion deletes
+  // immediately with no extra classes, exactly as before.
+  const { requestDelete, collapseClass: betaCollapseClass } = useBetaCollapseDelete();
+  const collapseClass = (id: string) => (prefersReducedMotion() ? '' : betaCollapseClass(id));
   const [tab, setTab] = useState<Tab>('cleaning');
   const [cleaningEntries, setCleaningEntries] = useState<CleaningEntry[]>(() => load(CLEANING_KEY, []));
   const [maintenanceEntries, setMaintenanceEntries] = useState<MaintenanceEntry[]>(() => load(MAINTENANCE_KEY, []));
@@ -189,7 +194,7 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
       <div className="space-y-3">
         {tab === 'cleaning' &&
           cleaningEntries.map((e) => (
-            <div key={e.id} className="card rounded-2xl p-4">
+            <div key={e.id} className={`card rounded-2xl p-4 ${collapseClass(e.id)}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold truncate" style={{ color: 'var(--text)' }}>{e.task}</p>
@@ -197,7 +202,7 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
                   <p className="text-xs mt-1" style={{ color: 'var(--navy)' }}>Cleaned by {e.cleanedBy}</p>
                 </div>
                 <button
-                  onClick={() => deleteCleaning(e.id)}
+                  onClick={() => requestDelete(e.id, () => deleteCleaning(e.id))}
                   aria-label="Delete entry"
                   className="w-11 h-11 flex items-center justify-center rounded-xl text-red-400 hover-danger active:scale-95 transition-all shrink-0"
                 >
@@ -209,7 +214,7 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
 
         {tab === 'maintenance' &&
           maintenanceEntries.map((e) => (
-            <div key={e.id} className="card rounded-2xl p-4">
+            <div key={e.id} className={`card rounded-2xl p-4 ${collapseClass(e.id)}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold truncate" style={{ color: 'var(--text)' }}>{e.task}</p>
@@ -217,7 +222,7 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
                   <p className="text-xs mt-1" style={{ color: 'var(--navy)' }}>By {e.completedBy}</p>
                 </div>
                 <button
-                  onClick={() => deleteMaintenance(e.id)}
+                  onClick={() => requestDelete(e.id, () => deleteMaintenance(e.id))}
                   aria-label="Delete entry"
                   className="w-11 h-11 flex items-center justify-center rounded-xl text-red-400 hover-danger active:scale-95 transition-all shrink-0"
                 >

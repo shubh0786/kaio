@@ -4,6 +4,7 @@ export const STORAGE_PREFIXES = ['cafe-', 'kaio-'] as const;
 export const STORAGE_KEYS = {
   recorder: 'cafe-recorder',
   theme: 'cafe-theme',
+  design: 'kaio-design',
   homeMode: 'kaio-home-mode',
   venueTitle: 'kaio-venue-title',
   tempUnits: 'cafe-tl-units',
@@ -76,6 +77,7 @@ export function isKaioStorageKey(key: string): boolean {
 export const RAW_STRING_STORAGE_KEYS: ReadonlySet<string> = new Set([
   STORAGE_KEYS.recorder,
   STORAGE_KEYS.theme,
+  STORAGE_KEYS.design,
   STORAGE_KEYS.homeMode,
   STORAGE_KEYS.venueTitle,
   STORAGE_KEYS.demoMode,
@@ -92,6 +94,7 @@ export const RAW_STRING_STORAGE_KEYS: ReadonlySet<string> = new Set([
 // Keys that can exist without the user having any real records yet.
 const NON_DATA_KEYS: ReadonlySet<string> = new Set([
   STORAGE_KEYS.theme,
+  STORAGE_KEYS.design,
   STORAGE_KEYS.demoMode,
   STORAGE_KEYS.setupComplete,
   STORAGE_KEYS.schemaVersion,

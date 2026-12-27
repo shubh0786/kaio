@@ -110,7 +110,20 @@ export function load<T>(key: string, fallback: T): T {
         return s as T;
       }
     }
-    return JSON.parse(s) as T;
+    const parsed: unknown = JSON.parse(s);
+    // Shape-check against the fallback (M15): a corrupt/crafted value of
+    // the wrong shape (e.g. an object where a record list belongs) must
+    // not reach screens that call .filter/.map on it. A null fallback
+    // means "any shape" and is returned as-is.
+    if (Array.isArray(fallback)) return (Array.isArray(parsed) ? parsed : fallback) as T;
+    if (fallback !== null && typeof fallback === 'object') {
+      const ok = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed);
+      return (ok ? parsed : fallback) as T;
+    }
+    if (typeof fallback === 'number' || typeof fallback === 'boolean') {
+      return (typeof parsed === typeof fallback ? parsed : fallback) as T;
+    }
+    return parsed as T;
   } catch { return fallback; }
 }
 

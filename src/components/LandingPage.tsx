@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import {
   ArrowRight, BadgeCheck, BookOpen, CalendarCheck, Check, ChevronDown,
   ClipboardCheck, Download, FileText, LayoutDashboard, ListChecks, Lock, MessagesSquare,
@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import { KAIO_WEBSITE_LOGO, KAIO_WEBSITE_LOGO_DARK } from '../lib/kaioWebsiteLogo';
 import { cafeHero, displayPhoto, fridgePhoto, freezerPhoto } from '../lib/kaioPhotos';
+import { BetaInkWipe } from './BetaTransitions';
+import { BETA_TRANSITIONS, prefersReducedMotion } from '../lib/betaTransitions';
 
 /**
  * Kaio WEBSITE landing only. White/black + lime palette is forced by the
@@ -335,12 +337,43 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
     mq.addEventListener?.('change', onChange);
     return () => mq.removeEventListener?.('change', onChange);
   }, []);
-  const toggleTheme = () => {
-    setTheme((t) => {
-      const next = t === 'dark' ? 'light' : 'dark';
-      try { window.localStorage.setItem('kaio-website-theme', next); } catch { /* ignore */ }
-      return next;
+  /* Beta-only ink wipe on the website theme toggle: dark spreads from
+     the toggle like ink, then the theme flips under it. Live builds and
+     reduced-motion flip instantly, exactly as before. Wipe colours match
+     the landing backgrounds in landing.css (light paper / dark #0c0e0b). */
+  const [wipe, setWipe] = useState<{
+    id: number; x: number; y: number; colour: string; toTheme: 'light' | 'dark';
+  } | null>(null);
+  const wipeTimers = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  useEffect(() => () => { wipeTimers.current.forEach(clearTimeout); }, []);
+  // Icon/aria reflect the target theme while the ink is still spreading.
+  const shownTheme = wipe ? wipe.toTheme : theme;
+
+  const applyTheme = (next: 'light' | 'dark') => {
+    try { window.localStorage.setItem('kaio-website-theme', next); } catch { /* ignore */ }
+    setTheme(next);
+  };
+  const toggleTheme = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    const next = shownTheme === 'dark' ? 'light' : 'dark';
+    if (!BETA_TRANSITIONS || prefersReducedMotion()) {
+      applyTheme(next);
+      return;
+    }
+    wipeTimers.current.forEach(clearTimeout);
+    const r = event.currentTarget.getBoundingClientRect();
+    setWipe({
+      id: (wipe?.id ?? 0) + 1,
+      x: r.left + r.width / 2,
+      y: r.top + r.height / 2,
+      colour: next === 'dark' ? '#0c0e0b' : '#ffffff',
+      toTheme: next,
     });
+    // Ink spreads for 400ms (BetaInkWipe transition); flip the theme under
+    // it once it has (nearly) covered the viewport, then lift the overlay.
+    wipeTimers.current = [
+      setTimeout(() => applyTheme(next), 320),
+      setTimeout(() => setWipe(null), 400),
+    ];
   };
   const navLogo = theme === 'dark' ? KAIO_WEBSITE_LOGO_DARK : KAIO_WEBSITE_LOGO;
 
@@ -421,6 +454,9 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
 
   return (
     <div ref={rootRef} className="kaio-landing" data-theme={theme}>
+      {BETA_TRANSITIONS && wipe && (
+        <BetaInkWipe key={wipe.id} x={wipe.x} y={wipe.y} colour={wipe.colour} active />
+      )}
       {/* ---------- nav ---------- */}
       <header className="kl-nav">
         <div className="kl-wrap kl-nav-inner">
@@ -434,10 +470,10 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
           <span className="kl-nav-actions">
             <button
               type="button" className="kl-theme-toggle" onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Switch website to light mode' : 'Switch website to dark mode'}
-              aria-pressed={theme === 'dark'}
+              aria-label={shownTheme === 'dark' ? 'Switch website to light mode' : 'Switch website to dark mode'}
+              aria-pressed={shownTheme === 'dark'}
             >
-              {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
+              {shownTheme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
             </button>
             <button type="button" className="kl-btn kl-btn--black kl-btn--sm" onClick={onEnterApp}>
               Start free pilot <ArrowRight size={16} />

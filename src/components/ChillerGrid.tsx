@@ -80,7 +80,8 @@ export default function ChillerGrid({
 
   const doSave = (so: SignOff) => {
     const entries: GridEntry[] = filled.map((u) => ({ unit: u, temperature: values[u.id] as number }));
-    const { saved, failed } = saveGridEntries(entries, today, so);
+    const { saved, failed, persisted } = saveGridEntries(entries, today, so);
+    if (!persisted) { setSavedCount(0); return; } // M14: toast already explains; stay on grid
     setSignOff(so);
     setSavedCount(saved.length);
     setFailedQueue(failed);

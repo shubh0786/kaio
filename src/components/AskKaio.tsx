@@ -16,6 +16,7 @@ import {
   askMenu,
   decodeMenuLink,
   encodeMenuLink,
+  isAllowedMenuPhoto,
   formatNutrition,
   type AskLanguage,
   type DecodedMenuLink,
@@ -524,7 +525,7 @@ function MenuItemCard({ item, language }: { item: MenuItem; language: AskLanguag
   const price = priceLabel(item);
   return (
     <Card className="min-w-0 overflow-hidden" padded={false}>
-      {item.photo && photoOk && (
+      {isAllowedMenuPhoto(item.photo) && photoOk && (
         <img
           src={item.photo}
           alt={item.name}
@@ -672,6 +673,16 @@ function CustomerQrSection({ items }: { items: MenuItem[] }) {
       </div>
       <p className="mt-1 text-sm" style={{ color: 'var(--kaio-text-muted)' }}>
         Customers scan this to ask about the menu on their own phone — no app, no login.
+      </p>
+      <p
+        className="mt-3 rounded-xl p-3 text-xs font-semibold leading-relaxed"
+        role="alert"
+        style={{ background: 'var(--kaio-warning-bg)', color: 'var(--kaio-warning-text)' }}
+      >
+        Don’t hand customers your unlocked café tablet or phone to use this view — it
+        isn’t locked, and anyone holding the device could navigate back into manager
+        screens and your records. Let customers scan the QR with their own phone. If
+        you must show it on this device, stay with them and lock the device afterwards.
       </p>
 
       <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
@@ -1121,6 +1132,21 @@ function AskScreen({
             )}
           </div>
         )}
+        {customerMode && link?.ageUnknown && link.verification !== 'failed' && (
+          <p
+            role="alert"
+            className="mt-3 rounded-2xl border p-3.5 text-sm font-semibold"
+            style={{
+              background: 'var(--kaio-warning-bg)',
+              borderColor: 'var(--kaio-warning-text)',
+              color: 'var(--kaio-warning-text)',
+            }}
+          >
+            This menu link has no date, so its age is unknown — recipes and allergens
+            may have changed since it was made. Confirm allergens with staff before
+            ordering.
+          </p>
+        )}
         {customerMode && link?.stale && link.generatedAt && link.verification !== 'failed' && (
           <p
             role="alert"
@@ -1441,6 +1467,7 @@ export function AskKaio({ customerMode = false }: { customerMode?: boolean }) {
             verification: 'failed',
             fingerprint: null,
             stale: false,
+            ageUnknown: false,
           };
           setState({ items: link.items, link, verifyingLink: false });
         })
@@ -1455,6 +1482,7 @@ export function AskKaio({ customerMode = false }: { customerMode?: boolean }) {
                 verification: 'failed',
                 fingerprint: null,
                 stale: false,
+                ageUnknown: false,
               },
               verifyingLink: false,
             });

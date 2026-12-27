@@ -6,7 +6,8 @@ import { loadPdfTools, addPdfTitle, TABLE_HEAD_STYLE, lastAutoTableY } from '../
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
-import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
+import { hasPinFor, pinSessionSignOff, removeStaffPin, unsignedSignOff } from '../lib/pinAuth';
+import { toast } from '../lib/toast';
 import TrainingQuizzes, { WorkReadyCard } from './TrainingQuizzes';
 import type { QuizAttempt } from '../lib/trainingQuizzes';
 
@@ -106,10 +107,30 @@ export default function StaffTraining({
 
   const deleteStaff = (id: string) => {
     const name = staff.find((s) => s.id === id)?.name ?? 'this staff member';
-    if (!confirm(`Delete ${name}? Their training records will stay on file.`)) return;
+    const hadPin = hasPinFor(id);
+    if (!confirm(`Delete ${name}? Their training records will stay on file.${hadPin ? ' Their PIN will be removed so it can no longer sign records.' : ''}`)) return;
+    // Capture sign-off before PIN removal ends that person's session (M3).
+    const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
+    // Remove the PIN first, fail closed: if that write fails, the staff
+    // member is not deleted either, so no orphan PIN is left signing.
+    if (hadPin && !removeStaffPin(id)) {
+      appendAudit(signOff, 'training', id, 'delete',
+        `Staff deletion stopped: PIN for ${name} could not be removed (storage may be full), so ${name} was not deleted.`);
+      toast.error(`Could not remove ${name}’s PIN (device storage may be full), so they were not deleted. Free up space and try again.`);
+      return;
+    }
     const updated = staff.filter((s) => s.id !== id);
+    if (!save(STAFF_KEY, updated)) {
+      appendAudit(signOff, 'training', id, 'delete',
+        `Staff deletion failed to save for ${name}${hadPin ? '; their PIN was removed' : ''}.`);
+      toast.error(hadPin
+        ? `${name} could not be deleted (device storage may be full), but their PIN was removed. Free up space and try again.`
+        : `${name} could not be deleted (device storage may be full). Free up space and try again.`);
+      return;
+    }
     setStaff(updated);
-    save(STAFF_KEY, updated);
+    appendAudit(signOff, 'training', id, 'delete',
+      `Staff member deleted: ${name}.${hadPin ? ' Their PIN was removed.' : ' No PIN was set.'} Training records kept.`);
     setDetailId(null);
   };
 

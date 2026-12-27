@@ -1,5 +1,7 @@
 import { KAIO_SCHEMA_VERSION, ensureSchemaVersion, reportStorageError } from './storage';
 import { RAW_STRING_STORAGE_KEYS, STORAGE_KEYS, isKaioStorageKey } from './storageKeys';
+import { sanitizeClosedRanges } from './closedDays';
+import { clearPinSession } from './pinAuth';
 
 /**
  * Safe full-backup gather/restore (security audit 2026-12-26, H1+H2).
@@ -27,6 +29,8 @@ import { RAW_STRING_STORAGE_KEYS, STORAGE_KEYS, isKaioStorageKey } from './stora
  * - The whole file is validated before anything is touched, so an invalid
  *   backup leaves current data exactly as it was. If writing fails
  *   part-way (e.g. storage full), the previous data is put back.
+ * - Crash-prone fields are sanitized on the way in (M15) and any live PIN
+ *   session is cleared on restore (M5) so identity never carries across.
  */
 
 /** Plain-language note stamped into every backup file's metadata. */
@@ -234,11 +238,181 @@ function invalid(reason: string): Error {
   return new Error(`Invalid backup file: ${reason} Nothing was changed.`);
 }
 
+/**
+ * L12 (re-audit 2026-12-27): hard cap on import/backup file size, checked
+ * BEFORE the file is read or parsed so a huge/crafted file cannot exhaust
+ * memory on the café tablet. Kaio data lives in localStorage (single-digit
+ * MB on most devices, photos included), so 32 MiB is generous headroom for
+ * a legitimate backup while still bounding the parse.
+ */
+export const MAX_BACKUP_FILE_BYTES = 32 * 1024 * 1024;
+
+/**
+ * Throw (user-facing message) if `file` exceeds the import size cap.
+ * Callers MUST call this with the picked File before FileReader/JSON.parse.
+ */
+export function assertBackupFileSize(
+  file: { size: number },
+  maxBytes: number = MAX_BACKUP_FILE_BYTES,
+): void {
+  if (!file || typeof file.size !== 'number' || !Number.isFinite(file.size) || file.size < 0) {
+    throw invalid('it could not be read.');
+  }
+  if (file.size > maxBytes) {
+    throw invalid(
+      `it is too large (${(file.size / (1024 * 1024)).toFixed(1)} MB; ` +
+        `the limit is ${Math.round(maxBytes / (1024 * 1024))} MB). ` +
+        'Choose a Kaio backup file.',
+    );
+  }
+}
+
+/**
+ * Parse backup JSON text with the size cap enforced before JSON.parse
+ * (defence in depth for callers that already hold the text).
+ */
+export function parseBackupJsonText(raw: string): unknown {
+  if (typeof raw !== 'string') throw invalid('it could not be read.');
+  assertBackupFileSize({ size: new TextEncoder().encode(raw).length });
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    throw invalid('it is not a valid Kaio backup JSON.');
+  }
+}
+
 /** Parse an on/off flag from a backup ('1'/1/'0'/0); null if unrecognised. */
 function parseFlag(value: unknown): boolean | null {
   if (value === '1' || value === 1) return true;
   if (value === '0' || value === 0) return false;
   return null;
+}
+
+/* ---- M15 crash-subset sanitizers (re-audit 2026-12-27) ----
+ * Restore validation used to accept any "list of plain objects", so a
+ * crafted/corrupt backup could store e.g. `allergens: "Milk"` or a numeric
+ * `date` and crash the allergen register / guided queue at next open —
+ * with site-data clear (total loss) as the only recovery. The sanitizers
+ * below coerce/drop only the crash-prone fields of the known crash subset
+ * (menu/allergen lists, dated lists feeding the guided queue, closed
+ * days, diary). Every other field — photos included — is preserved
+ * exactly as stored, and legitimate old records pass through unchanged.
+ */
+
+const stringList = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+
+const stringOrEmpty = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+/** Keep string date-ish fields; drop non-string ones (record is kept). */
+const DATE_FIELDS = [
+  'date', 'periodStart', 'periodEnd', 'createdAt', 'expiryDate',
+  'signedAt', 'enteredAt', 'lastUpdated', 'purchaseDate', 'dueDate',
+] as const;
+
+function sanitizeDatedRecord(rec: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...rec };
+  for (const field of DATE_FIELDS) {
+    if (field in out && typeof out[field] !== 'string') delete out[field];
+  }
+  return out;
+}
+
+/** Lists whose records feed date logic (guided queue, pack, alerts). */
+const DATED_LIST_KEYS: ReadonlySet<string> = new Set([
+  STORAGE_KEYS.tempRecords,
+  STORAGE_KEYS.cleaningLog,
+  STORAGE_KEYS.maintenanceLog,
+  STORAGE_KEYS.trainingRecords,
+  STORAGE_KEYS.quizRecords,
+  STORAGE_KEYS.sicknessLog,
+  STORAGE_KEYS.deliveries,
+  STORAGE_KEYS.complaints,
+  STORAGE_KEYS.incidents,
+  STORAGE_KEYS.reviews,
+  STORAGE_KEYS.weeklyCookingChecks,
+  STORAGE_KEYS.weeklyCoolingChecks,
+  STORAGE_KEYS.calibrations,
+  STORAGE_KEYS.diaryMoves,
+  STORAGE_KEYS.correctiveActions,
+]);
+
+function sanitizeRecordList(key: string, value: Record<string, unknown>[]): unknown[] {
+  if (key === STORAGE_KEYS.closedDays) return sanitizeClosedRanges(value);
+  if (key === STORAGE_KEYS.menuItems) {
+    return value.map((rec, i) => ({
+      ...sanitizeDatedRecord(rec),
+      id: typeof rec.id === 'string' && rec.id ? rec.id : `restored-menu-${i}`,
+      name: stringOrEmpty(rec.name),
+      category: stringOrEmpty(rec.category),
+      notes: stringOrEmpty(rec.notes),
+      allergens: stringList(rec.allergens),
+    }));
+  }
+  if (key === STORAGE_KEYS.outsourcedProducts) {
+    return value.map((rec, i) => ({
+      ...sanitizeDatedRecord(rec),
+      id: typeof rec.id === 'string' && rec.id ? rec.id : `restored-outsourced-${i}`,
+      name: stringOrEmpty(rec.name),
+      supplier: stringOrEmpty(rec.supplier),
+      ingredients: stringOrEmpty(rec.ingredients),
+      notes: stringOrEmpty(rec.notes),
+      allergens: stringList(rec.allergens),
+      mayContain: stringList(rec.mayContain),
+      specSheetAvailable: rec.specSheetAvailable === true,
+      lastUpdated: stringOrEmpty(rec.lastUpdated),
+    }));
+  }
+  if (key === STORAGE_KEYS.tempUnits) {
+    // A unit without a string id or finite target range crashes/misleads
+    // the guided queue and pack; drop only those unusable units.
+    return value
+      .filter(
+        (rec) =>
+          typeof rec.id === 'string' && rec.id &&
+          typeof rec.minTemp === 'number' && Number.isFinite(rec.minTemp) &&
+          typeof rec.maxTemp === 'number' && Number.isFinite(rec.maxTemp),
+      )
+      .map((rec) => ({ ...rec, name: stringOrEmpty(rec.name) }));
+  }
+  if (key === STORAGE_KEYS.certificates) {
+    // Pack sorts by expiryDate and alerts parse it: both need strings.
+    return value
+      .filter((rec) => typeof rec.name === 'string' && typeof rec.expiryDate === 'string')
+      .map((rec) => sanitizeDatedRecord(rec));
+  }
+  if (DATED_LIST_KEYS.has(key)) return value.map(sanitizeDatedRecord);
+  return value;
+}
+
+function sanitizeRecordObject(key: string, value: Record<string, unknown>): unknown {
+  if (key === STORAGE_KEYS.diaryChecks) {
+    const out: Record<string, unknown> = {};
+    for (const [day, entry] of Object.entries(value)) {
+      if (!isPlainObject(entry)) continue;
+      const clean: Record<string, unknown> = { ...entry };
+      for (const field of ['openingChecks', 'closingChecks'] as const) {
+        if (field in clean) {
+          clean[field] = Array.isArray(clean[field])
+            ? (clean[field] as unknown[]).map((v) => v === true)
+            : [];
+        }
+      }
+      for (const field of ['notes', 'pestNotes', 'recorder'] as const) {
+        if (field in clean && typeof clean[field] !== 'string') delete clean[field];
+      }
+      out[day] = clean;
+    }
+    return out;
+  }
+  if (key === STORAGE_KEYS.guidedSnooze) {
+    const out: Record<string, string> = {};
+    for (const [id, day] of Object.entries(value)) {
+      if (typeof day === 'string') out[id] = day;
+    }
+    return out;
+  }
+  return value;
 }
 
 function serializeEntry(key: string, value: unknown): string {
@@ -277,7 +451,7 @@ function serializeEntry(key: string, value: unknown): string {
     if (!Array.isArray(value) || !value.every(isPlainObject)) {
       throw invalid(`"${key}" should be a list of records.`);
     }
-    return JSON.stringify(value);
+    return JSON.stringify(sanitizeRecordList(key, value));
   }
   if (STRING_LIST_KEYS.has(key)) {
     if (!Array.isArray(value) || !value.every((v) => typeof v === 'string')) {
@@ -295,7 +469,7 @@ function serializeEntry(key: string, value: unknown): string {
     if (!isPlainObject(value)) {
       throw invalid(`"${key}" should be a set of records.`);
     }
-    return JSON.stringify(value);
+    return JSON.stringify(sanitizeRecordObject(key, value));
   }
   if (key === STORAGE_KEYS.tempScreen) {
     if (typeof value !== 'string' || !TEMP_SCREENS.includes(value)) {
@@ -630,7 +804,15 @@ export function restoreBackup(data: unknown, options: RestoreOptions = {}): Rest
     );
   }
 
-  const notices: string[] = [];
+  // M5: a PIN session opened before the restore must not carry identity
+  // across it (local PINs are preserved, so it would otherwise stay
+  // deterministically valid against the restored data). Sign out; the
+  // next signed record needs a fresh PIN entry.
+  clearPinSession();
+
+  const notices: string[] = [
+    'You have been signed out of PIN sign-off — enter a PIN again to sign records.',
+  ];
   if (sensitive.pinKeysIgnored.length > 0) {
     notices.push(
       'PIN/credential data in the backup file was ignored — the PINs on this device are unchanged. ' +

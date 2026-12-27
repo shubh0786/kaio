@@ -26,6 +26,7 @@ import { expiryAlerts, loadCertificates } from '../lib/expiry';
 import { listCorrectiveActions } from '../lib/correctiveActions';
 import ExceptionBoard from './ExceptionBoard';
 import EscalationCard from './EscalationCard';
+import { BetaOdometer } from './BetaTransitions';
 
 /**
  * Last-7-days temperature-check completion (%) derived from the
@@ -310,7 +311,8 @@ export default function TodayHome({
               <ShieldCheck size={14} className="text-teal-300" /> Verifier readiness score
             </p>
             <p className="mt-1">
-              <span className="text-[42px] min-[430px]:text-5xl font-extrabold tracking-tight">{verifier.score}</span>
+              {/* Beta: digits roll; live: plain number, same class. */}
+              <BetaOdometer value={verifier.score} className="text-[42px] min-[430px]:text-5xl font-extrabold tracking-tight" />
               <span className="text-lg text-white/55 font-medium"> /100</span>
             </p>
             <div className="h-2 rounded-full overflow-hidden mt-2" style={{ background: 'rgba(255,255,255,0.14)' }}
@@ -483,7 +485,7 @@ export default function TodayHome({
         <div className="mb-4">
           <AlertBanner variant="info" title="Closed today — tasks paused" icon={CalendarOff}>
             No checks are due today and it won't count as missed.{' '}
-            <button onClick={() => { reopenDate(today); setClosedTick((t) => t + 1); }} className="underline font-semibold inline-flex min-h-11 items-center" style={{ color: 'inherit' }}>
+            <button onClick={() => { reopenDate(today, { who: recorder }); setClosedTick((t) => t + 1); }} className="underline font-semibold inline-flex min-h-11 items-center" style={{ color: 'inherit' }}>
               Undo — we're open
             </button>
           </AlertBanner>
@@ -491,7 +493,7 @@ export default function TodayHome({
       ) : (
         <div className="mb-4">
           <button
-            onClick={() => { addClosedRange(today, today); setClosedTick((t) => t + 1); }}
+            onClick={() => { addClosedRange(today, today, undefined, { who: recorder }); setClosedTick((t) => t + 1); }}
             className="text-xs font-semibold flex items-center gap-1.5 min-h-11 px-2 -ml-2 text-left leading-snug"
             style={{ color: 'var(--text-muted)' }}
           >

@@ -27,6 +27,9 @@ const betaTitlePlugin: Plugin = {
 }
 
 export default defineConfig({
+  // Build-time literal so beta-only design/transition branches fold away
+  // completely in live builds (dead-code eliminated, not just unused).
+  define: { __KAIO_BETA__: JSON.stringify(IS_BETA) },
   plugins: [
     react(),
     tailwindcss(),

@@ -32,13 +32,33 @@ interface DiaryEntryShape {
   openingChecks: boolean[]; closingChecks: boolean[];
 }
 
+/**
+ * M15 crash guards: stored lists may hold crafted/corrupt shapes (numeric
+ * `date`, non-object rows) from an old restore. The guided queue loads at
+ * app open, so nothing here may throw on shape — bad rows are skipped,
+ * never fatal.
+ */
+function plainList<T>(key: string): T[] {
+  const value = load<unknown>(key, []);
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (e): e is T => Boolean(e) && typeof e === 'object' && !Array.isArray(e),
+  );
+}
+
+const dateStr = (v: unknown): string | undefined =>
+  typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : undefined;
+
 /** True when any dated entry falls within `days` before (and incl.) `today`. */
-function doneWithin(entries: { date?: string }[], today: string, days: number): boolean {
+function doneWithin(entries: { date?: unknown }[], today: string, days: number): boolean {
+  if (!Array.isArray(entries)) return false;
   const start = new Date(`${today}T12:00:00`).getTime() - (days - 1) * 86400000;
+  const end = new Date(`${today}T12:00:00`).getTime();
   return entries.some((e) => {
-    if (!e.date) return false;
-    const t = new Date(`${e.date.slice(0, 10)}T12:00:00`).getTime();
-    return t >= start && t <= new Date(`${today}T12:00:00`).getTime();
+    const date = e && typeof e === 'object' ? dateStr(e.date) : undefined;
+    if (!date) return false;
+    const t = new Date(`${date}T12:00:00`).getTime();
+    return Number.isFinite(t) && t >= start && t <= end;
   });
 }
 
@@ -54,7 +74,7 @@ export function saveWalkOrder(ids: string[]): void {
 /** Due/review ids skipped today (see GuidedQueueInput.snoozedIds). */
 export function loadSnoozedIds(today: string): string[] {
   const snooze = load<Record<string, string>>(STORAGE_KEYS.guidedSnooze, {});
-  if (!snooze || typeof snooze !== 'object') return [];
+  if (!snooze || typeof snooze !== 'object' || Array.isArray(snooze)) return [];
   return Object.keys(snooze).filter((id) => snooze[id] === today);
 }
 
@@ -74,10 +94,14 @@ export function loadGuidedQueue(opts: { recheck?: boolean; now?: Date } = {}): L
   // Closed range, or a non-trading weekday from setup opening days.
   const closed = isClosedOn(today, loadClosedRanges(), loadWeeklyClosedRules()) || !isOpeningDay(today, setupConfig);
 
-  const units = load<Unit[]>(STORAGE_KEYS.tempUnits, []);
-  const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
-  const diaryAll = load<Record<string, DiaryEntryShape>>(STORAGE_KEYS.diaryChecks, {});
-  const cleaning = load<{ date: string; task?: string }[]>(STORAGE_KEYS.cleaningLog, []);
+  const units = plainList<Unit>(STORAGE_KEYS.tempUnits).filter((u) => typeof u.id === 'string');
+  const records = plainList<TemperatureRecord>(STORAGE_KEYS.tempRecords);
+  const diaryRaw = load<unknown>(STORAGE_KEYS.diaryChecks, {});
+  const diaryAll: Record<string, DiaryEntryShape> =
+    diaryRaw && typeof diaryRaw === 'object' && !Array.isArray(diaryRaw)
+      ? (diaryRaw as Record<string, DiaryEntryShape>)
+      : {};
+  const cleaning = plainList<{ date: string; task?: string }>(STORAGE_KEYS.cleaningLog);
 
   // Full due-queue extras (open/skip in Guided, never auto-completed).
   // Cooking/cooling/calibration/deep-clean follow the setup-generated
@@ -85,7 +109,7 @@ export function loadGuidedQueue(opts: { recheck?: boolean; now?: Date } = {}): L
   // are not nagged for processes they never said they do.
   const dueExtras: DueExtraInput[] = [];
   if (hasGeneratedTask(setupConfig, 'cooking') || hasGeneratedTask(setupConfig, 'reheating')) {
-    const checks = load<{ date: string }[]>(STORAGE_KEYS.weeklyCookingChecks, []);
+    const checks = plainList<{ date: string }>(STORAGE_KEYS.weeklyCookingChecks);
     const both = hasGeneratedTask(setupConfig, 'cooking') && hasGeneratedTask(setupConfig, 'reheating');
     dueExtras.push({
       id: 'due-cooking', dueKind: 'cooking',
@@ -96,7 +120,7 @@ export function loadGuidedQueue(opts: { recheck?: boolean; now?: Date } = {}): L
     });
   }
   if (hasGeneratedTask(setupConfig, 'cooling')) {
-    const checks = load<{ date: string }[]>(STORAGE_KEYS.weeklyCoolingChecks, []);
+    const checks = plainList<{ date: string }>(STORAGE_KEYS.weeklyCoolingChecks);
     dueExtras.push({
       id: 'due-cooling', dueKind: 'cooling',
       label: 'Cooling validation due',
@@ -106,7 +130,7 @@ export function loadGuidedQueue(opts: { recheck?: boolean; now?: Date } = {}): L
     });
   }
   if (hasGeneratedTask(setupConfig, 'calibration')) {
-    const calibrations = load<{ date: string }[]>(STORAGE_KEYS.calibrations, []);
+    const calibrations = plainList<{ date: string }>(STORAGE_KEYS.calibrations);
     dueExtras.push({
       id: 'due-calibration', dueKind: 'calibration',
       label: 'Thermometer calibration due',
@@ -116,7 +140,7 @@ export function loadGuidedQueue(opts: { recheck?: boolean; now?: Date } = {}): L
     });
   }
   if (hasGeneratedTask(setupConfig, 'cleaning-deep')) {
-    const deep = cleaning.filter((c) => /deep/i.test(c.task ?? ''));
+    const deep = cleaning.filter((c) => /deep/i.test(typeof c.task === 'string' ? c.task : ''));
     dueExtras.push({
       id: 'due-cleaning-deep', dueKind: 'cleaning-deep',
       label: 'Weekly deep clean due',
@@ -139,7 +163,10 @@ export function loadGuidedQueue(opts: { recheck?: boolean; now?: Date } = {}): L
   }
   // Certificate / training / registration expiry: one queue item per
   // expired or expiring-within-30-days certificate, most urgent first.
-  for (const info of expiryAlerts(loadCertificates(), today)) {
+  const certs = loadCertificates().filter(
+    (c) => typeof c?.name === 'string' && typeof c?.expiryDate === 'string',
+  );
+  for (const info of expiryAlerts(certs, today)) {
     dueExtras.push({
       id: `due-expiry-${info.cert.id}`, dueKind: 'expiry',
       label: info.state === 'expired' ? 'Certificate expired' : 'Certificate expiring soon',
@@ -150,14 +177,15 @@ export function loadGuidedQueue(opts: { recheck?: boolean; now?: Date } = {}): L
   }
 
   // 4-week review anchor (same rule as Today).
-  const reviews = load<{ periodEnd?: string; date?: string }[]>(STORAGE_KEYS.reviews, []);
+  const reviews = plainList<{ periodEnd?: unknown; date?: unknown }>(STORAGE_KEYS.reviews);
   let reviewDaysOverdue: number | undefined;
+  const lastReview = reviews[reviews.length - 1];
   const reviewAnchor = reviews.length > 0
-    ? reviews[reviews.length - 1].periodEnd || reviews[reviews.length - 1].date
-    : hasGeneratedTask(setupConfig, 'review') ? setupConfig!.generatedAt.slice(0, 10) : undefined;
+    ? dateStr(lastReview.periodEnd) || dateStr(lastReview.date)
+    : hasGeneratedTask(setupConfig, 'review') ? dateStr(setupConfig!.generatedAt) : undefined;
   if (reviewAnchor) {
     reviewDaysOverdue = Math.floor(
-      (new Date(`${today}T12:00:00`).getTime() - new Date(`${reviewAnchor.slice(0, 10)}T12:00:00`).getTime()) / 86400000,
+      (new Date(`${today}T12:00:00`).getTime() - new Date(`${reviewAnchor}T12:00:00`).getTime()) / 86400000,
     );
   }
 
@@ -165,7 +193,14 @@ export function loadGuidedQueue(opts: { recheck?: boolean; now?: Date } = {}): L
   const queue = buildGuidedQueue({
     units,
     records,
-    diary: diaryAll[today],
+    diary: (() => {
+      const entry = diaryAll[today];
+      if (!entry || typeof entry !== 'object') return undefined;
+      return {
+        openingChecks: Array.isArray(entry.openingChecks) ? entry.openingChecks.map((v) => v === true) : [],
+        closingChecks: Array.isArray(entry.closingChecks) ? entry.closingChecks.map((v) => v === true) : [],
+      };
+    })(),
     cleaningToday: cleaning.filter((c) => c.date === today).length,
     reviewDaysOverdue,
     date: today,

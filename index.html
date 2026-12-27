@@ -2,6 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- L5 meta-CSP (enforcing, conservative): same-origin app/PWA + Google
+         Fonts only; photos/exports via data:/blob:. 'unsafe-inline' is kept
+         for script/style because index.html carries an inline hash-routing
+         bootstrap and the UI uses inline styles — tightening script-src to
+         a hash is a follow-up once it can be browser-verified (and dev HMR
+         injects inline scripts). frame-ancestors/clickjacking cannot be set
+         via meta and still needs a response header from the host. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; manifest-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <link rel="icon" type="image/svg+xml" href="kaio-icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0a5e5e" />

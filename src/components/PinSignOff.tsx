@@ -3,7 +3,7 @@ import { ShieldCheck, Delete } from 'lucide-react';
 import { Card } from './ui/Card';
 import { Button } from './ui/Button';
 import {
-  getPinLockoutRemainingMs, listStaffPins, pinLockoutMessage, pinSessionMinutes,
+  getPinLockoutRemainingMs, isOrphanPinId, listStaffPins, pinLockoutMessage, pinSessionMinutes,
   pinSessionSignOff, signOffWithPin, staffPinScope, type SignOff,
 } from '../lib/pinAuth';
 
@@ -31,7 +31,7 @@ export default function PinSignOff({
   onCancel: () => void;
   forcePrompt?: boolean;
 }) {
-  const pins = listStaffPins();
+  const pins = listStaffPins().filter((p) => !isOrphanPinId(p.staffId)); // M3: deleted staff not offered
   const [staffId, setStaffId] = useState(pins[0]?.staffId ?? '');
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');

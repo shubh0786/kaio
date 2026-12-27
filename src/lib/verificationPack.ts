@@ -3,7 +3,8 @@ import { load, loadStr } from './storage';
 import { STORAGE_KEYS } from './storageKeys';
 import { loadPdfTools, lastAutoTableY, addDetailTable, type PdfDoc } from './exportPdf';
 import { filterAuditTrail, listAuditTrail, auditModuleLabel, type AuditEntry } from './auditTrail';
-import { closedDatesBetween, isClosedDay, loadClosedRanges } from './closedDays';
+import { closedDatesBetween, isClosedDay, loadClosedRanges, type ClosedRange } from './closedDays';
+import { isOpeningDay, loadSetupConfig } from './setupConfig';
 import { listCorrectiveActions } from './correctiveActions';
 import { loadCertificates, CATEGORY_LABELS, expiryInfo } from './expiry';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
@@ -33,8 +34,11 @@ export interface VerificationPack {
   sections: PackSection[];
   /** Per-section record detail, in display order; empty sections omitted. */
   details: PackDetailTable[];
+  /** Uncapped (M12): every missing day, formatted for display. */
   missingDays: string[];
   closedDays: string[];
+  /** Closed ranges overlapping the period, with declared-at (M13). */
+  closedRanges?: ClosedRange[];
   auditEntries: AuditEntry[];
   correctiveActions: number;
   reviewsOverdue: number;
@@ -61,12 +65,13 @@ export const PACK_ROW_CAPS = {
   calibration: 200,
   reviews: 60,
   allergens: 200,
+  closed: 200,
   audit: 200,
 } as const;
 
 /** Local calendar date (yyyy-MM-dd) for a date or datetime string. */
 function datePart(dateStr: string | undefined): string {
-  if (!dateStr) return '';
+  if (typeof dateStr !== 'string' || !dateStr) return '';
   if (dateStr.length <= 10) return dateStr;
   const d = parseISO(dateStr);
   return isValid(d) ? format(d, 'yyyy-MM-dd') : dateStr.slice(0, 10);
@@ -91,7 +96,7 @@ function fmtDateTime(dateStr: string | undefined): string {
 
 /** Keep one runaway note from producing a page-long table cell. */
 function clip(text: string | undefined, max = 400): string {
-  const t = (text || '').trim();
+  const t = (typeof text === 'string' ? text : '').trim();
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 }
 
@@ -165,48 +170,128 @@ interface Review {
 }
 interface MenuItem { name: string; category?: string; allergens?: string[]; notes?: string }
 
+/** Load a record list, dropping non-object rows (M15 shape guard). */
+function rows<T>(key: string): T[] {
+  const value = load<unknown>(key, []);
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (r): r is T => Boolean(r) && typeof r === 'object' && !Array.isArray(r),
+  );
+}
+
+export interface MissingDaysInput {
+  from: string;
+  to: string;
+  /** yyyy-MM-dd; future days are never missing. */
+  today: string;
+  closedRanges: ClosedRange[];
+  /** Equipment units expected to have a temperature each open day. */
+  unitIds: string[];
+  tempRecords: { unitId?: unknown; date?: unknown; temperature?: unknown }[];
+  diary: Record<string, DiaryEntry | undefined>;
+  /** Whether a daily diary entry is expected (setup-generated or legacy). */
+  diaryExpected: boolean;
+  /** Non-trading weekdays from setup; default: every day trades. */
+  isOpenDay?: (date: string) => boolean;
+}
+
+/**
+ * M12 expected-checks missing logic (re-audit 2026-12-27). A day counts
+ * as missing when an EXPECTED check is incomplete — not merely when no
+ * record exists. Previously any single (even blank) temperature record or
+ * diary key cleared the whole day, and the count was capped at 60.
+ * Expected: a non-blank temperature for every configured unit, and a
+ * diary entry with at least one opening and one closing check done.
+ * Closed and non-trading days are excluded; the result is uncapped.
+ */
+export function computeMissingDays(input: MissingDaysInput): string[] {
+  const { from, to, today, closedRanges, unitIds, tempRecords, diary, diaryExpected } = input;
+  const isOpenDay = input.isOpenDay ?? (() => true);
+  const tempsExpected = unitIds.length > 0;
+  if (!tempsExpected && !diaryExpected) return [];
+
+  const recordedUnitsByDay = new Map<string, Set<string>>();
+  for (const r of tempRecords) {
+    if (!r || typeof r !== 'object') continue;
+    const day = datePart(typeof r.date === 'string' ? r.date : undefined);
+    const temp = typeof r.temperature === 'string' || typeof r.temperature === 'number'
+      ? String(r.temperature).trim()
+      : '';
+    if (!day || !temp || typeof r.unitId !== 'string') continue;
+    const set = recordedUnitsByDay.get(day) ?? new Set<string>();
+    set.add(r.unitId);
+    recordedUnitsByDay.set(day, set);
+  }
+
+  const missing: string[] = [];
+  let cur = parseISO(from);
+  const end = parseISO(to);
+  if (!isValid(cur) || !isValid(end)) return [];
+  while (cur <= end) {
+    const day = format(cur, 'yyyy-MM-dd');
+    if (day <= today && isOpenDay(day) && !isClosedDay(day, closedRanges)) {
+      const tempsDone = !tempsExpected ||
+        unitIds.every((id) => recordedUnitsByDay.get(day)?.has(id));
+      const entry = diary[day];
+      const diaryDone = !diaryExpected || Boolean(
+        entry &&
+        Array.isArray(entry.openingChecks) && entry.openingChecks.some(Boolean) &&
+        Array.isArray(entry.closingChecks) && entry.closingChecks.some(Boolean),
+      );
+      if (!tempsDone || !diaryDone) missing.push(day);
+    }
+    cur = new Date(cur.getTime() + 86400000);
+    if (missing.length > 3660) break; // safety, mirrors datesBetween
+  }
+  return missing;
+}
+
 export function gatherPack(from: string, to: string): VerificationPack {
   // Venue title is stored as a plain string (saveStr), not JSON.
   const rawTitle = loadStr(STORAGE_KEYS.venueTitle).trim();
   const business = (rawTitle.startsWith('"') ? load<string>(STORAGE_KEYS.venueTitle, rawTitle) : rawTitle) || 'Kaio venue';
 
-  const tempRecords = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
+  const tempRecords = rows<TemperatureRecord>(STORAGE_KEYS.tempRecords);
   const tempIn = tempRecords.filter((r) => inRange(r.date, from, to)).sort(byDate((r) => r.date));
-  const units = load<Unit[]>(STORAGE_KEYS.tempUnits, []);
+  const units = rows<Unit>(STORAGE_KEYS.tempUnits).filter((u) => typeof u.id === 'string');
   const unitById = new Map(units.map((u) => [u.id, u]));
 
-  const cleaning = load<CleaningEntry[]>(STORAGE_KEYS.cleaningLog, []);
+  const cleaning = rows<CleaningEntry>(STORAGE_KEYS.cleaningLog);
   const cleaningIn = cleaning.filter((c) => inRange(c.date, from, to)).sort(byDate((c) => c.date));
-  const maintenance = load<MaintenanceEntry[]>(STORAGE_KEYS.maintenanceLog, []);
+  const maintenance = rows<MaintenanceEntry>(STORAGE_KEYS.maintenanceLog);
   const maintenanceIn = maintenance.filter((m) => inRange(m.date, from, to)).sort(byDate((m) => m.date));
 
-  const diary = load<Record<string, DiaryEntry>>(STORAGE_KEYS.diaryChecks, {});
+  const diaryRaw = load<unknown>(STORAGE_KEYS.diaryChecks, {});
+  const diary: Record<string, DiaryEntry> =
+    diaryRaw && typeof diaryRaw === 'object' && !Array.isArray(diaryRaw)
+      ? (diaryRaw as Record<string, DiaryEntry>)
+      : {};
   const diaryDays = Object.keys(diary).filter((d) => inRange(d, from, to)).sort();
 
-  const training = load<TrainingRecord[]>(STORAGE_KEYS.trainingRecords, []);
+  const training = rows<TrainingRecord>(STORAGE_KEYS.trainingRecords);
   const trainingIn = training.filter((t) => inRange(t.date, from, to)).sort(byDate((t) => t.date));
 
-  const deliveries = load<DeliveryRecord[]>(STORAGE_KEYS.deliveries, []);
+  const deliveries = rows<DeliveryRecord>(STORAGE_KEYS.deliveries);
   const deliveriesIn = deliveries.filter((d) => inRange(d.date, from, to)).sort(byDate((d) => d.date));
   const receiving = listChompRecords<ReceivingSendingRecord>('receivingSending')
     .filter((r) => inRange(r.date, from, to)).sort(byDate((r) => r.date));
-  const suppliers = load<Supplier[]>(STORAGE_KEYS.suppliers, []);
+  const suppliers = rows<Supplier>(STORAGE_KEYS.suppliers);
   const supplierById = new Map(suppliers.map((s) => [s.id, s]));
 
-  const menuItems = load<MenuItem[]>(STORAGE_KEYS.menuItems, []);
+  const menuItems = rows<MenuItem>(STORAGE_KEYS.menuItems);
 
-  const incidents = load<Incident[]>(STORAGE_KEYS.incidents, []);
+  const incidents = rows<Incident>(STORAGE_KEYS.incidents);
   const incidentsIn = incidents.filter((i) => inRange(i.date, from, to)).sort(byDate((i) => i.date));
 
-  const complaints = load<Complaint[]>(STORAGE_KEYS.complaints, []);
+  const complaints = rows<Complaint>(STORAGE_KEYS.complaints);
   const complaintsIn = complaints
     .filter((c) => inRange(c.createdAt || c.date, from, to))
     .sort(byDate((c) => c.createdAt || c.date));
 
-  const calibrations = load<CalibrationRecord[]>(STORAGE_KEYS.calibrations, []);
+  const calibrations = rows<CalibrationRecord>(STORAGE_KEYS.calibrations);
   const calIn = calibrations.filter((c) => inRange(c.date, from, to)).sort(byDate((c) => c.date));
 
-  const reviews = load<Review[]>(STORAGE_KEYS.reviews, []);
+  const reviews = rows<Review>(STORAGE_KEYS.reviews);
   const reviewsIn = reviews
     .filter((r) => inRange(r.periodEnd || r.date, from, to))
     .sort(byDate((r) => r.periodEnd || r.date));
@@ -215,7 +300,9 @@ export function gatherPack(from: string, to: string): VerificationPack {
     return days > 28;
   }).length;
 
-  const certificates = [...loadCertificates()].sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
+  const certificates = loadCertificates()
+    .filter((c) => typeof c?.name === 'string' && typeof c?.expiryDate === 'string')
+    .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
 
   // --- Corrective actions: dedicated records plus actions embedded in
   // other records. A temperature record's embedded text is a copy of the
@@ -269,8 +356,9 @@ export function gatherPack(from: string, to: string): VerificationPack {
   const correctiveActions = correctiveRows.length;
 
   const auditIn = filterAuditTrail(listAuditTrail(), {}).filter((e) => inRange(e.at, from, to));
-  const closedRanges = loadClosedRanges();
-  const closedDays = closedDatesBetween(from, to, closedRanges).map((d) => format(parseISO(d), 'd MMM yyyy'));
+  const closedRangesAll = loadClosedRanges();
+  const closedRanges = closedRangesAll.filter((r) => r.from <= to && r.to >= from);
+  const closedDays = closedDatesBetween(from, to, closedRangesAll).map((d) => format(parseISO(d), 'd MMM yyyy'));
 
   const sections: PackSection[] = [
     { id: 'temps', label: 'Temperature logs', count: tempIn.length, detail: `${units.length} equipment units` },
@@ -291,8 +379,10 @@ export function gatherPack(from: string, to: string): VerificationPack {
 
   // --- Detail tables -------------------------------------------------------
   const today = format(new Date(), 'yyyy-MM-dd');
-  const checkCount = (checks: boolean[] | undefined, fallbackTotal: number) =>
-    `${(checks || []).filter(Boolean).length}/${checks?.length || fallbackTotal}`;
+  const checkCount = (checks: boolean[] | undefined, fallbackTotal: number) => {
+    const list = Array.isArray(checks) ? checks : [];
+    return `${list.filter(Boolean).length}/${list.length || fallbackTotal}`;
+  };
 
   const details = [
     detailTable('temps', 'Temperature logs',
@@ -457,7 +547,16 @@ export function gatherPack(from: string, to: string): VerificationPack {
       ['Menu item', 'Category', 'Allergens', 'Notes'],
       [...menuItems]
         .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
-        .map((m) => [m.name || '—', m.category || '—', (m.allergens || []).join(', ') || 'None recorded', clip(m.notes)])),
+        .map((m) => [typeof m.name === 'string' && m.name ? m.name : '—', typeof m.category === 'string' ? m.category : '—', (Array.isArray(m.allergens) ? m.allergens.filter((a) => typeof a === 'string') : []).join(', ') || 'None recorded', clip(m.notes)])),
+    // M13: closed periods with when each closure was declared, so a
+    // retrospective declaration is visible to the verifier.
+    detailTable('closed', 'Closed days (declared)',
+      ['Closed period', 'Reason', 'Declared'],
+      closedRanges.map((r) => [
+        r.from === r.to ? fmtDate(r.from) : `${fmtDate(r.from)} – ${fmtDate(r.to)}`,
+        clip(r.note) || '—',
+        r.declaredAt ? fmtDateTime(r.declaredAt) : 'Not recorded (declared before tracking)',
+      ])),
     // Audit trail is newest-first; reverse to chronological so the shared
     // cap keeps the most recent entries, then present newest first again.
     (() => {
@@ -476,23 +575,26 @@ export function gatherPack(from: string, to: string): VerificationPack {
     })(),
   ].filter((t): t is PackDetailTable => t !== null);
 
-  // Missing days: days in range with no temp record AND no diary entry
-  const allDays: string[] = [];
-  let cur = parseISO(from);
-  const end = parseISO(to);
-  while (cur <= end) {
-    const ds = format(cur, 'yyyy-MM-dd');
-    const hasTemp = tempIn.some((r) => r.date === ds);
-    const hasDiary = diaryDays.includes(ds);
-    if (!hasTemp && !hasDiary && !isClosedDay(ds, closedRanges)) allDays.push(format(cur, 'd MMM yyyy'));
-    cur = new Date(cur.getTime() + 86400000);
-  }
-  const missingDays = allDays.slice(0, 60);
+  // M12: uncapped missing days by expected checks (see computeMissingDays).
+  const setupConfig = loadSetupConfig();
+  const diaryExpected = !setupConfig ||
+    setupConfig.generatedTasks.some((t) => t?.kind === 'diary');
+  const missingDays = computeMissingDays({
+    from,
+    to,
+    today,
+    closedRanges: closedRangesAll,
+    unitIds: units.map((u) => u.id),
+    tempRecords,
+    diary,
+    diaryExpected,
+    isOpenDay: (day) => isOpeningDay(day, setupConfig),
+  }).map((d) => format(parseISO(d), 'd MMM yyyy'));
 
   const totalRecords = sections.reduce((s, x) => s + x.count, 0);
 
   return {
-    business, from, to, sections, details, missingDays, closedDays,
+    business, from, to, sections, details, missingDays, closedDays, closedRanges,
     auditEntries: auditIn, correctiveActions, reviewsOverdue, totalRecords,
   };
 }

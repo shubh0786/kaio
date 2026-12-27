@@ -107,8 +107,8 @@ export default function VerifyHome({ onOpen }: { onOpen?: (tab: Tab) => void }) 
 
           {pack.missingDays.length > 0 && (
             <div className="mb-4 min-w-0 break-words">
-              <AlertBanner variant="warning" title={`${pack.missingDays.length} day${pack.missingDays.length > 1 ? 's' : ''} with no records`} icon={AlertTriangle}>
-                No temperature or diary records on: {pack.missingDays.slice(0, 5).join(', ')}{pack.missingDays.length > 5 ? '…' : ''}
+              <AlertBanner variant="warning" title={`${pack.missingDays.length} day${pack.missingDays.length > 1 ? 's' : ''} with missing expected checks`} icon={AlertTriangle}>
+                Missing expected temperature/diary checks on: {pack.missingDays.slice(0, 5).join(', ')}{pack.missingDays.length > 5 ? '…' : ''}
               </AlertBanner>
             </div>
           )}

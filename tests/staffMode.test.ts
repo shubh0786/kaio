@@ -45,9 +45,9 @@ test('optional manager PIN gates exiting staff mode', async () => {
   assert.equal(hasManagerPin(), false);
   assert.equal(await verifyManagerPin('0000'), true); // no PIN set
   assert.equal(await setManagerPin('12'), false); // invalid
-  assert.equal(await setManagerPin('1234'), true);
+  assert.equal(await setManagerPin('7391'), true);
   assert.equal(hasManagerPin(), true);
-  assert.equal(await verifyManagerPin('1234'), true);
+  assert.equal(await verifyManagerPin('7391'), true);
   assert.equal(await verifyManagerPin('9999'), false);
   removeManagerPin();
   assert.equal(hasManagerPin(), false);

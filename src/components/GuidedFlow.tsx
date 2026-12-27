@@ -9,8 +9,9 @@ import { STORAGE_KEYS } from '../lib/storageKeys';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
 import { saveGridEntries } from '../lib/chillerGrid';
 import { correctiveSummary } from '../lib/correctiveActions';
-import { pinsEnabled, pinSessionSignOff, unsignedSignOff, type SignOff } from '../lib/pinAuth';
-import { appendAudit } from '../lib/auditTrail';
+import type { SignOff } from '../lib/pinAuth';
+import { appendAuditChecked, revalidateSignOff } from '../lib/auditTrail';
+import { toast } from '../lib/toast';
 import { buildTodayTasks, computeCompliance } from '../lib/todayTasks';
 import {
   guidedProgress, nextGuidedIndex, summariseGuided, moveWalkOrder,
@@ -25,9 +26,11 @@ import { Button } from './ui/Button';
 import { AlertBanner } from './ui/AlertBanner';
 import CorrectiveActionScreen from './CorrectiveActionScreen';
 import PinSignOff from './PinSignOff';
+import StaffLockBar from './StaffLockBar';
 import VoiceTempButton from './VoiceTempButton';
 import TempChips from './TempChips';
 import EmptyState from './EmptyState';
+import { BetaDrawCheck } from './BetaTransitions';
 import { photoForUnitName } from '../lib/kaioPhotos';
 import '../styles/guided.css';
 
@@ -114,6 +117,12 @@ export default function GuidedFlow({
   const [index, setIndex] = useState(0);
   const [results, setResults] = useState<GuidedResult[]>([]);
   const [signOff, setSignOff] = useState<SignOff | null>(null);
+  // "Ask every time" mode: a just-entered PIN stamp signs one save only.
+  const [signOffConsumed, setSignOffConsumed] = useState(false);
+  const [pinTitle, setPinTitle] = useState('Sign in for guided checks');
+  // What to do after a mid-flow PIN re-prompt: start the pending queue,
+  // resume the current item, or finish the corrective-action save.
+  const pinResume = useRef<'begin' | 'flow' | 'corrective-done'>('begin');
   const [flash, setFlash] = useState<string | null>(null);
   // Slide direction for the card animation only (advance = fwd, undo = back).
   const [dir, setDir] = useState<'fwd' | 'back'>('fwd');
@@ -135,6 +144,7 @@ export default function GuidedFlow({
 
   const begin = (so: SignOff, queueItems: GuidedItem[]) => {
     setSignOff(so);
+    setSignOffConsumed(false);
     setItems(queueItems);
     setIndex(0);
     setResults([]);
@@ -145,28 +155,58 @@ export default function GuidedFlow({
   };
 
   /**
-   * Zero-nav entry: straight into the queue. PIN only when enabled and
-   * there is no live PIN session; an existing sign-off (run-again /
-   * re-check in the same visit) is reused without re-asking.
+   * Zero-nav entry: straight into the queue. The captured sign-off is
+   * revalidated on every start/restart (M4) — expiry, lock, PIN removal
+   * or the absolute session cap force a fresh PIN instead of reusing a
+   * stale identity from an earlier run or a long-lived summary screen.
    */
   const beginQueue = (lq: LoadedGuidedQueue, existing?: SignOff | null) => {
     const queueItems = scoped(lq);
+    const check = revalidateSignOff(existing ?? signOff, recorder, {
+      allowFreshStamp: !signOffConsumed,
+    });
     if (!queueItems.length) {
+      if (check.ok) setSignOff(check.signOff);
       setItems([]);
       setIndex(0);
       setStay(false);
       setPhase('summary');
       return;
     }
-    if (existing) { begin(existing, queueItems); return; }
-    if (pinsEnabled()) {
-      const session = pinSessionSignOff();
-      if (session) { begin(session, queueItems); return; }
-      pendingItems.current = queueItems;
-      setPhase('pin');
-      return;
+    if (check.ok) { begin(check.signOff, queueItems); return; }
+    pendingItems.current = queueItems;
+    pinResume.current = 'begin';
+    setPinTitle('Sign in for guided checks');
+    setPhase('pin');
+  };
+
+  /**
+   * Revalidate identity before a save (M4). Returns a fresh stamp to sign
+   * with, or null after routing to the PIN prompt — the save does not
+   * happen and the current item stays put, so nothing is recorded under
+   * an expired/removed/locked identity.
+   */
+  const ensureSignOff = (resume: 'flow' | 'corrective-done'): SignOff | null => {
+    const check = revalidateSignOff(signOff, recorder, {
+      allowFreshStamp: !signOffConsumed,
+    });
+    if (check.ok) {
+      setSignOff(check.signOff);
+      return check.signOff;
     }
-    begin(unsignedSignOff(recorder), queueItems);
+    pinResume.current = resume;
+    setPinTitle('Sign in again to continue');
+    setPhase('pin');
+    return null;
+  };
+
+  /** Lock/switch mid-flow: queue and progress stay, identity does not. */
+  const lockMidFlow = () => {
+    setSignOff(null);
+    setSignOffConsumed(true);
+    pinResume.current = 'flow';
+    setPinTitle('Sign in for guided checks');
+    setPhase('pin');
   };
 
   const restart = (nextRecheck: boolean) => {
@@ -230,8 +270,12 @@ export default function GuidedFlow({
 
   /** Tap a temperature: save immediately, then auto-advance (or pause for corrective). */
   const tapTemp = (unit: Unit, temperature: number) => {
-    if (!signOff || flash) return;
-    const { failed } = saveGridEntries([{ unit, temperature }], today, signOff);
+    if (flash) return;
+    const so = ensureSignOff('flow');
+    if (!so) return;
+    const { failed, persisted } = saveGridEntries([{ unit, temperature }], today, so);
+    if (!persisted) return; // surfaced by saveGridEntries; stay on this item
+    setSignOffConsumed(true);
     const ok = failed.length === 0;
     const result: GuidedResult = {
       itemId: `temp-${unit.id}`,
@@ -249,10 +293,10 @@ export default function GuidedFlow({
     advance(result, `${unit.name} ${temperature.toFixed(1)}°C saved`);
   };
 
-  const handleCorrectiveDone = () => {
+  const applyCorrectiveDone = () => {
     if (current?.kind === 'temp') {
       const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
-      save(
+      const saved = save(
         STORAGE_KEYS.tempRecords,
         records.map((r) =>
           r.unitId === current.unit.id && r.date === today
@@ -260,7 +304,11 @@ export default function GuidedFlow({
             : r,
         ),
       );
+      if (!saved) {
+        toast.error('The corrective action summary could not be saved on this device. Ask a manager to download a backup export and free up space.', { duration: 8000 });
+      }
     }
+    setSignOffConsumed(true);
     setDir('fwd');
     setPhase('flow');
     const next = nextGuidedIndex(index, items.length);
@@ -271,6 +319,12 @@ export default function GuidedFlow({
     } else {
       setIndex(next);
     }
+  };
+
+  /** Corrective completion is a save too: revalidate before attaching it. */
+  const handleCorrectiveDone = () => {
+    if (!ensureSignOff('corrective-done')) return;
+    applyCorrectiveDone();
   };
 
   const skip = () => {
@@ -297,26 +351,34 @@ export default function GuidedFlow({
   };
 
   const diaryYes = (item: Extract<GuidedItem, { kind: 'diary' }>) => {
+    const so = ensureSignOff('flow');
+    if (!so) return;
     const all = load<Record<string, DiaryEntryShape>>(STORAGE_KEYS.diaryChecks, {});
     const existed = Boolean(all[today]);
     const entry: DiaryEntryShape = all[today] ?? {
       openingChecks: [false, false, false],
       closingChecks: [false, false, false, false, false],
       notes: '', weeklyCleaningDone: false, weeklyMaintenanceDone: false,
-      pestActivity: false, pestNotes: '', recorder: signOff?.staffName || recorder,
+      pestActivity: false, pestNotes: '', recorder: so.staffName || recorder,
     };
     const key = item.phase === 'opening' ? 'openingChecks' : 'closingChecks';
     const sectionLength = item.phase === 'opening' ? 3 : 5;
     const checks = Array.from({ length: sectionLength }, (_, i) => entry[key]?.[i] ?? false);
     const alreadyChecked = checks[item.index];
     checks[item.index] = true;
-    all[today] = { ...entry, [key]: checks, recorder: signOff?.staffName || recorder };
-    save(STORAGE_KEYS.diaryChecks, all);
+    all[today] = { ...entry, [key]: checks, recorder: so.staffName || recorder };
+    // Record first, audit second, both checked (M14): never audit a
+    // diary check that was not persisted, and don't advance on failure.
+    if (!save(STORAGE_KEYS.diaryChecks, all)) {
+      toast.error('Diary check could not be saved on this device — nothing was recorded. Ask a manager to download a backup export and free up space, then try again.', { duration: 8000 });
+      return;
+    }
+    setSignOffConsumed(true);
     // Back/undo then re-tapping Yes re-saves the same check — don't log it twice.
     if (!alreadyChecked) {
       const sectionComplete = checks.every(Boolean);
-      appendAudit(
-        signOff ?? unsignedSignOff(recorder),
+      appendAuditChecked(
+        so,
         'diary',
         today,
         sectionComplete ? 'complete' : existed ? 'edit' : 'create',
@@ -328,6 +390,8 @@ export default function GuidedFlow({
   };
 
   const cleaningYes = () => {
+    const so = ensureSignOff('flow');
+    if (!so) return;
     const log = load<CleaningEntry[]>(STORAGE_KEYS.cleaningLog, []);
     const task = 'Daily cleaning (guided checks)';
     // Back/undo then re-tapping Yes must not add a second cleaning entry
@@ -337,17 +401,22 @@ export default function GuidedFlow({
         id: crypto.randomUUID(),
         date: today,
         task,
-        cleanedBy: signOff?.staffName || recorder,
+        cleanedBy: so.staffName || recorder,
       };
-      save(STORAGE_KEYS.cleaningLog, [entry, ...log]);
-      appendAudit(
-        signOff ?? unsignedSignOff(recorder),
+      // Record first, audit second, both checked (M14).
+      if (!save(STORAGE_KEYS.cleaningLog, [entry, ...log])) {
+        toast.error('Cleaning could not be saved on this device — nothing was recorded. Ask a manager to download a backup export and free up space, then try again.', { duration: 8000 });
+        return;
+      }
+      appendAuditChecked(
+        so,
         'cleaning',
         entry.id,
         'complete',
         `Cleaning completed: ${task} (${today}, cleaned by ${entry.cleanedBy || 'not recorded'})`,
       );
     }
+    setSignOffConsumed(true);
     advance({ itemId: 'cleaning', kind: 'cleaning', label: 'Cleaning', outcome: 'done' }, 'Cleaning saved');
   };
 
@@ -377,12 +446,25 @@ export default function GuidedFlow({
     );
   }
 
-  // ---- PIN once at session start (skipped with a live PIN session) ----
+  // ---- PIN at session start, and again whenever revalidation fails ----
+  // forcePrompt: routing here means a PIN must actually be entered; a
+  // session that is expired/locked/over-cap must not auto-sign through.
   if (phase === 'pin') {
     return wrap(
       <PinSignOff
-        title="Sign in for guided checks"
-        onSigned={(so) => begin(so, pendingItems.current)}
+        title={pinTitle}
+        forcePrompt
+        onSigned={(so) => {
+          setSignOff(so);
+          setSignOffConsumed(false);
+          if (pinResume.current === 'begin') {
+            begin(so, pendingItems.current);
+          } else if (pinResume.current === 'corrective-done') {
+            applyCorrectiveDone();
+          } else {
+            setPhase('flow');
+          }
+        }}
         onCancel={onDone}
       />,
     );
@@ -423,6 +505,10 @@ export default function GuidedFlow({
     const mins = Math.floor(elapsed / 60);
     const secs = elapsed % 60;
     return wrap(
+      <>
+      {/* Identity stays visible on the summary too: lock/switch here, and
+          Check again revalidates before signing anything else (M4). */}
+      <StaffLockBar className="mb-3" onLock={() => setSignOffConsumed(true)} />
       <Card size="lg" className="g-summary-enter overflow-hidden min-w-0 max-w-full">
         <div className="flex flex-col items-center text-center gap-3 py-4">
           <span className="g-celebrate">
@@ -441,9 +527,16 @@ export default function GuidedFlow({
                 }}
               />
             ))}
-            <span className="completed-check g-celebrate-badge" style={{ width: 56, height: 56, background: '#22c55e' }}>
-              <PartyPopper size={28} color="#fff" />
-            </span>
+            {/* Beta: checkmark draws in the badge's 56px box; live: PartyPopper badge unchanged. */}
+            <BetaDrawCheck
+              size={56}
+              colour="#22c55e"
+              fallback={(
+                <span className="completed-check g-celebrate-badge" style={{ width: 56, height: 56, background: '#22c55e' }}>
+                  <PartyPopper size={28} color="#fff" />
+                </span>
+              )}
+            />
           </span>
           <h2 className="text-xl font-semibold leading-tight break-words max-w-full" style={{ color: 'var(--text)' }}>
             {results.length === 0 ? 'All done today' : s.skipped === 0 ? 'All done!' : 'Guided checks finished'}
@@ -544,7 +637,8 @@ export default function GuidedFlow({
             </div>
           </details>
         )}
-      </Card>,
+      </Card>
+      </>,
     );
   }
 
@@ -553,6 +647,12 @@ export default function GuidedFlow({
 
   return wrap(
     <div>
+      {/* Signed-in identity + lock/switch always visible in the header (M4). */}
+      <StaffLockBar
+        className="mb-2"
+        signOff={signOffConsumed ? null : signOff}
+        onLock={lockMidFlow}
+      />
       <div className="flex items-center justify-between gap-1 min-w-0 mb-1">
         <button
           type="button"
@@ -728,10 +828,17 @@ export default function GuidedFlow({
         <div className="g-saved-overlay" role="status">
           <span className="g-tick-wrap" aria-hidden="true">
             <span className="g-tick-ring" />
-            <svg width="80" height="80" viewBox="0 0 80 80">
+            {/* Beta: checkmark draw (<=400ms, inside the 650ms flash); live: existing tick SVG unchanged. */}
+            <BetaDrawCheck
+              size={80}
+              colour="#22c55e"
+              fallback={(
+                <svg width="80" height="80" viewBox="0 0 80 80">
               <circle className="g-tick-circle" cx="40" cy="40" r="34" />
               <path className="g-tick-check" d="M26 41.5 L36 51 L55 30" />
             </svg>
+              )}
+            />
           </span>
           <p className="g-saved-text">{flash}</p>
           <p className="g-saved-sub">Next one coming up…</p>

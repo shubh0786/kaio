@@ -18,7 +18,7 @@ const QR_NUM_BLOCKS_M = [
   18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 38, 40, 43, 45, 47, 49, 51,
 ];
 // Verified against a reference encoder for versions 1-33 (byte mode, EC M);
-// longer links fall back to the qrserver image / copyable link below.
+// longer links are copyable-link only — never a third-party QR image (M8).
 const QR_MAX_VERSION = 33;
 
 export interface QrMatrix {

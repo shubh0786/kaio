@@ -3,10 +3,12 @@ import { Lock, ShieldCheck, Trash2 } from 'lucide-react';
 import { Card, SectionTitle } from './ui/Card';
 import { Button } from './ui/Button';
 import {
-  clearPinSession, getPinSession, hasPinFor, isValidPin, pinSessionMinutes,
-  pinToggleOn, removeStaffPin, setPinSessionMinutes, setPinsEnabled,
-  setStaffPin, staffOptions,
+  clearPinSession, getPinSession, hasPinFor, isValidPin, isWeakPin,
+  listOrphanStaffPins, pinSessionMinutes, pinSessionSignOff, pinToggleOn,
+  removeStaffPin, setPinSessionMinutes, setPinsEnabled, setStaffPin,
+  staffOptions, unsignedSignOff, WEAK_PIN_MESSAGE,
 } from '../lib/pinAuth';
+import { appendAudit } from '../lib/auditTrail';
 
 const SESSION_OPTIONS: { minutes: number; label: string }[] = [
   { minutes: 0, label: 'Ask every time' },
@@ -34,14 +36,25 @@ export default function PinSettings({ recorder }: { recorder: string }) {
     : 0;
 
   const toggle = (on: boolean) => {
+    // M5: only show the new state once it is actually saved.
+    if (!setPinsEnabled(on)) { // turning off also locks any PIN session
+      setEnabled(pinToggleOn());
+      setMsg('PIN sign-off setting could not be saved on this device (storage may be full). It has not been changed.');
+      force((n) => n + 1);
+      return;
+    }
     setEnabled(on);
-    setPinsEnabled(on); // turning off also locks any PIN session
     force((n) => n + 1);
   };
 
   const changeSessionMinutes = (minutes: number) => {
+    if (!setPinSessionMinutes(minutes)) { // 0 = ask every time, locks immediately
+      setSessionMinutes(pinSessionMinutes());
+      setMsg('PIN session length could not be saved on this device (storage may be full). It has not been changed.');
+      force((n) => n + 1);
+      return;
+    }
     setSessionMinutes(minutes);
-    setPinSessionMinutes(minutes); // 0 = ask every time, locks immediately
     force((n) => n + 1);
   };
 
@@ -57,11 +70,42 @@ export default function PinSettings({ recorder }: { recorder: string }) {
       setMsg(`PIN for ${name} must be exactly 4 digits.`);
       return;
     }
-    await setStaffPin(id, name, pin);
+    if (isWeakPin(pin)) {
+      setMsg(WEAK_PIN_MESSAGE);
+      return;
+    }
+    try {
+      await setStaffPin(id, name, pin);
+    } catch (e) {
+      // M5: never claim a PIN was saved when the write failed.
+      setMsg(e instanceof Error ? e.message : `PIN for ${name} could not be saved. It has not been changed.`);
+      force((n) => n + 1);
+      return;
+    }
     setDrafts((d) => ({ ...d, [id]: '' }));
     setMsg(`PIN saved for ${name}.`);
     force((n) => n + 1);
   };
+
+  const removePin = (id: string, name: string, orphan = false) => {
+    if (!confirm(orphan
+      ? `Revoke the PIN for ${name}? They are no longer in the staff list, and this PIN will stop working.`
+      : `Remove the PIN for ${name}?`)) return;
+    const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
+    if (!removeStaffPin(id)) {
+      setMsg(`PIN for ${name} could not be removed on this device (storage may be full). It may still work — free up space and try again.`);
+      force((n) => n + 1);
+      return;
+    }
+    if (orphan) {
+      appendAudit(signOff, 'training', id, 'delete',
+        `Orphan PIN revoked: ${name} is no longer in the staff list.`);
+    }
+    setMsg(orphan ? `PIN revoked for ${name}.` : `PIN removed for ${name}.`);
+    force((n) => n + 1);
+  };
+
+  const orphanPins = listOrphanStaffPins(recorder);
 
   return (
     <section className="mb-6">
@@ -157,10 +201,7 @@ export default function PinSettings({ recorder }: { recorder: string }) {
                   <button
                     type="button"
                     aria-label={`Remove PIN for ${s.name}`}
-                    onClick={() => {
-                      if (!confirm(`Remove the PIN for ${s.name}?`)) return;
-                      removeStaffPin(s.id); setMsg(`PIN removed for ${s.name}.`); force((n) => n + 1);
-                    }}
+                    onClick={() => removePin(s.id, s.name)}
                     style={{ color: '#ef4444' }}
                   >
                     <Trash2 size={18} />
@@ -171,10 +212,35 @@ export default function PinSettings({ recorder }: { recorder: string }) {
           </div>
         )}
 
+        {orphanPins.length > 0 && (
+          <div className="mt-4 pt-3" style={{ borderTop: '1px solid var(--border)' }}>
+            <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+              PINs for people no longer in the staff list
+            </p>
+            <p className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>
+              These PINs no longer sign records. Revoke them so they are gone from this device.
+            </p>
+            <div className="space-y-3">
+              {orphanPins.map((p) => (
+                <div key={p.staffId} className="flex items-center gap-2">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate" style={{ color: 'var(--text)' }}>{p.staffName || 'Former staff member'}</p>
+                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>No longer in staff list</p>
+                  </div>
+                  <Button variant="secondary" onClick={() => removePin(p.staffId, p.staffName || 'former staff member', true)}>
+                    Revoke PIN
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {msg && <p className="text-sm mt-3" style={{ color: 'var(--text-muted)' }}>{msg}</p>}
         <p className="text-xs mt-3" style={{ color: 'var(--text-faint)' }}>
           PINs are stored only as salted hashes on this device. They show who signed a record,
           but they are not a login — anyone with the device could clear app data.
+          Easy-to-guess PINs (like 1234 or 1111) are not accepted.
         </p>
       </Card>
     </section>

@@ -12,6 +12,7 @@ import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
 import { unsignedSignOff } from '../lib/pinAuth';
 import { toast } from '../lib/toast';
+import { prefersReducedMotion, useBetaCollapseDelete } from '../lib/betaTransitions';
 
 interface CalibrationRecord {
   id: string;
@@ -33,6 +34,10 @@ const bothAccurate = (ice: string, boil: string) =>
   ice !== '' && boil !== '' && iceAccurate(ice) && boilAccurate(boil);
 
 export default function Calibration({ recorder }: { recorder: string }) {
+  // Beta-only delete collapse; live / reduced-motion deletes immediately
+  // with no extra classes, exactly as before.
+  const { requestDelete, collapseClass: betaCollapseClass } = useBetaCollapseDelete();
+  const collapseClass = (id: string) => (prefersReducedMotion() ? '' : betaCollapseClass(id));
   const [records, setRecords] = useState<CalibrationRecord[]>(() => load(STORAGE_KEY, []));
   const [showSheet, setShowSheet] = useState(false);
   const [procedureOpen, setProcedureOpen] = useState(false);
@@ -285,7 +290,7 @@ export default function Calibration({ recorder }: { recorder: string }) {
           const iceOk = iceAccurate(r.icePointReading);
           const boilOk = boilAccurate(r.boilingPointReading);
           return (
-            <div key={r.id} className="card rounded-2xl p-4">
+            <div key={r.id} className={`card rounded-2xl p-4 ${collapseClass(r.id)}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -350,7 +355,7 @@ export default function Calibration({ recorder }: { recorder: string }) {
                   </p>
                 </div>
                 <button
-                  onClick={() => deleteRecord(r.id)}
+                  onClick={() => requestDelete(r.id, () => deleteRecord(r.id))}
                   aria-label="Delete record"
                   className="w-11 h-11 flex items-center justify-center rounded-xl text-red-400 hover-danger active:scale-95 transition-all shrink-0"
                 >

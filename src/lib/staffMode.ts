@@ -1,7 +1,7 @@
 import { load, loadStr, save, saveStr } from './storage';
 import { STORAGE_KEYS } from './storageKeys';
 import {
-  hashPin, isValidPin, MANAGER_PIN_SCOPE,
+  hashPin, isValidPin, isWeakPin, MANAGER_PIN_SCOPE,
   getPinLockoutRemainingMs, recordPinFailure, resetPinThrottle,
 } from './pinAuth';
 
@@ -51,42 +51,87 @@ export function loadStaffMode(): boolean {
   return loadStr(STORAGE_KEYS.staffMode) === '1';
 }
 
-export function saveStaffMode(on: boolean): void {
-  saveStr(STORAGE_KEYS.staffMode, on ? '1' : '0');
+export function saveStaffMode(on: boolean): boolean {
+  return saveStr(STORAGE_KEYS.staffMode, on ? '1' : '0');
 }
 
 /* ---- optional manager PIN to exit staff mode ---- */
 interface ManagerPin { salt: string; hash: string }
 
+/**
+ * M5: "no manager PIN" and "manager PIN present but unreadable" are
+ * different states. Unset = exit unrestricted (the PIN is optional).
+ * Unreadable (corrupt/wrong-shaped value, storage throwing) fails
+ * closed: gates stay on and verification never succeeds, until the PIN
+ * is changed/removed from Settings in the manager view.
+ */
+export type ManagerPinState = 'unset' | 'set' | 'unreadable';
+
+export function managerPinState(): ManagerPinState {
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(STORAGE_KEYS.managerPin);
+  } catch {
+    return 'unreadable';
+  }
+  if (raw === null || raw.trim() === '' || raw.trim() === 'null') return 'unset';
+  try {
+    const pin = JSON.parse(raw) as Partial<ManagerPin> | null;
+    return pin && typeof pin.salt === 'string' && !!pin.salt &&
+      typeof pin.hash === 'string' && !!pin.hash
+      ? 'set'
+      : 'unreadable';
+  } catch {
+    return 'unreadable';
+  }
+}
+
 function loadManagerPin(): ManagerPin | null {
+  if (managerPinState() !== 'set') return null;
   const pin = load<ManagerPin | null>(STORAGE_KEYS.managerPin, null);
   return pin && typeof pin.salt === 'string' && typeof pin.hash === 'string' ? pin : null;
 }
 
+/** True when a manager PIN gates exits — including unreadable (M5). */
 export function hasManagerPin(): boolean {
-  return loadManagerPin() !== null;
+  return managerPinState() !== 'unset';
 }
 
+/**
+ * Set/change the manager PIN. False = not set: invalid, weak (L13), or
+ * the write failed (M5, e.g. storage full) — callers must surface that
+ * instead of claiming the PIN was saved. On failure the previous PIN
+ * and throttle state are left untouched.
+ */
 export async function setManagerPin(pin: string): Promise<boolean> {
-  if (!isValidPin(pin)) return false;
+  if (!isValidPin(pin) || isWeakPin(pin)) return false;
   const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
-  save(STORAGE_KEYS.managerPin, { salt, hash: await hashPin(pin, salt) });
+  if (!save(STORAGE_KEYS.managerPin, { salt, hash: await hashPin(pin, salt) })) return false;
   resetPinThrottle(MANAGER_PIN_SCOPE); // fresh PIN, fresh attempt count
   return true;
 }
 
-export function removeManagerPin(): void {
-  resetPinThrottle(MANAGER_PIN_SCOPE);
+/** Returns false when removal could not be persisted (PIN may remain). */
+export function removeManagerPin(): boolean {
+  let removed = false;
   try {
     localStorage.removeItem(STORAGE_KEYS.managerPin);
+    removed = localStorage.getItem(STORAGE_KEYS.managerPin) === null;
   } catch {
-    save(STORAGE_KEYS.managerPin, null);
+    removed = save(STORAGE_KEYS.managerPin, null);
   }
+  // Only a persisted removal earns a fresh attempt count; if the PIN is
+  // still there, its lockout state must survive with it.
+  if (removed) resetPinThrottle(MANAGER_PIN_SCOPE);
+  return removed;
 }
 
 export async function verifyManagerPin(pin: string, now: number = Date.now()): Promise<boolean> {
+  const state = managerPinState();
+  if (state === 'unset') return true; // no PIN set — exit is unrestricted
+  if (state === 'unreadable') return false; // M5 fail closed, never unrestricted
   const entry = loadManagerPin();
-  if (!entry) return true; // no PIN set — exit is unrestricted
+  if (!entry) return false;
   if (!isValidPin(pin)) return false;
   if (getPinLockoutRemainingMs(MANAGER_PIN_SCOPE, now) > 0) return false;
   const ok = (await hashPin(pin, entry.salt)) === entry.hash;

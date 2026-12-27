@@ -17,7 +17,7 @@ import {
   loadTaskTemplates, loadTeamAccess, loadTrainingAssignments,
   loadTrainingReviews, loadWeeklyClosedRules, pendingAssignmentsFor,
   reassignTraining, reviewFor, saveDocuments, saveReceivers,
-  saveSupplierExtras, saveTaskTemplates, saveTeamAccess,
+  safeDocumentHref, saveSupplierExtras, saveTaskTemplates, saveTeamAccess,
   saveTrainingAssignments, saveTrainingReviews, saveWeeklyClosedRules,
   supplierProfileCompleteness, tasksByCategory, teamAccessFor,
   upsertSupplierExtras, upsertTeamAccess, verifyTraining,
@@ -335,7 +335,7 @@ function DocumentsSection({ recorder, documents, onChange }: {
                 <p className="text-sm font-medium truncate" style={{ color: 'var(--text)' }}>{d.title}</p>
                 <p className="text-xs break-words" style={{ color: 'var(--text-muted)' }}>
                   {[d.expiryDate ? `Expires ${d.expiryDate}` : 'No expiry', d.owner, d.notes].filter(Boolean).join(' · ')}
-                  {d.link && <> · <a href={d.link} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--navy)' }}>Open link</a></>}
+                  {safeDocumentHref(d.link) && <> · <a href={safeDocumentHref(d.link)} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--navy)' }}>Open link</a></>}
                 </p>
               </div>
               <DeleteButton label={`Delete document ${d.title}`}

@@ -166,6 +166,17 @@ export function VerifierShareCard({ from, to }: { from: string; to: string }) {
         not independently verified the numbers. Summary counts only; full record detail
         stays in the Verification Pack PDF.
       </p>
+      <p
+        className="mt-3 rounded-xl p-3 text-xs font-semibold leading-relaxed break-words"
+        role="alert"
+        style={{ background: 'var(--kaio-warning-bg, #fef3c7)', color: 'var(--kaio-warning-text, #92400e)' }}
+      >
+        Don’t hand your verifier your unlocked café tablet or phone to view this —
+        the verifier view isn’t locked, and anyone holding the device could navigate
+        back into manager screens and your records. Let them scan the QR or open the
+        link on their own phone. If you must show it on this device, stay with them
+        and lock the device afterwards.
+      </p>
       {error && (
         <p className="text-sm mt-2 break-words" style={{ color: 'var(--kaio-red)' }}>
           {error}

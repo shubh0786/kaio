@@ -44,9 +44,49 @@ interface OutsourcedProduct {
 
 type Tab = 'items' | 'matrix' | 'outsourced';
 
+/**
+ * M15 crash guards: a crafted/corrupt restore could store allergens as a
+ * string or name as an object and crash this screen on `item.allergens
+ * .length` / render. Sanitize shapes on load; legitimate records pass
+ * through unchanged (extra fields preserved).
+ */
+const asStringList = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+const asString = (v: unknown): string => (typeof v === 'string' ? v : '');
+const asRows = (v: unknown): Record<string, unknown>[] =>
+  Array.isArray(v)
+    ? v.filter((r): r is Record<string, unknown> => Boolean(r) && typeof r === 'object' && !Array.isArray(r))
+    : [];
+
+function sanitizeMenuItems(value: unknown): MenuItem[] {
+  return asRows(value).map((r, i) => ({
+    ...(r as unknown as MenuItem),
+    id: typeof r.id === 'string' && r.id ? r.id : `restored-menu-${i}`,
+    name: asString(r.name),
+    category: asString(r.category),
+    notes: asString(r.notes),
+    allergens: asStringList(r.allergens),
+  }));
+}
+
+function sanitizeOutsourced(value: unknown): OutsourcedProduct[] {
+  return asRows(value).map((r, i) => ({
+    ...(r as unknown as OutsourcedProduct),
+    id: typeof r.id === 'string' && r.id ? r.id : `restored-outsourced-${i}`,
+    name: asString(r.name),
+    supplier: asString(r.supplier),
+    ingredients: asString(r.ingredients),
+    notes: asString(r.notes),
+    allergens: asStringList(r.allergens),
+    mayContain: asStringList(r.mayContain),
+    specSheetAvailable: r.specSheetAvailable === true,
+    lastUpdated: asString(r.lastUpdated),
+  }));
+}
+
 export default function AllergenRegister({ recorder }: { recorder: string }) {
   const [tab, setTab] = useState<Tab>('items');
-  const [items, setItems] = useState<MenuItem[]>(() => load(MENU_KEY, []));
+  const [items, setItems] = useState<MenuItem[]>(() => sanitizeMenuItems(load(MENU_KEY, [])));
   const [showSheet, setShowSheet] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -57,7 +97,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
   const [formNotes, setFormNotes] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
 
-  const [outsourced, setOutsourced] = useState<OutsourcedProduct[]>(() => load(OUTSOURCED_KEY, []));
+  const [outsourced, setOutsourced] = useState<OutsourcedProduct[]>(() => sanitizeOutsourced(load(OUTSOURCED_KEY, [])));
   const [showOutsourcedSheet, setShowOutsourcedSheet] = useState(false);
   const [outsourcedEditId, setOutsourcedEditId] = useState<string | null>(null);
   const [outsourcedExpandedId, setOutsourcedExpandedId] = useState<string | null>(null);
