@@ -86,6 +86,9 @@ export interface ReceivingItem {
   unit?: string;
   /** Frozen only: is it frozen firm / solid? null = not answered. */
   frozenFirm?: boolean | null;
+  /** Expected-order link: quantity ordered, and item condition on arrival. */
+  expectedQuantity?: string;
+  condition?: 'ok' | 'short' | 'damaged' | 'missing';
 }
 
 export interface ReceivingSendingRecord extends BaseRecord {
@@ -99,6 +102,8 @@ export interface ReceivingSendingRecord extends BaseRecord {
   problemDetail: string;
   correctiveAction: string;
   photoDataUrl: string;
+  orderId?: string;
+  orderReference?: string;
 }
 
 export const DIARY_TOPICS = [
@@ -230,11 +235,22 @@ export function receivingCategoryLabel(c: StorageClass): string {
 
 /** Human-readable out-of-limit issues, used to auto-open corrective + photo. */
 export function receivingIssues(items: ReceivingItem[]): string[] {
-  return items.filter((i) => i.name.trim() && assessReceivingItem(i) === 'fail').map((i) => {
+  return items.filter((i) => i.name.trim()).flatMap((i) => {
     const name = i.name.trim();
-    if (i.storageClass === 'frozen') return `${name}: not frozen firm`;
-    const limit = i.storageClass === 'chilled' ? 'above 5°C' : i.storageClass === 'live-shellfish' ? 'above 10°C' : 'below 60°C';
-    return `${name}: ${i.tempC}°C (${limit})`;
+    const issues: string[] = [];
+    if (assessReceivingItem(i) === 'fail' && i.condition !== 'missing') {
+      if (i.storageClass === 'frozen') issues.push(`${name}: not frozen firm`);
+      else {
+        const limit = i.storageClass === 'chilled' ? 'above 5°C' : i.storageClass === 'live-shellfish' ? 'above 10°C' : 'below 60°C';
+        issues.push(`${name}: ${i.tempC}°C (${limit})`);
+      }
+    }
+    if (i.condition === 'damaged') issues.push(`${name}: damaged`);
+    if (i.condition === 'missing') issues.push(`${name}: missing (expected ${i.expectedQuantity ?? i.quantity} ${i.unit ?? ''})`.trim());
+    if (i.condition === 'short' || (i.expectedQuantity && Number(i.quantity || 0) < Number(i.expectedQuantity))) {
+      if (i.condition !== 'missing') issues.push(`${name}: short — received ${i.quantity || 0} of ${i.expectedQuantity ?? '?'} ${i.unit ?? ''}`.trim());
+    }
+    return issues;
   });
 }
 
@@ -330,18 +346,19 @@ export function validateRecord(kind: ChompKind, r: ChompRecord): string[] {
       if (!named.length) errors.push('Add at least one item');
       for (const item of named) {
         const label = receivingCategoryLabel(item.storageClass);
-        if (['chilled','hot','live-shellfish'].includes(item.storageClass) && item.tempC === null) {
+        if (item.condition !== 'missing' && ['chilled','hot','live-shellfish'].includes(item.storageClass) && item.tempC === null) {
           errors.push(`Temperature required for ${label} item "${item.name.trim()}"`);
         }
-        if (item.storageClass === 'frozen' && item.frozenFirm == null && item.tempC === null) {
+        if (item.condition !== 'missing' && item.storageClass === 'frozen' && item.frozenFirm == null && item.tempC === null) {
           errors.push(`Answer Frozen firm? Yes or No for "${item.name.trim()}"`);
         }
-        if (blank(item.quantity)) errors.push(`Quantity required for "${item.name.trim()}"`);
+        if (item.condition === 'missing') { if (blank(item.quantity)) item.quantity = '0'; }
+        else if (blank(item.quantity)) errors.push(`Quantity received required for "${item.name.trim()}"`);
       }
       const issues = receivingIssues(named);
       if (rec.problems === null) errors.push('Answer Anything wrong? Yes or No');
       if (issues.length && rec.problems !== true) {
-        errors.push(`Anything wrong must be Yes — out of limit: ${issues.join('; ')}`);
+        errors.push(`Anything wrong must be Yes — ${issues.join('; ')}`);
       }
       if (rec.problems || issues.length) {
         if (blank(rec.problemDetail) && !issues.length) errors.push('Describe what was wrong');
@@ -441,7 +458,9 @@ export function summariseRecord(kind: ChompKind, r: ChompRecord): string {
       const rec = r as ReceivingSendingRecord;
       const items = rec.items.filter((i) => i.name.trim()).map((i) => {
         const bits = [receivingCategoryLabel(i.storageClass)];
-        if (i.quantity?.trim()) bits.push(`${i.quantity.trim()}${i.unit ? ` ${i.unit}` : ''}`);
+        if (i.expectedQuantity?.trim()) bits.push(`expected ${i.expectedQuantity.trim()}${i.unit ? ` ${i.unit}` : ''}, received ${i.quantity?.trim() || 0}`);
+        else if (i.quantity?.trim()) bits.push(`${i.quantity.trim()}${i.unit ? ` ${i.unit}` : ''}`);
+        if (i.condition && i.condition !== 'ok') bits.push(i.condition.toUpperCase());
         if (i.batch?.trim()) bits.push(`batch ${i.batch.trim()}`);
         if (i.storageClass === 'frozen' && i.frozenFirm != null) bits.push(i.frozenFirm ? 'frozen firm' : 'NOT frozen firm');
         if (i.tempC !== null && i.tempC !== undefined) bits.push(`${i.tempC}°C`);
@@ -449,7 +468,7 @@ export function summariseRecord(kind: ChompKind, r: ChompRecord): string {
         if (verdict === 'fail') bits.push('OUT OF LIMIT');
         return `${i.name.trim()} (${bits.join(', ')})`;
       }).join(', ');
-      return `${rec.direction === 'receiving' ? 'Received from' : 'Sent to'} ${rec.supplierName}: ${items}${rec.problems ? ` — anything wrong: ${rec.problemDetail || receivingIssues(rec.items).join('; ') || 'yes'}; corrective: ${rec.correctiveAction}` : ' — nothing wrong'}`;
+      return `${rec.direction === 'receiving' ? 'Received from' : 'Sent to'} ${rec.supplierName}${rec.orderReference ? ` (order ${rec.orderReference})` : rec.orderId ? ' (expected order)' : ''}: ${items}${rec.problems ? ` — anything wrong: ${rec.problemDetail || receivingIssues(rec.items).join('; ') || 'yes'}; corrective: ${rec.correctiveAction}` : ' — nothing wrong'}`;
     }
     case 'diaryTopics': { const rec = r as DiaryTopicRecord; return `${rec.topic}: ${rec.note}`; }
     case 'pestChecks': { const rec = r as PestCheckRecord; return rec.signsOfPests ? `Pest signs: ${rec.detail}` : 'No signs of pests'; }

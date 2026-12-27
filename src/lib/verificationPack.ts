@@ -476,10 +476,12 @@ export function gatherPack(from: string, to: string): VerificationPack {
           date: r.date,
           cells: [
             fmtDate(r.date),
-            `${r.direction === 'sending' ? 'Sent to ' : ''}${r.supplierName || '—'}`,
+            `${r.direction === 'sending' ? 'Sent to ' : ''}${r.supplierName || '—'}${r.orderReference ? ` (order ${r.orderReference})` : r.orderId ? ' (expected order)' : ''}`,
             clip(r.items.filter((i) => i.name?.trim()).map((i) => {
               const bits = [receivingCategoryLabel(i.storageClass)];
-              if (i.quantity) bits.push(`${i.quantity}${i.unit ? ` ${i.unit}` : ''}`);
+              if (i.expectedQuantity) bits.push(`expected ${i.expectedQuantity}${i.unit ? ` ${i.unit}` : ''}, received ${i.quantity || 0}`);
+              else if (i.quantity) bits.push(`${i.quantity}${i.unit ? ` ${i.unit}` : ''}`);
+              if (i.condition && i.condition !== 'ok') bits.push(i.condition.toUpperCase());
               if (i.batch) bits.push(`batch ${i.batch}`);
               if (i.storageClass === 'frozen' && i.frozenFirm != null) bits.push(i.frozenFirm ? 'frozen firm' : 'NOT frozen firm');
               if (i.tempC !== null && i.tempC !== undefined) bits.push(`${i.tempC}°C`);

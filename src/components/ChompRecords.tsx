@@ -9,6 +9,7 @@ import { appendAudit } from '../lib/auditTrail';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { pinsEnabled, pinSessionSignOff, unsignedSignOff, type SignOff } from '../lib/pinAuth';
 import PinSignOff from './PinSignOff';
+import { completeSupplierOrder, openSupplierOrders, receivingItemsFromOrder } from '../lib/supplierOrders';
 import { Reveal } from './motion';
 import {
   CHOMP_KEYS, CHOMP_KIND_LABELS, DIARY_TOPICS, RECEIVING_CATEGORIES, RECEIVING_CORRECTIVE_ACTIONS,
@@ -109,6 +110,8 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
   const [photo, setPhoto] = useState('');
   const photoRef = useRef<HTMLInputElement>(null);
 
+  const [orders, setOrders] = useState(() => openSupplierOrders());
+  const [selectedOrderId, setSelectedOrderId] = useState('');
   const suppliers = useMemo<StoredSupplier[]>(() => {
     const stored = load<StoredSupplier[]>(STORAGE_KEYS.suppliers, []);
     return Array.isArray(stored) ? stored.filter((s) => s?.id && s?.name) : [];
@@ -123,6 +126,8 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
     setProblems(null);
     setPestSigns(null);
     setPhoto('');
+    setSelectedOrderId('');
+    setOrders(openSupplierOrders());
     setErrors([]);
     setSavedMsg('');
   };
@@ -138,11 +143,13 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
   const buildRecord = (): ChompRecord => {
     switch (kind) {
       case 'receivingSending': {
-        const picked = suppliers.find((s) => s.id === val('supplierId'));
+        const order = orders.find((o) => o.id === selectedOrderId);
+        const picked = suppliers.find((s) => s.id === (order?.supplierId || val('supplierId')));
         const issues = receivingIssues(items);
         return {
           ...base(), direction: val('direction') === 'sending' ? 'sending' : 'receiving',
-          supplierId: picked?.id ?? '', supplierName: picked?.name ?? val('supplierName').trim(),
+          supplierId: picked?.id ?? order?.supplierId ?? '', supplierName: order?.supplierName ?? picked?.name ?? val('supplierName').trim(),
+          orderId: order?.id ?? '', orderReference: order?.reference ?? '',
           items, problems: issues.length ? true : problems,
           problemDetail: val('problemDetail').trim() || issues.join('; '),
           correctiveAction: val('correctiveAction'), photoDataUrl: photo,
@@ -200,6 +207,11 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
     const { errors: errs, saved } = addChompRecord(kind, record, signOff);
     if (errs.length) { setErrors(errs); return; }
     if (!saved) { setErrors(['Could not save on this device — see the storage warning above.']); return; }
+    if (kind === 'receivingSending' && 'orderId' in record && record.orderId) {
+      completeSupplierOrder(record.orderId, record.id, record.items, signOff);
+      setOrders(openSupplierOrders());
+      setSelectedOrderId('');
+    }
     setRecords(listChompRecords(kind));
     setErrors([]);
     setSavedMsg(`${CHOMP_KIND_LABELS[kind]} record saved${signOff.signed ? ` (signed by ${signOff.staffName})` : ''}.`);
@@ -346,6 +358,20 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
                 { value: 'receiving', label: 'Receiving (delivery in)' },
                 { value: 'sending', label: 'Sending (goods out)' },
               ])}
+              {val('direction') !== 'sending' && orders.length > 0 && (
+                <Field label="Expected supplier order" hint="Pick the order that arrived — items, quantities and categories fill in for item-by-item checking.">
+                  <select value={selectedOrderId} aria-label="Expected supplier order" className={inputCls} style={inputStyle}
+                    onChange={(e) => {
+                      const id = e.target.value; setSelectedOrderId(id);
+                      const order = orders.find((o) => o.id === id);
+                      if (order) { setItems(receivingItemsFromOrder(order)); set('supplierId', order.supplierId); setProblems(null); }
+                      else setItems([emptyItem()]);
+                    }}>
+                    <option value="">No expected order — enter manually</option>
+                    {orders.map((o) => <option key={o.id} value={o.id}>{o.supplierName} · expected {o.expectedDate}{o.reference ? ` · ${o.reference}` : ''} · {o.items.length} items</option>)}
+                  </select>
+                </Field>
+              )}
               {suppliers.length > 0 ? (
                 <>
                   {select('supplierId', 'Supplier *', [
@@ -395,7 +421,7 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
                       <input value={item.batch ?? ''} placeholder="Batch / lot" aria-label={`Item ${i + 1} batch`}
                         onChange={(e) => updateItem(item.id, { batch: e.target.value })}
                         className={`${inputCls} col-span-2`} style={inputStyle} />
-                      <input value={item.quantity} placeholder="Qty *" inputMode="decimal" aria-label={`Item ${i + 1} quantity`}
+                      <input value={item.quantity} placeholder={item.expectedQuantity ? "Received *" : "Qty *"} inputMode="decimal" aria-label={`Item ${i + 1} quantity`}
                         onChange={(e) => updateItem(item.id, { quantity: e.target.value })}
                         className={inputCls} style={inputStyle} />
                       <select value={item.unit ?? 'packs'} aria-label={`Item ${i + 1} unit`}
@@ -404,11 +430,28 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
                         {RECEIVING_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                       </select>
                     </div>
-                    {item.storageClass === 'frozen' && (
+                    {item.expectedQuantity && (
+                      <div className="space-y-2">
+                        <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>Expected {item.expectedQuantity} {item.unit} — quantity above is received. Check this item:</p>
+                        <div className="flex flex-wrap gap-2" role="group" aria-label={`Item ${i + 1} condition`}>
+                          {(['ok','short','damaged','missing'] as const).map((c) => (
+                            <button key={c} type="button" aria-pressed={(item.condition ?? 'ok') === c}
+                              onClick={() => updateItem(item.id, { condition: c, quantity: c === 'missing' ? '0' : item.quantity === '0' ? item.expectedQuantity ?? '' : item.quantity, tempC: c === 'missing' ? null : item.tempC })}
+                              className="min-h-[44px] px-3 rounded-xl text-sm font-semibold capitalize active:scale-95"
+                              style={(item.condition ?? 'ok') === c
+                                ? { background: c === 'ok' ? '#22c55e' : '#b45309', color: '#fff' }
+                                : { background: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
+                              {c === 'ok' ? 'OK / full' : c}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {item.storageClass === 'frozen' && item.condition !== 'missing' && (
                       <YesNo label="Frozen firm / solid?" value={item.frozenFirm ?? null}
                         onChange={(v) => updateItem(item.id, { frozenFirm: v })} />
                     )}
-                    {item.storageClass !== 'dry' && item.storageClass !== 'ambient' && (
+                    {item.condition !== 'missing' && item.storageClass !== 'dry' && item.storageClass !== 'ambient' && (
                       <div>
                         <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>
                           Temperature °C {item.storageClass === 'frozen' ? '(optional)' : '*'} — limit {cat?.limit}

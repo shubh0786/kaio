@@ -163,6 +163,7 @@ const RECORD_LIST_KEYS: ReadonlySet<string> = new Set([
   STORAGE_KEYS.opsWaste,
   // Chomp-parity record modules (src/lib/chompRecords.ts).
   'kaio-chomp-receiving-sending-v1',
+  'kaio-supplier-orders-v1',
   'kaio-chomp-diary-topics-v1',
   'kaio-chomp-pest-checks-v1',
   'kaio-chomp-maintenance-v1',
@@ -568,7 +569,7 @@ const CATEGORY_BY_KEY: [string, ReadonlySet<string> | ((key: string) => boolean)
   ['Temperatures', new Set([STORAGE_KEYS.tempUnits, STORAGE_KEYS.tempRecords, STORAGE_KEYS.tempNotes, STORAGE_KEYS.tempScreen, STORAGE_KEYS.unitWalkOrder])],
   ['Diary, cleaning & maintenance', new Set([STORAGE_KEYS.diaryChecks, STORAGE_KEYS.cleaningLog, STORAGE_KEYS.maintenanceLog, STORAGE_KEYS.diaryMoves, STORAGE_KEYS.kitchenTasks, STORAGE_KEYS.missedTasks, STORAGE_KEYS.taskConfig, STORAGE_KEYS.guidedSnooze, 'kaio-cleaning-map', 'kaio-escalation-acks'])],
   ['Staff, training & sickness', new Set([STORAGE_KEYS.staffList, STORAGE_KEYS.trainingRecords, STORAGE_KEYS.quizRecords, STORAGE_KEYS.sicknessLog, 'kaio-chomp-team-access', 'kaio-chomp-training-reviews', 'kaio-chomp-training-assignments'])],
-  ['Suppliers, deliveries & customers', new Set([STORAGE_KEYS.suppliers, STORAGE_KEYS.deliveries, STORAGE_KEYS.complaints, STORAGE_KEYS.incidents, 'kaio-chomp-supplier-extras', 'kaio-chomp-receivers'])],
+  ['Suppliers, deliveries & customers', new Set([STORAGE_KEYS.suppliers, STORAGE_KEYS.deliveries, STORAGE_KEYS.complaints, STORAGE_KEYS.incidents, 'kaio-chomp-supplier-extras', 'kaio-chomp-receivers', 'kaio-supplier-orders-v1'])],
   ['Menu, allergens & cooking', new Set([STORAGE_KEYS.menuItems, STORAGE_KEYS.allergens, STORAGE_KEYS.outsourcedProducts, STORAGE_KEYS.cookingMethods, STORAGE_KEYS.weeklyCookingChecks, STORAGE_KEYS.coolingMethods, STORAGE_KEYS.weeklyCoolingChecks, 'kaio-ask-unanswered', ASK_LANGUAGE_KEY])],
   ['Compliance records', (key) => key.startsWith('kaio-chomp-') || [STORAGE_KEYS.calibrations, STORAGE_KEYS.correctiveActions, STORAGE_KEYS.certificates, STORAGE_KEYS.closedDays, STORAGE_KEYS.reviews].includes(key as never)],
   ['Manager ops', new Set([STORAGE_KEYS.opsRoster, STORAGE_KEYS.opsPrep, STORAGE_KEYS.opsPrepTemplates, STORAGE_KEYS.opsStock, STORAGE_KEYS.opsLabels, STORAGE_KEYS.opsWaste])],

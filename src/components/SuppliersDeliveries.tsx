@@ -8,6 +8,8 @@ import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { toast } from '../lib/toast';
 import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
+import { RECEIVING_CATEGORIES, RECEIVING_UNITS, newRecordId } from '../lib/chompRecords';
+import { addSupplierOrder, cancelSupplierOrder, listSupplierOrders, type SupplierOrder, type SupplierOrderItem } from '../lib/supplierOrders';
 
 interface Supplier {
   id: string;
@@ -102,12 +104,29 @@ function DetailRow({ label, value, icon }: { label: string; value: string; icon?
 export default function SuppliersDeliveries({ recorder }: { recorder: string }) {
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => load(SUPPLIERS_KEY, []));
   const [deliveries, setDeliveries] = useState<DeliveryRecord[]>(() => load(DELIVERIES_KEY, []));
-  const [activeTab, setActiveTab] = useState<'suppliers' | 'deliveries'>('suppliers');
+  const [activeTab, setActiveTab] = useState<'suppliers' | 'orders' | 'deliveries'>('suppliers');
   const [showSheet, setShowSheet] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const [supplierForm, setSupplierForm] = useState<Supplier>(emptySupplier());
   const [deliveryForm, setDeliveryForm] = useState<DeliveryRecord>(emptyDelivery(recorder));
+  const [orders, setOrders] = useState<SupplierOrder[]>(() => listSupplierOrders());
+  const [orderSupplierId, setOrderSupplierId] = useState('');
+  const [orderDate, setOrderDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [orderRef, setOrderRef] = useState('');
+  const [orderNotes, setOrderNotes] = useState('');
+  const [orderItems, setOrderItems] = useState<SupplierOrderItem[]>([{ id: newRecordId(), name: '', quantity: '', unit: 'packs', storageClass: 'chilled' }]);
+  const [orderError, setOrderError] = useState('');
+  const saveOrder = () => {
+    const supplier = suppliers.find((x) => x.id === orderSupplierId);
+    const order: SupplierOrder = { id: newRecordId(), supplierId: supplier?.id ?? '', supplierName: supplier?.name ?? '', expectedDate: orderDate, reference: orderRef.trim(), notes: orderNotes.trim(), items: orderItems, status: 'expected', createdAt: new Date().toISOString(), createdBy: recorder };
+    const result = addSupplierOrder(order, pinSessionSignOff() ?? unsignedSignOff(recorder));
+    if (result.errors.length) { setOrderError(result.errors.join(' · ')); return; }
+    if (!result.saved) { setOrderError('Could not save on this device.'); return; }
+    setOrders(listSupplierOrders()); setOrderError(''); setOrderRef(''); setOrderNotes('');
+    setOrderItems([{ id: newRecordId(), name: '', quantity: '', unit: 'packs', storageClass: 'chilled' }]);
+    toast.success('Expected order saved — staff can receive it under Delivery arrived');
+  };
 
   const persistSuppliers = useCallback((s: Supplier[]) => { setSuppliers(s); save(SUPPLIERS_KEY, s); }, []);
   const persistDeliveries = useCallback((d: DeliveryRecord[]) => { setDeliveries(d); save(DELIVERIES_KEY, d); }, []);
@@ -200,6 +219,10 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
           className={`flex-1 min-h-[44px] px-4 py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-all ${activeTab === 'suppliers' ? 'btn-primary' : 'btn-outline'}`}>
           <Building2 size={16} /> Suppliers
         </button>
+        <button type="button" onClick={() => setActiveTab('orders')}
+          className={`flex-1 min-h-[44px] px-4 py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-all ${activeTab === 'orders' ? 'btn-primary' : 'btn-outline'}`}>
+          <Package size={16} /> Orders{orders.filter(o=>o.status==='expected').length ? ` (${orders.filter(o=>o.status==='expected').length})` : ''}
+        </button>
         <button type="button" onClick={() => setActiveTab('deliveries')}
           className={`flex-1 min-h-[44px] px-4 py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-all ${activeTab === 'deliveries' ? 'btn-primary' : 'btn-outline'}`}>
           <Package size={16} /> Deliveries
@@ -274,6 +297,57 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
         </div>
       )}
 
+
+      {activeTab === 'orders' && (
+        <div className="space-y-3">
+          <div className="card rounded-2xl p-4 space-y-3">
+            <h3 className="font-bold" style={{ color: 'var(--text)' }}>New expected order</h3>
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Manager: enter what you ordered. When it arrives, staff tap Delivery arrived, pick this order, and check item by item. Local only — nothing is sent to the supplier.</p>
+            <div>
+              <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>Supplier *</label>
+              <select value={orderSupplierId} onChange={e=>setOrderSupplierId(e.target.value)} className="glass-input w-full min-h-[44px] px-4 rounded-xl" style={{ color: 'var(--text)' }} aria-label="Order supplier">
+                <option value="">Select supplier…</option>
+                {suppliers.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+              {suppliers.length===0 && <p className="text-xs mt-1 text-amber-500">Add a supplier first in Suppliers tab.</p>}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <InputField label="Expected date" value={orderDate} onChange={setOrderDate} type="date" />
+              <InputField label="Order / invoice reference" value={orderRef} onChange={setOrderRef} placeholder="Optional" />
+            </div>
+            <div className="space-y-2">
+              <span className="block text-sm font-medium" style={{ color: 'var(--text)' }}>Expected items</span>
+              {orderItems.map((item,i)=>(
+                <div key={item.id} className="rounded-xl p-3 space-y-2" style={{ background: 'var(--bg-alt)' }}>
+                  <div className="flex gap-2">
+                    <input value={item.name} placeholder="Item name *" aria-label={`Expected item ${i+1} name`} onChange={e=>setOrderItems(orderItems.map(x=>x.id===item.id?{...x,name:e.target.value}:x))} className="glass-input flex-1 min-w-0 min-h-[44px] px-3 rounded-xl" style={{ color: 'var(--text)' }} />
+                    {orderItems.length>1 && <button type="button" aria-label="Remove expected item" onClick={()=>setOrderItems(orderItems.filter(x=>x.id!==item.id))} className="w-11 min-h-[44px] text-red-500"><Trash2 size={18}/></button>}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <input value={item.quantity} placeholder="Qty *" inputMode="decimal" aria-label={`Expected item ${i+1} quantity`} onChange={e=>setOrderItems(orderItems.map(x=>x.id===item.id?{...x,quantity:e.target.value}:x))} className="glass-input min-w-0 min-h-[44px] px-3 rounded-xl" style={{ color: 'var(--text)' }} />
+                    <select value={item.unit} aria-label="Unit" onChange={e=>setOrderItems(orderItems.map(x=>x.id===item.id?{...x,unit:e.target.value}:x))} className="glass-input min-w-0 min-h-[44px] px-2 rounded-xl" style={{ color: 'var(--text)' }}>{RECEIVING_UNITS.map(u=><option key={u} value={u}>{u}</option>)}</select>
+                    <select value={item.storageClass} aria-label="Category" onChange={e=>setOrderItems(orderItems.map(x=>x.id===item.id?{...x,storageClass:e.target.value as SupplierOrderItem['storageClass']}:x))} className="glass-input min-w-0 min-h-[44px] px-2 rounded-xl" style={{ color: 'var(--text)' }}>{RECEIVING_CATEGORIES.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select>
+                  </div>
+                </div>
+              ))}
+              <button type="button" onClick={()=>setOrderItems([...orderItems,{id:newRecordId(),name:'',quantity:'',unit:'packs',storageClass:'chilled'}])} className="btn-outline w-full min-h-[44px] rounded-xl text-sm font-semibold">+ Add expected item</button>
+            </div>
+            <AreaField label="Notes" value={orderNotes} onChange={setOrderNotes} placeholder="Optional delivery notes" />
+            {orderError && <p role="alert" className="text-sm text-red-500">{orderError}</p>}
+            <button type="button" onClick={saveOrder} className="btn-primary w-full min-h-[44px] rounded-xl text-sm font-semibold">Save expected order</button>
+          </div>
+          {orders.length===0 ? <div className="card rounded-2xl p-8 text-center"><p style={{color:'var(--text-muted)'}}>No supplier orders yet</p></div> :
+            orders.map(o=>(
+              <div key={o.id} className="card rounded-2xl p-4 space-y-1">
+                <div className="flex justify-between gap-2"><p className="font-semibold" style={{color:'var(--text)'}}>{o.supplierName}{o.reference?` · ${o.reference}`:''}</p><span className="text-xs font-bold px-2 py-1 rounded-full" style={{background:'var(--bg-alt)',color:'var(--text)'}}>{o.status}</span></div>
+                <p className="text-sm" style={{color:'var(--text-muted)'}}>Expected {o.expectedDate} · {o.items.map(i=>`${i.name} ${i.quantity} ${i.unit}`).join(', ')}</p>
+                {o.outcomeSummary && <p className="text-sm" style={{color:'var(--text-muted)'}}>{o.outcomeSummary}{o.receivedBy?` · ${o.receivedBy}`:''}</p>}
+                {o.status==='expected' && <button type="button" onClick={()=>{ if(cancelSupplierOrder(o.id,pinSessionSignOff()??unsignedSignOff(recorder))) setOrders(listSupplierOrders()); }} className="btn-outline min-h-[44px] px-4 rounded-xl text-sm">Cancel order</button>}
+              </div>
+            ))}
+        </div>
+      )}
+
       {activeTab === 'deliveries' && (
         <div className="space-y-3">
           <p className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
@@ -343,10 +417,10 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
         </div>
       )}
 
-      <button type="button" onClick={activeTab === 'suppliers' ? openAddSupplier : openAddDelivery}
+      {activeTab !== 'orders' && <button type="button" onClick={activeTab === 'suppliers' ? openAddSupplier : openAddDelivery}
         className="fab" aria-label={activeTab === 'suppliers' ? 'Add supplier' : 'Record delivery'}>
         <Plus className="w-7 h-7" />
-      </button>
+      </button>}
 
       {showSheet && activeTab === 'suppliers' && (
         <>
