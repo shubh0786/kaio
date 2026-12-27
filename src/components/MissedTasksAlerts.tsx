@@ -143,7 +143,7 @@ export default function MissedTasksAlerts({ onClose }: Props) {
     <div className="fixed inset-0 z-[100] flex flex-col" style={{ background: '#0f1419', color: '#e8eaee' }}>
       <header className="flex items-center justify-between px-4 py-3 border-b shrink-0" style={{ borderColor: '#2c3642' }}>
         <div>
-          <p className="text-[10px] uppercase tracking-wide opacity-60">chomp HQ style</p>
+          <p className="text-[10px] uppercase tracking-wide opacity-60">Kaio records</p>
           <h1 className="text-lg font-bold">Missed Tasks</h1>
         </div>
         <button type="button" onClick={onClose} className="p-2 rounded-lg hover:bg-white/5" aria-label="Close">

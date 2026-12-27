@@ -319,7 +319,7 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
       <Reveal>
         <div className="card rounded-2xl p-4" style={{ background: 'linear-gradient(135deg, var(--navy), var(--navy-bright))' }}>
           <h2 className="flex items-center gap-2 text-lg font-bold" style={{ color: 'var(--btn-primary-text)' }}>
-            <ClipboardList size={20} /> Chomp Records
+            <ClipboardList size={20} /> Kaio Records
           </h2>
           <p className="text-sm mt-1" style={{ color: 'var(--btn-primary-text)', opacity: 0.85 }}>
             Receiving &amp; sending, recalls, hot holding, reheating, cooling and more.

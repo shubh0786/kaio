@@ -258,8 +258,8 @@ const FAQ = [
     a: 'Yes. The pilot is free, with no account and no credit card. A paid plan is planned from NZ$39/month for cloud features that are not available yet — pilot users will hear about it well before anything changes, and the on-device app you start with stays yours to use.',
   },
   {
-    q: 'How is this different from Chomp or Safe Food Pro?',
-    a: 'They are established tools, priced around NZ$80\u201392/month (Chomp) and NZ$102/month (Safe Food Pro) at the time of writing. Kaio is built for independent caf\u00e9s first: free to pilot, guided staff checks, Ask Kaio for allergen questions, and a planned paid tier from NZ$39/month. Check each provider for current pricing and plans.',
+    q: 'How is this different from other established tools?',
+    a: 'They are established tools, priced around NZ$80\u2013102/month at the time of writing. Kaio is built for independent caf\u00e9s first: free to pilot, guided staff checks, Ask Kaio for allergen questions, and a planned paid tier from NZ$39/month. Check each provider for current pricing and plans.',
   },
   {
     q: 'Is my data safe?',
@@ -827,7 +827,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
                 a single temperature.
               </p>
               <ul className="kl-price-list">
-                <li><Check size={17} strokeWidth={3} />Chomp — around NZ$80–92/month</li>
+                <li><Check size={17} strokeWidth={3} />Established tools — around NZ$80–92/month</li>
                 <li><Check size={17} strokeWidth={3} />Safe Food Pro — around NZ$102/month</li>
                 <li><Check size={17} strokeWidth={3} />Priced for groups and multi-site operations</li>
                 <li><Check size={17} strokeWidth={3} />Kaio pilot: NZ$0 while you prove it works</li>
@@ -848,7 +848,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
             {[
               { name: 'Kaio pilot (today)', price: 'NZ$0', w: '1.5%', kaio: true },
               { name: 'Kaio Pro (planned, from)', price: 'NZ$39', w: '38%', kaio: true },
-              { name: 'Chomp', price: 'NZ$80–92', w: '90%', kaio: false },
+              { name: 'Established tools', price: 'NZ$80–92', w: '90%', kaio: false },
               { name: 'Safe Food Pro', price: 'NZ$102', w: '100%', kaio: false },
             ].map((row, i) => (
               <div key={row.name} className={`kl-compare-row${row.kaio ? ' kl-compare-row--kaio' : ''}`}>
@@ -863,7 +863,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
               </div>
             ))}
             <p className="kl-fineprint">
-              Bars are scaled to NZ$102/month; the Chomp bar reaches the top of its
+              Bars are scaled to NZ$102/month; the established-tools bar reaches the top of its
               NZ$80–92 range. Kaio&apos;s planned NZ$39 starting price may change
               before launch — pilot users will be told well in advance, and nothing
               is charged without you choosing to upgrade.
