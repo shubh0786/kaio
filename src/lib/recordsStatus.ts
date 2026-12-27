@@ -73,7 +73,8 @@ export function getRecordStatus(id: Tab, today = format(new Date(), 'yyyy-MM-dd'
     }
     case 'suppliers': {
       const deliveries = load<{ date: string }[]>(STORAGE_KEYS.deliveries, []);
-      return { lastUpdated: latestDate(deliveries.map((d) => d.date)) };
+      const receiving = load<{ date: string }[]>('kaio-chomp-receiving-sending-v1', []);
+      return { lastUpdated: latestDate([...deliveries, ...(Array.isArray(receiving) ? receiving : [])].map((d) => d.date)) };
     }
     case 'staff': {
       const training = load<{ date: string }[]>(STORAGE_KEYS.trainingRecords, []);

@@ -7,6 +7,7 @@ import { closedDatesBetween, isClosedDay, loadClosedRanges } from './closedDays'
 import { listCorrectiveActions } from './correctiveActions';
 import { loadCertificates, CATEGORY_LABELS, expiryInfo } from './expiry';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
+import { assessReceivingItem, listChompRecords, receivingCategoryLabel, receivingIssues, type ReceivingSendingRecord } from './chompRecords';
 
 export interface PackSection {
   id: string;
@@ -187,6 +188,8 @@ export function gatherPack(from: string, to: string): VerificationPack {
 
   const deliveries = load<DeliveryRecord[]>(STORAGE_KEYS.deliveries, []);
   const deliveriesIn = deliveries.filter((d) => inRange(d.date, from, to)).sort(byDate((d) => d.date));
+  const receiving = listChompRecords<ReceivingSendingRecord>('receivingSending')
+    .filter((r) => inRange(r.date, from, to)).sort(byDate((r) => r.date));
   const suppliers = load<Supplier[]>(STORAGE_KEYS.suppliers, []);
   const supplierById = new Map(suppliers.map((s) => [s.id, s]));
 
@@ -248,6 +251,11 @@ export function gatherPack(from: string, to: string): VerificationPack {
   for (const d of deliveriesIn) {
     embedded(d.date, 'Deliveries', d.itemsReceived || 'Delivery', d.correctiveAction, d.recordedBy || '');
   }
+  for (const r of receiving) {
+    embedded(r.date, 'Delivery receiving',
+      `${r.supplierName}: ${r.problemDetail || receivingIssues(r.items).join('; ') || 'anything wrong'}`,
+      r.correctiveAction, `${r.recorder || ''}${r.signed ? ' (PIN)' : ''}`);
+  }
   for (const c of calIn) {
     embedded(c.date, 'Calibration', `Thermometer ${c.thermometerId || '—'}`, c.actionTaken, c.recorder || '');
   }
@@ -270,7 +278,7 @@ export function gatherPack(from: string, to: string): VerificationPack {
     { id: 'maintenance', label: 'Maintenance records', count: maintenanceIn.length },
     { id: 'diary', label: 'Daily diary', count: diaryDays.length, detail: 'days with checks' },
     { id: 'staff', label: 'Staff training', count: trainingIn.length },
-    { id: 'suppliers', label: 'Suppliers & deliveries', count: deliveriesIn.length, detail: `${suppliers.length} suppliers` },
+    { id: 'suppliers', label: 'Suppliers & deliveries', count: deliveriesIn.length + receiving.length, detail: `${suppliers.length} suppliers` },
     { id: 'certificates', label: 'Certificates', count: certificates.length, detail: 'current, by expiry' },
     { id: 'allergens', label: 'Allergen records', count: menuItems.length, detail: 'menu items' },
     { id: 'incidents', label: 'Incidents', count: incidentsIn.length },
@@ -355,26 +363,45 @@ export function gatherPack(from: string, to: string): VerificationPack {
             (s.registrationNumber ? (s.registrationVerified ? ' (verified)' : ' (not verified)') : '') || '—',
           [s.contactPerson, s.phone, s.email].filter(Boolean).join(' · ') || '—',
         ])),
-    detailTable('deliveries', 'Deliveries',
-      ['Date', 'Supplier', 'Items received', 'Temp', 'Checks', 'Accepted', 'Corrective action', 'Recorded by'],
-      deliveriesIn.map((d) => {
-        const failed = [
-          d.conditionOk === false && 'condition',
-          d.packagingIntact === false && 'packaging',
-          d.useByDateOk === false && 'use-by',
-          d.tempRequired && d.tempOk === false && 'temperature',
-        ].filter(Boolean);
-        return [
-          fmtDate(d.date),
-          supplierById.get(d.supplierId)?.name || '—',
-          clip(d.itemsReceived),
-          d.tempRequired ? (d.temperature ? `${d.temperature}°C` : 'required, not recorded') : 'Not required',
-          failed.length ? `Failed: ${failed.join(', ')}` : 'All OK',
-          yesNo(d.accepted),
-          clip(d.correctiveAction),
-          d.recordedBy || '—',
-        ];
-      })),
+    detailTable('deliveries', 'Deliveries & receiving checks',
+      ['Date', 'Supplier', 'Items (category, qty, batch, temp)', 'Anything wrong / checks', 'Corrective action', 'Recorded by'],
+      [
+        ...deliveriesIn.map((d) => ({
+          date: d.date,
+          cells: [
+            fmtDate(d.date),
+            supplierById.get(d.supplierId)?.name || '—',
+            clip(d.itemsReceived) + (d.tempRequired && d.temperature ? ` (${d.temperature}°C)` : ''),
+            [
+              d.conditionOk === false && 'condition',
+              d.packagingIntact === false && 'packaging',
+              d.useByDateOk === false && 'use-by',
+              d.tempRequired && d.tempOk === false && 'temperature',
+            ].filter(Boolean).join(', ') || 'All OK',
+            clip(d.correctiveAction),
+            d.recordedBy || '—',
+          ],
+        })),
+        ...receiving.map((r) => ({
+          date: r.date,
+          cells: [
+            fmtDate(r.date),
+            `${r.direction === 'sending' ? 'Sent to ' : ''}${r.supplierName || '—'}`,
+            clip(r.items.filter((i) => i.name?.trim()).map((i) => {
+              const bits = [receivingCategoryLabel(i.storageClass)];
+              if (i.quantity) bits.push(`${i.quantity}${i.unit ? ` ${i.unit}` : ''}`);
+              if (i.batch) bits.push(`batch ${i.batch}`);
+              if (i.storageClass === 'frozen' && i.frozenFirm != null) bits.push(i.frozenFirm ? 'frozen firm' : 'NOT frozen firm');
+              if (i.tempC !== null && i.tempC !== undefined) bits.push(`${i.tempC}°C`);
+              if (assessReceivingItem(i) === 'fail') bits.push('OUT OF LIMIT');
+              return `${i.name} (${bits.join(', ')})`;
+            }).join('; ')),
+            r.problems ? clip(r.problemDetail || receivingIssues(r.items).join('; ') || 'Yes') : 'No — nothing wrong',
+            clip(r.correctiveAction),
+            `${r.recorder || '—'}${r.signed ? ' (PIN)' : ''}${r.photoDataUrl ? ' · photo' : ''}`,
+          ],
+        })),
+      ].sort((a, b) => a.date.localeCompare(b.date)).map((x) => x.cells)),
     detailTable('training', 'Staff training',
       ['Date', 'Staff member', 'Topic', 'Competent', 'Signed (staff / supervisor)'],
       trainingIn.map((t) => [

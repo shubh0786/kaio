@@ -53,15 +53,39 @@ interface BaseRecord {
   createdAt: string; // ISO
 }
 
-export type StorageClass = 'chilled' | 'frozen' | 'ambient';
+export type StorageClass = 'chilled' | 'frozen' | 'hot' | 'dry' | 'live-shellfish' | 'ambient';
+
+export const RECEIVING_CATEGORIES: { value: Exclude<StorageClass,'ambient'>; label: string; limit: string }[] = [
+  { value: 'chilled', label: 'Chilled', limit: '≤5°C' },
+  { value: 'frozen', label: 'Frozen', limit: 'Frozen firm' },
+  { value: 'hot', label: 'Hot', limit: '≥60°C' },
+  { value: 'dry', label: 'Dry', limit: 'No temp' },
+  { value: 'live-shellfish', label: 'Live Shellfish', limit: '≤10°C' },
+];
+
+export const RECEIVING_UNITS = ['packs','boxes','kg','g','L','ml','each','cases','trays','bags'] as const;
+
+/** One-tap corrective bundles shown automatically when anything is out of limit. */
+export const RECEIVING_CORRECTIVE_ACTIONS = [
+  'Rejected / returned to supplier',
+  'Discarded',
+  'Rapid-chilled and rechecked',
+  'Quarantined — manager notified',
+  'Supplier notified',
+] as const;
 
 export interface ReceivingItem {
   id: string;
   name: string;
   storageClass: StorageClass;
-  /** °C; null for ambient / not taken. Required for chilled & frozen. */
+  /** °C; required chilled/hot/live shellfish, optional frozen, null dry. */
   tempC: number | null;
   quantity: string;
+  /** Batch / lot for traceability (optional — not every delivery is labelled). */
+  batch?: string;
+  unit?: string;
+  /** Frozen only: is it frozen firm / solid? null = not answered. */
+  frozenFirm?: boolean | null;
 }
 
 export interface ReceivingSendingRecord extends BaseRecord {
@@ -185,11 +209,44 @@ export type ChompRecord =
 
 /* ---------------- assessment rules (pure, tested) ---------------- */
 
-/** Chilled ≤5°C, frozen ≤−18°C, ambient: no temp needed. */
+/** Chilled ≤5°C, live shellfish ≤10°C, hot ≥60°C, frozen = firm, dry: no temp. */
 export function assessReceivingItem(item: ReceivingItem): 'pass' | 'fail' | 'na' {
-  if (item.storageClass === 'ambient' || item.tempC === null) return 'na';
-  if (item.storageClass === 'chilled') return item.tempC <= 5 ? 'pass' : 'fail';
-  return item.tempC <= -18 ? 'pass' : 'fail';
+  switch (item.storageClass) {
+    case 'dry': case 'ambient': return 'na';
+    case 'frozen':
+      if (item.frozenFirm === true) return 'pass';
+      if (item.frozenFirm === false) return 'fail';
+      // Legacy records recorded a frozen temperature instead of firmness.
+      return item.tempC === null ? 'na' : item.tempC <= -18 ? 'pass' : 'fail';
+    case 'chilled': return item.tempC === null ? 'na' : item.tempC <= 5 ? 'pass' : 'fail';
+    case 'live-shellfish': return item.tempC === null ? 'na' : item.tempC <= 10 ? 'pass' : 'fail';
+    case 'hot': return item.tempC === null ? 'na' : item.tempC >= 60 ? 'pass' : 'fail';
+  }
+}
+
+export function receivingCategoryLabel(c: StorageClass): string {
+  return RECEIVING_CATEGORIES.find((x) => x.value === c)?.label ?? 'Dry';
+}
+
+/** Human-readable out-of-limit issues, used to auto-open corrective + photo. */
+export function receivingIssues(items: ReceivingItem[]): string[] {
+  return items.filter((i) => i.name.trim() && assessReceivingItem(i) === 'fail').map((i) => {
+    const name = i.name.trim();
+    if (i.storageClass === 'frozen') return `${name}: not frozen firm`;
+    const limit = i.storageClass === 'chilled' ? 'above 5°C' : i.storageClass === 'live-shellfish' ? 'above 10°C' : 'below 60°C';
+    return `${name}: ${i.tempC}°C (${limit})`;
+  });
+}
+
+/** Temperature picker chips centred on each category limit. */
+export function receivingTempChips(c: StorageClass): number[] {
+  switch (c) {
+    case 'chilled': return [0,1,2,3,4,5,6,7,8];
+    case 'live-shellfish': return [2,4,6,8,10,12,14];
+    case 'hot': return [50,55,58,60,65,70,75];
+    case 'frozen': return [-22,-20,-18,-15,-12];
+    default: return [];
+  }
 }
 
 /** Hot holding must stay at or above 60°C. */
@@ -272,14 +329,24 @@ export function validateRecord(kind: ChompKind, r: ChompRecord): string[] {
       const named = rec.items.filter((i) => !blank(i.name));
       if (!named.length) errors.push('Add at least one item');
       for (const item of named) {
-        if (item.storageClass !== 'ambient' && item.tempC === null) {
-          errors.push(`Temperature required for ${item.storageClass} item "${item.name.trim()}"`);
+        const label = receivingCategoryLabel(item.storageClass);
+        if (['chilled','hot','live-shellfish'].includes(item.storageClass) && item.tempC === null) {
+          errors.push(`Temperature required for ${label} item "${item.name.trim()}"`);
         }
+        if (item.storageClass === 'frozen' && item.frozenFirm == null && item.tempC === null) {
+          errors.push(`Answer Frozen firm? Yes or No for "${item.name.trim()}"`);
+        }
+        if (blank(item.quantity)) errors.push(`Quantity required for "${item.name.trim()}"`);
       }
-      if (rec.problems === null) errors.push('Answer Problems: Yes or No');
-      if (rec.problems) {
-        if (blank(rec.problemDetail)) errors.push('Describe the problem');
-        if (blank(rec.correctiveAction)) errors.push('Corrective action is required when there are problems');
+      const issues = receivingIssues(named);
+      if (rec.problems === null) errors.push('Answer Anything wrong? Yes or No');
+      if (issues.length && rec.problems !== true) {
+        errors.push(`Anything wrong must be Yes — out of limit: ${issues.join('; ')}`);
+      }
+      if (rec.problems || issues.length) {
+        if (blank(rec.problemDetail) && !issues.length) errors.push('Describe what was wrong');
+        if (blank(rec.correctiveAction)) errors.push('Corrective action is required when anything is wrong / out of limit');
+        if (blank(rec.photoDataUrl)) errors.push('Photo evidence is required when anything is wrong / out of limit');
       }
       break;
     }
@@ -372,8 +439,17 @@ export function summariseRecord(kind: ChompKind, r: ChompRecord): string {
   switch (kind) {
     case 'receivingSending': {
       const rec = r as ReceivingSendingRecord;
-      const items = rec.items.filter((i) => i.name.trim()).map((i) => `${i.name.trim()} (${i.storageClass}${i.tempC !== null ? ` ${i.tempC}°C` : ''})`).join(', ');
-      return `${rec.direction === 'receiving' ? 'Received from' : 'Sent to'} ${rec.supplierName}: ${items}${rec.problems ? ' — problems reported' : ' — no problems'}`;
+      const items = rec.items.filter((i) => i.name.trim()).map((i) => {
+        const bits = [receivingCategoryLabel(i.storageClass)];
+        if (i.quantity?.trim()) bits.push(`${i.quantity.trim()}${i.unit ? ` ${i.unit}` : ''}`);
+        if (i.batch?.trim()) bits.push(`batch ${i.batch.trim()}`);
+        if (i.storageClass === 'frozen' && i.frozenFirm != null) bits.push(i.frozenFirm ? 'frozen firm' : 'NOT frozen firm');
+        if (i.tempC !== null && i.tempC !== undefined) bits.push(`${i.tempC}°C`);
+        const verdict = assessReceivingItem(i);
+        if (verdict === 'fail') bits.push('OUT OF LIMIT');
+        return `${i.name.trim()} (${bits.join(', ')})`;
+      }).join(', ');
+      return `${rec.direction === 'receiving' ? 'Received from' : 'Sent to'} ${rec.supplierName}: ${items}${rec.problems ? ` — anything wrong: ${rec.problemDetail || receivingIssues(rec.items).join('; ') || 'yes'}; corrective: ${rec.correctiveAction}` : ' — nothing wrong'}`;
     }
     case 'diaryTopics': { const rec = r as DiaryTopicRecord; return `${rec.topic}: ${rec.note}`; }
     case 'pestChecks': { const rec = r as PestCheckRecord; return rec.signsOfPests ? `Pest signs: ${rec.detail}` : 'No signs of pests'; }

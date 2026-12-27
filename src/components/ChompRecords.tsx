@@ -11,11 +11,12 @@ import { pinsEnabled, pinSessionSignOff, unsignedSignOff, type SignOff } from '.
 import PinSignOff from './PinSignOff';
 import { Reveal } from './motion';
 import {
-  CHOMP_KEYS, CHOMP_KIND_LABELS, DIARY_TOPICS, addChompRecord, assessCalibration, assessCooling,
+  CHOMP_KEYS, CHOMP_KIND_LABELS, DIARY_TOPICS, RECEIVING_CATEGORIES, RECEIVING_CORRECTIVE_ACTIONS,
+  RECEIVING_UNITS, addChompRecord, assessCalibration, assessCooling,
   assessHotHolding, assessMeatPoultry, assessReceivingItem, assessReheating,
-  listChompRecords, newRecordId, summariseRecord, validateRecord,
+  listChompRecords, newRecordId, receivingIssues, receivingTempChips, summariseRecord, validateRecord,
   type CalibrationMethod, type ChompKind, type ChompRecord, type DiaryTopic,
-  type ReceivingItem, type StorageClass,
+  type ReceivingItem,
 } from '../lib/chompRecords';
 
 /**
@@ -81,6 +82,7 @@ function Verdict({ state, passText, failText }: { state: 'pass' | 'fail' | 'na';
 
 const emptyItem = (): ReceivingItem => ({
   id: newRecordId(), name: '', storageClass: 'chilled', tempC: null, quantity: '',
+  batch: '', unit: 'packs', frozenFirm: null,
 });
 
 export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
@@ -137,10 +139,12 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
     switch (kind) {
       case 'receivingSending': {
         const picked = suppliers.find((s) => s.id === val('supplierId'));
+        const issues = receivingIssues(items);
         return {
           ...base(), direction: val('direction') === 'sending' ? 'sending' : 'receiving',
           supplierId: picked?.id ?? '', supplierName: picked?.name ?? val('supplierName').trim(),
-          items, problems, problemDetail: val('problemDetail'),
+          items, problems: issues.length ? true : problems,
+          problemDetail: val('problemDetail').trim() || issues.join('; '),
           correctiveAction: val('correctiveAction'), photoDataUrl: photo,
         };
       }
@@ -287,6 +291,13 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
       endTempC: num(val('endTempC')), endTime: val('endTime'),
     })
     : null;
+  const deliveryIssues = kind === 'receivingSending' ? receivingIssues(items) : [];
+  const anythingWrong = problems === true || deliveryIssues.length > 0;
+  const updateItem = (id: string, patch: Partial<ReceivingItem>) => {
+    const next = items.map((it) => it.id === id ? { ...it, ...patch } : it);
+    setItems(next);
+    if (receivingIssues(next).length) setProblems(true);
+  };
   const calibrationPreview = kind === 'calibration'
     ? assessCalibration((val('method') || 'ice-point') as CalibrationMethod, num(val('readingC')), num(val('altitudeM')))
     : null;
@@ -328,23 +339,34 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
 
           {kind === 'receivingSending' && (
             <>
+              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                Delivery arrived? Pick supplier, add each item, tap its temperature — Kaio checks the limit for you.
+              </p>
               {select('direction', 'Direction', [
                 { value: 'receiving', label: 'Receiving (delivery in)' },
                 { value: 'sending', label: 'Sending (goods out)' },
               ])}
-              {suppliers.length > 0
-                ? select('supplierId', 'Supplier', [
-                  { value: '', label: 'Select supplier…' },
-                  ...suppliers.map((s) => ({ value: s.id, label: s.name })),
-                ])
-                : text('supplierName', 'Supplier', { placeholder: 'e.g. Bidfood, Gilmours' })}
+              {suppliers.length > 0 ? (
+                <>
+                  {select('supplierId', 'Supplier *', [
+                    { value: '', label: 'Select supplier…' },
+                    ...suppliers.map((s) => ({ value: s.id, label: s.name })),
+                    { value: '__other', label: 'Other / not listed…' },
+                  ])}
+                  {val('supplierId') === '__other' &&
+                    text('supplierName', 'Supplier name *', { placeholder: 'e.g. Bidfood, Gilmours' })}
+                </>
+              ) : text('supplierName', 'Supplier *', { placeholder: 'e.g. Bidfood, Gilmours', hint: 'Add suppliers in Suppliers & Deliveries to get a dropdown next time.' })}
               <div className="space-y-3">
                 <span className="block text-sm font-medium" style={{ color: 'var(--text)' }}>Items</span>
-                {items.map((item, i) => (
-                  <div key={item.id} className="rounded-xl p-3 space-y-3" style={{ background: 'var(--bg-alt)' }}>
+                {items.map((item, i) => {
+                  const verdict = assessReceivingItem(item);
+                  const cat = RECEIVING_CATEGORIES.find((c) => c.value === item.storageClass);
+                  return (
+                  <div key={item.id} className="rounded-xl p-3 space-y-3" style={{ background: 'var(--bg-alt)', border: verdict === 'fail' ? '2px solid #dc2626' : undefined }}>
                     <div className="flex gap-2">
-                      <input value={item.name} placeholder="Item name" aria-label={`Item ${i + 1} name`}
-                        onChange={(e) => setItems(items.map((it) => it.id === item.id ? { ...it, name: e.target.value } : it))}
+                      <input value={item.name} placeholder="Item name *" aria-label={`Item ${i + 1} name`}
+                        onChange={(e) => updateItem(item.id, { name: e.target.value })}
                         className={`${inputCls} flex-1 min-w-0`} style={inputStyle} />
                       {items.length > 1 && (
                         <button type="button" aria-label={`Remove item ${i + 1}`}
@@ -354,41 +376,114 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
                         </button>
                       )}
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      <select value={item.storageClass} aria-label={`Item ${i + 1} storage class`}
-                        onChange={(e) => setItems(items.map((it) => it.id === item.id ? { ...it, storageClass: e.target.value as StorageClass } : it))}
-                        className={`${inputCls} col-span-2 sm:col-span-1`} style={inputStyle}>
-                        <option value="chilled">Chilled</option>
-                        <option value="frozen">Frozen</option>
-                        <option value="ambient">Ambient</option>
-                      </select>
-                      <input type="number" inputMode="decimal" placeholder="Temp °C" aria-label={`Item ${i + 1} temperature`}
-                        value={item.tempC ?? ''}
-                        onChange={(e) => setItems(items.map((it) => it.id === item.id ? { ...it, tempC: num(e.target.value) } : it))}
-                        className={inputCls} style={inputStyle} />
-                      <input value={item.quantity} placeholder="Qty" aria-label={`Item ${i + 1} quantity`}
-                        onChange={(e) => setItems(items.map((it) => it.id === item.id ? { ...it, quantity: e.target.value } : it))}
-                        className={inputCls} style={inputStyle} />
+                    <div>
+                      <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>Category</span>
+                      <div className="flex flex-wrap gap-2" role="group" aria-label={`Item ${i + 1} category`}>
+                        {RECEIVING_CATEGORIES.map((c) => (
+                          <button key={c.value} type="button" aria-pressed={item.storageClass === c.value}
+                            onClick={() => updateItem(item.id, { storageClass: c.value, tempC: c.value === 'dry' ? null : item.tempC, frozenFirm: c.value === 'frozen' ? item.frozenFirm ?? null : null })}
+                            className="min-h-[44px] px-3 rounded-xl text-sm font-semibold active:scale-95"
+                            style={item.storageClass === c.value
+                              ? { background: 'var(--navy)', color: 'var(--btn-primary-text)' }
+                              : { background: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
+                            {c.label} <span style={{ opacity: 0.75 }}>{c.limit}</span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                    <Verdict state={assessReceivingItem(item)}
-                      passText="Temperature acceptable"
-                      failText={item.storageClass === 'chilled' ? 'Above 5°C — problem' : 'Above −18°C — problem'} />
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <input value={item.batch ?? ''} placeholder="Batch / lot" aria-label={`Item ${i + 1} batch`}
+                        onChange={(e) => updateItem(item.id, { batch: e.target.value })}
+                        className={`${inputCls} col-span-2`} style={inputStyle} />
+                      <input value={item.quantity} placeholder="Qty *" inputMode="decimal" aria-label={`Item ${i + 1} quantity`}
+                        onChange={(e) => updateItem(item.id, { quantity: e.target.value })}
+                        className={inputCls} style={inputStyle} />
+                      <select value={item.unit ?? 'packs'} aria-label={`Item ${i + 1} unit`}
+                        onChange={(e) => updateItem(item.id, { unit: e.target.value })}
+                        className={inputCls} style={inputStyle}>
+                        {RECEIVING_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                      </select>
+                    </div>
+                    {item.storageClass === 'frozen' && (
+                      <YesNo label="Frozen firm / solid?" value={item.frozenFirm ?? null}
+                        onChange={(v) => updateItem(item.id, { frozenFirm: v })} />
+                    )}
+                    {item.storageClass !== 'dry' && item.storageClass !== 'ambient' && (
+                      <div>
+                        <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>
+                          Temperature °C {item.storageClass === 'frozen' ? '(optional)' : '*'} — limit {cat?.limit}
+                        </span>
+                        <div className="flex flex-wrap gap-2" role="group" aria-label={`Item ${i + 1} temperature picker`}>
+                          {receivingTempChips(item.storageClass).map((n) => {
+                            const ok = assessReceivingItem({ ...item, tempC: n, frozenFirm: item.storageClass === 'frozen' ? true : item.frozenFirm }) === 'pass'
+                              || (item.storageClass === 'frozen' && n <= -18);
+                            const selected = item.tempC === n;
+                            return (
+                              <button key={n} type="button" aria-pressed={selected}
+                                aria-label={`${n} degrees`}
+                                onClick={() => updateItem(item.id, { tempC: n })}
+                                className="min-h-[44px] min-w-[52px] px-2 rounded-xl text-sm font-bold active:scale-95"
+                                style={selected
+                                  ? { background: ok ? '#22c55e' : '#ef4444', color: '#fff' }
+                                  : { background: 'var(--bg-card)', color: ok ? 'var(--navy)' : '#dc2626', border: `1px solid ${ok ? 'var(--border)' : '#fca5a5'}` }}>
+                                {n}°
+                              </button>
+                            );
+                          })}
+                          <input type="number" inputMode="decimal" placeholder="Exact °C" aria-label={`Item ${i + 1} exact temperature`}
+                            value={item.tempC ?? ''}
+                            onChange={(e) => updateItem(item.id, { tempC: num(e.target.value) })}
+                            className={`${inputCls} w-28`} style={inputStyle} />
+                        </div>
+                      </div>
+                    )}
+                    <Verdict state={verdict}
+                      passText={item.storageClass === 'frozen' ? 'Frozen firm — OK' : `Within limit (${cat?.limit})`}
+                      failText={item.storageClass === 'frozen' ? 'Not frozen firm — corrective action + photo required below' : `Out of limit (${cat?.limit}) — corrective action + photo required below`} />
                   </div>
-                ))}
+                  );
+                })}
                 <button type="button" onClick={() => setItems([...items, emptyItem()])}
                   className="btn-outline w-full min-h-[44px] rounded-xl text-sm font-semibold flex items-center justify-center gap-2">
                   <Plus size={16} /> Add item
                 </button>
               </div>
-              <YesNo label="Problems?" value={problems} onChange={setProblems} />
-              {problems && (
+              {deliveryIssues.length > 0 && (
+                <div className="rounded-xl p-3" role="alert" style={{ background: 'rgba(220,38,38,0.08)', border: '1px solid #fca5a5' }}>
+                  <p className="text-sm font-bold flex items-center gap-1.5" style={{ color: '#dc2626' }}>
+                    <AlertTriangle size={16} /> Out of limit — {deliveryIssues.join('; ')}
+                  </p>
+                  <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
+                    Anything wrong is set to Yes. Choose what you did and add a photo before saving.
+                  </p>
+                </div>
+              )}
+              <YesNo label="Anything wrong? (damaged, packaging, use-by, smell, short delivery…)" value={anythingWrong ? true : problems} onChange={setProblems} />
+              {anythingWrong && (
                 <>
-                  {area('problemDetail', 'Problem detail', 'What was wrong?')}
-                  {area('correctiveAction', 'Corrective action', 'e.g. Returned to supplier, discarded, rapid-chilled…')}
+                  {area('problemDetail', 'What was wrong?', deliveryIssues.join('; ') || 'What was wrong?')}
+                  <div>
+                    <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>Corrective action * — tap one</span>
+                    <div className="flex flex-wrap gap-2">
+                      {RECEIVING_CORRECTIVE_ACTIONS.map((a) => (
+                        <button key={a} type="button" aria-pressed={val('correctiveAction') === a}
+                          onClick={() => set('correctiveAction', a)}
+                          className="min-h-[44px] px-3 rounded-xl text-sm font-semibold active:scale-95"
+                          style={val('correctiveAction') === a
+                            ? { background: '#b45309', color: '#fff' }
+                            : { background: 'var(--bg-alt)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
+                          {a}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {area('correctiveAction', 'Corrective action detail *', 'e.g. Returned to supplier, discarded, rapid-chilled…')}
                 </>
               )}
               <div>
-                <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>Photo evidence</span>
+                <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>
+                  Photo evidence {anythingWrong ? '* (required — anything wrong / out of limit)' : '(optional)'}
+                </span>
                 {photo ? (
                   <div className="relative">
                     <img src={photo} alt="Receiving / sending evidence" className="w-full max-w-full h-auto rounded-xl" />
@@ -408,6 +503,9 @@ export function ChompRecords({ recorder, initialKind = 'receivingSending' }: {
                 <input ref={photoRef} type="file" accept="image/*" capture="environment" hidden
                   onChange={handlePhoto} aria-label="Upload photo" />
               </div>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                Saving asks for PIN sign-off (when PINs are on), writes the audit trail, and this delivery is included in the Verification Pack.
+              </p>
             </>
           )}
 

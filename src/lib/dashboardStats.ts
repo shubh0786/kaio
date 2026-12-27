@@ -46,7 +46,8 @@ export function computeDashboardStats(today = format(new Date(), 'yyyy-MM-dd'), 
   const cleaningToday = cleaning.filter((c) => c.date === today).length;
 
   const deliveries = load<{ date: string }[]>(STORAGE_KEYS.deliveries, []);
-  const deliveriesToday = deliveries.filter((d) => d.date === today).length;
+  const receiving = load<{ date: string }[]>('kaio-chomp-receiving-sending-v1', []);
+  const deliveriesToday = [...deliveries, ...(Array.isArray(receiving) ? receiving : [])].filter((d) => d.date === today).length;
 
   const reviews = load<ReviewSummary[]>(STORAGE_KEYS.reviews, []);
   const lastReview = reviews.length > 0 ? reviews[reviews.length - 1] : null;
