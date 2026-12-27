@@ -42,3 +42,28 @@ test('import creates expected orders and dedupes re-import', () => {
   const again = parseBidfoodCsv(csv, { fallbackDate: '2026-12-27', createdBy: 'Manager' });
   assert.deepEqual(importSupplierOrders(again.orders, signed), { imported: 0, duplicates: 2, errors: [] });
 });
+
+test('real MyBidfood Previous Orders format: BOM, Bidfood Order Number, abbreviations', () => {
+  const real = '\uFEFFOrder Date,Bidfood Order Number,Product Code,Product Description,Quantity Ordered,Unit of Measure\n'
+    + '"21/12/2026",2705253-1,88783,CHSE MOZZARELLA GRATED,1.00,Bag\n'
+    + '"21/12/2026",2705253-1,91648,MILK OAT BARISTA,6.00,Packet\n'
+    + '"21/12/2026",2705316-1,88768,CHICK BRST SMK SLICED FSH,2.00,Packet\n'
+    + '"21/12/2026",2705320-1,173026,BACON STREAKY MAN SMK PRECKD @,3.00,Packet\n'
+    + '"23/12/2026",2707349-1,105799,CHIP 10MM S/C FZN,1.00,Carton\n'
+    + '"23/12/2026",2707349-1,173352,BEEF AND PORK MINCE FZN      @,1.05,Kilo';
+  const p = parseBidfoodCsv(real, { fallbackDate: '2026-12-27', createdBy: 'Manager' });
+  assert.deepEqual(p.errors, []);
+  assert.equal(p.orders.length, 4); // same-day orders stay separate by Bidfood Order Number
+  assert.equal(p.orders[0].reference, '2705253-1');
+  assert.equal(p.orders[0].expectedDate, '2026-12-21');
+  assert.equal(p.orders[0].items[0].storageClass, 'chilled'); // CHSE
+  assert.equal(p.orders[0].items[0].unit, 'bags');
+  assert.equal(p.orders[0].items[1].storageClass, 'dry'); // UHT oat barista
+  assert.equal(p.orders[0].items[1].quantity, '6');
+  assert.equal(p.orders[1].items[0].storageClass, 'chilled'); // CHICK ... FSH
+  assert.equal(p.orders[2].items[0].name, 'BACON STREAKY MAN SMK PRECKD (173026)'); // @ stripped
+  assert.equal(p.orders[3].items[0].storageClass, 'frozen');
+  assert.equal(p.orders[3].items[0].unit, 'cases'); // Carton
+  assert.equal(p.orders[3].items[1].unit, 'kg'); // Kilo
+  assert.equal(p.orders[3].items[1].quantity, '1.05');
+});

@@ -36,7 +36,7 @@ const ALIASES: Record<string, string[]> = {
   qty: ['qtyordered', 'quantityordered', 'orderqty', 'qty', 'quantity', 'unitsordered', 'orderedqty', 'qtyinvoiced', 'quantityinvoiced'],
   unit: ['unitofmeasure', 'uom', 'unit', 'packunit', 'sellunit', 'orderunit'],
   date: ['deliverydate', 'orderdate', 'invoicedate', 'date', 'requireddate', 'duedate'],
-  ref: ['ordernumber', 'orderno', 'orderid', 'invoicenumber', 'invoiceno', 'invoice', 'reference', 'documentnumber'],
+  ref: ['bidfoodordernumber', 'ordernumber', 'orderno', 'orderid', 'invoicenumber', 'invoiceno', 'invoice', 'reference', 'documentnumber'],
   category: ['category', 'productcategory', 'department', 'storage', 'temperaturezone'],
 };
 function mapHeaders(headers: string[]): Record<string, number> {
@@ -54,7 +54,9 @@ export function inferCategory(name: string, hint = ''): ImportCategory {
   if (/shellfish|oyster|mussel|pipi|clam/.test(s)) return 'live-shellfish';
   if (/frozen|ice cream|gelato|sorbet|fries|chips frozen/.test(s) || /\bfzn\b|\bfrz\b/.test(s)) return 'frozen';
   if (/hot food|cooked hot|rotisserie/.test(s)) return 'hot';
-  if (/milk|cream|cheese|yoghurt|yogurt|butter|egg|chicken|beef|pork|lamb|fish|salmon|prawn|bacon|ham|salad|lettuce|fresh|chilled|refrigerat|deli|juice fresh/.test(s)) return 'chilled';
+  // Ambient/UHT lines that contain chilled keywords: alt barista milks, choc fish (lolly).
+  if (/milk (almond|oat|soy|soya|coconut)|choc fish|chocolate fish/.test(s)) return 'dry';
+  if (/milk|cream|cheese|\bchse\b|yoghurt|yogurt|\byogt\b|butter|egg|chicken|\bchick\b|beef|pork|lamb|fish|salmon|prawn|bacon|ham|bratwurst|sausage|salad|lettuce|fresh|\bfsh\b|chilled|refrigerat|deli|custard|\bslice\b|juice fresh/.test(s)) return 'chilled';
   return 'dry';
 }
 export function normaliseUnit(raw: string): string {
@@ -94,7 +96,7 @@ export function ordersFromRows(rows: string[][], opts: { supplierName?: string; 
   const groups = new Map<string, SupplierOrder>();
   let skipped = 0;
   for (const r of rows.slice(headerIdx + 1)) {
-    const name = (r[map.product] ?? '').trim();
+    const name = (r[map.product] ?? '').replace(/\s+/g, ' ').replace(/\s*@\s*$/, '').trim();
     const qty = Number(String(r[map.qty] ?? '').replace(/[^0-9.-]/g, ''));
     if (!name || !(qty > 0)) { skipped++; continue; }
     const ref = map.ref !== undefined ? (r[map.ref] ?? '').trim() : '';
