@@ -3,7 +3,7 @@ import { format } from 'date-fns';
 import {
   ListChecks, Thermometer, ArrowRight, CloudUpload, CalendarOff, Play,
   Bell, MapPin, CalendarDays, Check, Clock, ShieldCheck, ShieldAlert,
-  TrendingUp, ChevronRight, CalendarClock,
+  TrendingUp, ChevronRight, CalendarClock, Truck,
 } from 'lucide-react';
 import { buildTodayTasks, computeCompliance } from '../lib/todayTasks';
 import type { Tab } from '../lib/nav';
@@ -75,10 +75,10 @@ function useNewDesign(): boolean {
 /* Video palette (spec 2026-12-28). Lime is a fill/ring/bar colour only;
  * lime-deep carries every lime word/icon for contrast on white/paper. */
 const FL = {
-  paper: '#f6f7f0', white: '#ffffff', ink: '#101410', muted: '#5c6656',
-  lime: '#a3e635', deep: '#3f6212', pale: '#ecfccb', paleSoft: '#f7fee7',
-  border: '#e7e5e4', failBg: '#fee2e2', failText: '#b91c1c',
-  warnBg: '#fef3c7', warnText: '#92400e',
+  paper: 'var(--fl-paper)', white: 'var(--fl-surface)', ink: 'var(--fl-ink)', muted: 'var(--fl-muted)',
+  lime: 'var(--fl-lime)', deep: 'var(--fl-lime-deep)', pale: 'var(--fl-pale)', paleSoft: 'var(--fl-pale-soft)',
+  border: 'var(--fl-border)', failBg: 'var(--fl-fail-bg)', failText: 'var(--fl-fail-text)',
+  warnBg: 'var(--fl-warn-bg)', warnText: 'var(--fl-warn-text)',
 } as const;
 
 const flCard: CSSProperties = {
@@ -435,6 +435,25 @@ export default function TodayHome({
             )}
           </section>
         </div>
+
+        {/* ---- Direct delivery access (was buried in Records > Suppliers) ---- */}
+        <button type="button" onClick={() => onOpen('suppliers')}
+          className="fl-card mt-4 w-full min-h-[72px] p-4 flex items-center gap-3.5 text-left focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+          style={flCard} aria-label="Delivery arrived — record a delivery">
+          <span className="grid shrink-0 place-items-center" aria-hidden="true"
+            style={{ width: 48, height: 48, borderRadius: 14, background: FL.lime, color: '#101410' }}>
+            <Truck size={24} strokeWidth={2} />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-[17px] font-extrabold leading-tight">Delivery arrived</span>
+            <span className="block text-[13px] leading-snug mt-0.5" style={{ color: FL.muted }}>
+              Record a delivery — items, temperatures and condition
+            </span>
+          </span>
+          <span className="shrink-0 inline-flex items-center gap-1 text-sm font-bold" style={{ color: FL.deep }}>
+            Record <ChevronRight size={16} />
+          </span>
+        </button>
 
         {/* ---- Due Checks: one white panel, compact video cards ---- */}
         <section aria-label="Due checks" className="fl-card mt-5 p-4 md:p-5" style={flCard}>

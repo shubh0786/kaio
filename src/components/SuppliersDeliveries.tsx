@@ -14,6 +14,7 @@ import { addSupplierOrder, cancelSupplierOrder, listSupplierOrders, type Supplie
 import { parseBidfoodCsv, ordersFromRows, importSupplierOrders, bidfoodImportSizeError, MAX_BIDFOOD_IMPORT_ROWS, type ParsedImport } from '../lib/bidfoodImport';
 import { listReceivingDeliveries, receivingSummary } from '../lib/deliveryRecords';
 import { useSheetA11y } from './useSheetA11y';
+import { isoToNz, nzToIso, formatNzDate } from '../lib/nzDate';
 
 interface Supplier {
   id: string;
@@ -73,6 +74,33 @@ function InputField({ label, value, onChange, type = 'text', placeholder = '', i
   );
 }
 
+/** NZ date entry dd/mm/yyyy (storage ISO). Native type=date rendered
+ * US mm/dd/yyyy in en-US browsers, so entry is text + numeric keypad. */
+function NzDateField({ label, value, onChange }: { label: string; value: string; onChange: (iso: string) => void }) {
+  const isNew = useNewDesign();
+  const [text, setText] = useState(() => isoToNz(value));
+  const [invalid, setInvalid] = useState(false);
+  const [seenValue, setSeenValue] = useState(value);
+  if (value !== seenValue) { setSeenValue(value); setText(isoToNz(value)); setInvalid(false); }
+  return (
+    <div>
+      <label className={isNew ? 'fl-label block mb-1.5' : 'block text-sm font-medium mb-1'} style={isNew ? { color: FL.muted, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' } : { color: 'var(--text)' }}>{label} (dd/mm/yyyy)</label>
+      <input type="text" inputMode="numeric" autoComplete="off" placeholder="28/12/2026" aria-label={`${label}, day month year`}
+        value={text}
+        onChange={e => {
+          const v = e.target.value.replace(/[^0-9/]/g, '').slice(0, 10);
+          setText(v);
+          const iso = nzToIso(v);
+          setInvalid(v.length === 10 && !iso);
+          if (iso) onChange(iso);
+        }}
+        onBlur={() => { if (!nzToIso(text)) { setText(isoToNz(value)); setInvalid(false); } }}
+        className="glass-input w-full min-h-[44px] px-4 rounded-xl" style={{ color: 'var(--text)' }} />
+      {invalid && <p role="alert" className="text-xs mt-1 text-red-500">Enter a real date as dd/mm/yyyy</p>}
+    </div>
+  );
+}
+
 function AreaField({ label, value, onChange, placeholder = '' }: {
   label: string; value: string; onChange: (v: string) => void; placeholder?: string;
 }) {
@@ -92,7 +120,7 @@ function CheckItem({ label, checked, onChange }: { label: string; checked: boole
     return (
       <button type="button" onClick={() => onChange(!checked)} aria-pressed={checked}
         className="fl-check-row flex w-full items-center gap-3 min-h-[52px] px-3 py-2.5 text-left"
-        style={{ background: checked ? '#f7fee7' : FL.surface, border: `1px solid ${checked ? FL.lime : FL.border}`, borderRadius: 16 }}>
+        style={{ background: checked ? 'var(--fl-pale-soft)' : FL.surface, border: `1px solid ${checked ? FL.lime : FL.border}`, borderRadius: 16 }}>
         <FlCheckbox checked={checked} />
         <span className="flex-1 min-w-0 text-[15px] font-medium leading-snug" style={{ color: FL.ink }}>{label}</span>
         <FlPill tone={checked ? 'pass' : 'neutral'}>{checked ? 'Yes' : 'No'}</FlPill>
@@ -394,7 +422,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
             </div>
             <p className="text-sm" style={{ color: isNew ? FL.muted : 'var(--text-muted)' }}>MyBidfood → Accounts → Report Exports → OrderLines → Export now (CSV). Upload or paste it here — items, qty, date and order ref become expected orders automatically. Duplicates are skipped.</p>
             <label className={`${isNew ? '' : 'btn-outline'} w-full min-h-[52px] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer`}
-              style={isNew ? { background: '#f7fee7', border: `1.5px dashed ${FL.lime}`, borderRadius: 16, color: FL.limeDeep } : undefined}>
+              style={isNew ? { background: 'var(--fl-pale-soft)', border: `1.5px dashed ${FL.lime}`, borderRadius: 16, color: FL.limeDeep } : undefined}>
               {isNew && <Upload size={18} />} Upload OrderLines file
               <input type="file" accept=".csv,.xlsx,.txt,.tsv" className="hidden" aria-label="Upload Bidfood OrderLines file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImportFile(f); e.target.value = ''; }} />
             </label>
@@ -407,7 +435,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                   <div key={o.id} className="space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-2 py-1">
                       <span className="flex items-center gap-2 font-semibold text-[15px]" style={{ color: FL.ink }}><Truck size={18} style={{ color: FL.limeDeep }} />{o.supplierName}{o.reference ? ` · ${o.reference}` : ''}</span>
-                      <FlPill tone="neutral">Due {o.expectedDate}</FlPill>
+                      <FlPill tone="neutral">Due {formatNzDate(o.expectedDate)}</FlPill>
                     </div>
                     {o.items.map((i) => (
                       <div key={i.id} className="fl-check-row flex items-center gap-3 py-2.5" style={{ borderTop: `1px solid ${FL.border}` }}>
@@ -416,7 +444,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                           <span className="block text-[15px] font-medium leading-snug break-words" style={{ color: FL.ink }}>{i.name}</span>
                           <span className="block text-xs" style={{ color: FL.muted }}>{categoryLabel(i.storageClass)} · {categoryLimit(i.storageClass)}</span>
                         </span>
-                        <span className="fl-num text-[15px] font-medium whitespace-nowrap" style={{ color: FL.muted }}>x{i.quantity} {i.unit}</span>
+                        <span className="text-[15px] font-semibold tabular-nums whitespace-nowrap" style={{ color: FL.muted }}>x{i.quantity} {i.unit}</span>
                         <FlPill tone="neutral">Expected</FlPill>
                       </div>
                     ))}
@@ -447,13 +475,13 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
               {suppliers.length===0 && <p className="text-xs mt-1 text-amber-500">Add a supplier first in Suppliers tab.</p>}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <InputField label="Expected date" value={orderDate} onChange={setOrderDate} type="date" />
+              <NzDateField label="Expected date" value={orderDate} onChange={setOrderDate} />
               <InputField label="Order / invoice reference" value={orderRef} onChange={setOrderRef} placeholder="Optional" />
             </div>
             <div className="space-y-2">
               <span className={`${isNew ? 'fl-label' : ''} block text-sm font-medium`} style={isNew ? { color: FL.muted, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' } : { color: 'var(--text)' }}>Expected items</span>
               {orderItems.map((item,i)=>(
-                <div key={item.id} className={`${isNew ? 'fl-check-row' : ''} rounded-2xl p-3 space-y-2`} style={isNew ? { background: item.name.trim() && item.quantity.trim() ? '#f7fee7' : FL.paper, border: `1px solid ${FL.border}` } : { background: 'var(--bg-alt)' }}>
+                <div key={item.id} className={`${isNew ? 'fl-check-row' : ''} rounded-2xl p-3 space-y-2`} style={isNew ? { background: item.name.trim() && item.quantity.trim() ? 'var(--fl-pale-soft)' : FL.paper, border: `1px solid ${FL.border}` } : { background: 'var(--bg-alt)' }}>
                   <div className="flex items-center gap-2.5">
                     {isNew && <><FlCheckbox checked={!!(item.name.trim() && item.quantity.trim())} /><ItemIcon name={item.name} category={item.storageClass} /></>}
                     <input value={item.name} placeholder="Item name *" aria-label={`Expected item ${i+1} name`} onChange={e=>setOrderItems(orderItems.map(x=>x.id===item.id?{...x,name:e.target.value}:x))} className="glass-input flex-1 min-w-0 min-h-[44px] px-3 rounded-xl" style={{ color: 'var(--text)' }} />
@@ -482,7 +510,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                 </div>
                 {isNew ? (
                   <>
-                    <p className="text-[13px] font-medium" style={{color:FL.muted}}>Due {o.expectedDate} · {o.items.length} item{o.items.length===1?'':'s'}</p>
+                    <p className="text-[13px] font-medium" style={{color:FL.muted}}>Due {formatNzDate(o.expectedDate)} · {o.items.length} item{o.items.length===1?'':'s'}</p>
                     <div>
                       {o.items.map(i=>(
                         <div key={i.id} className="fl-check-row flex items-center gap-3 py-2.5" style={{ borderTop: `1px solid ${FL.border}` }}>
@@ -491,14 +519,14 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                             <span className="block text-[15px] font-medium leading-snug break-words" style={{color:FL.ink}}>{i.name}</span>
                             <span className="block text-xs" style={{color:FL.muted}}>{categoryLabel(i.storageClass)} · {categoryLimit(i.storageClass)}</span>
                           </span>
-                          <span className="fl-num text-[15px] font-medium whitespace-nowrap" style={{color:FL.muted}}>x{i.quantity} {i.unit}</span>
+                          <span className="text-[15px] font-semibold tabular-nums whitespace-nowrap" style={{color:FL.muted}}>x{i.quantity} {i.unit}</span>
                           <FlPill tone={o.status==='received' ? 'pass' : 'neutral'}>{o.status==='received' ? '✓ Checked' : 'Expected'}</FlPill>
                         </div>
                       ))}
                     </div>
                   </>
                 ) : (
-                  <p className="text-sm" style={{color:'var(--text-muted)'}}>Expected {o.expectedDate} · {o.items.map(i=>`${i.name} ${i.quantity} ${i.unit}`).join(', ')}</p>
+                  <p className="text-sm" style={{color:'var(--text-muted)'}}>Expected {formatNzDate(o.expectedDate)} · {o.items.map(i=>`${i.name} ${i.quantity} ${i.unit}`).join(', ')}</p>
                 )}
                 {o.outcomeSummary && <p className="text-sm" style={{color:'var(--text-muted)'}}>{o.outcomeSummary}{o.receivedBy?` · ${o.receivedBy}`:''}</p>}
                 {o.status==='expected' && <button type="button" onClick={()=>{ if(cancelSupplierOrder(o.id,pinSessionSignOff()??unsignedSignOff(recorder))) setOrders(listSupplierOrders()); }} className="btn-outline min-h-[44px] px-4 rounded-xl text-sm">Cancel order</button>}
@@ -556,7 +584,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                           <span className="block text-xs" style={{color:FL.muted}}>{categoryLabel(i.storageClass)}{i.batch ? ` · Batch ${i.batch}` : ''}</span>
                         </span>
                         {i.tempC != null && <span className="fl-temp-chip rounded-full px-2.5 py-1 text-xs font-bold whitespace-nowrap" style={{ background: FL.pale, color: FL.limeDeep }}>{i.tempC}°C</span>}
-                        <span className="fl-num text-[15px] font-medium whitespace-nowrap" style={{color:FL.muted}}>x{i.quantity}{i.unit ? ` ${i.unit}` : ''}</span>
+                        <span className="text-[15px] font-semibold tabular-nums whitespace-nowrap" style={{color:FL.muted}}>x{i.quantity}{i.unit ? ` ${i.unit}` : ''}</span>
                         <FlPill tone={ok ? 'pass' : i.condition === 'short' ? 'warn' : 'fail'}>{ok ? '✓ Checked' : i.condition}</FlPill>
                       </div>
                     );
@@ -642,7 +670,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                       {isNew ? (
                         <div className="space-y-2 py-2">
                           {([['Condition OK', d.conditionOk, d.conditionOk ? 'Good' : 'Damaged'], ['Packaging intact', d.packagingIntact, d.packagingIntact ? 'Yes' : 'No'], ['Use-by date OK', d.useByDateOk, d.useByDateOk ? 'Yes' : 'Expired/Missing']] as const).map(([label, ok, value]) => (
-                            <div key={label} className="fl-check-row flex items-center gap-3 px-3 py-2.5" style={{ background: ok ? '#f7fee7' : FL.surface, border: `1px solid ${ok ? FL.lime : FL.border}`, borderRadius: 16 }}>
+                            <div key={label} className="fl-check-row flex items-center gap-3 px-3 py-2.5" style={{ background: ok ? 'var(--fl-pale-soft)' : FL.surface, border: `1px solid ${ok ? FL.lime : FL.border}`, borderRadius: 16 }}>
                               <FlCheckbox checked={ok} />
                               <span className="flex-1 min-w-0 text-[15px] font-medium" style={{ color: FL.ink }}>{label}</span>
                               <FlPill tone={ok ? 'pass' : 'fail'}>{value}</FlPill>
@@ -743,9 +771,10 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
       {showSheet && activeTab === 'deliveries' && (
         <>
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
-          <div className="sheet p-6" {...sheetProps} aria-label="Record delivery">
+          <div className="sheet" {...sheetProps} aria-label="Record delivery">
+            <div className="sheet-head">
             <div className="sheet-handle" />
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className={`${isNew ? 'text-[22px] font-bold' : 'text-lg font-semibold'}`} style={{ color: isNew ? FL.ink : 'var(--text)' }}>{isNew ? 'Delivery Receiving' : 'Record Delivery'}</h3>
               {isNew && deliveryForm.supplierId && (
                 <span className="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ background: FL.pale, color: FL.limeDeep }}>
@@ -753,7 +782,8 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                 </span>
               )}
             </div>
-            <div className="space-y-3">
+            </div>
+            <div className="space-y-3 px-6 pt-3">
               {isNew && (
                 <div className="fl-card flex items-center gap-3 rounded-[18px] p-4" style={flCard}>
                   <ItemIcon icon={Truck} />
@@ -771,7 +801,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                   </div>
                 </div>
               )}
-              <InputField label="Date" value={deliveryForm.date} onChange={v => setDeliveryForm({ ...deliveryForm, date: v })} type="date" />
+              <NzDateField label="Date" value={deliveryForm.date} onChange={v => setDeliveryForm({ ...deliveryForm, date: v })} />
               <div>
                 <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>Supplier *</label>
                 <select value={deliveryForm.supplierId} onChange={e => setDeliveryForm({ ...deliveryForm, supplierId: e.target.value })}
@@ -822,7 +852,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                   placeholder="e.g. Returned to supplier, adjusted storage, discarded..." />
               )}
             </div>
-            <div className={`${isNew ? 'space-y-2' : 'flex gap-2 justify-end'} mt-6`}>
+            <div className={`${isNew ? 'space-y-2' : 'flex gap-2 justify-end'} sheet-foot`}>
               {isNew ? (<>
                 <button type="button" onClick={saveDelivery} disabled={!deliveryForm.supplierId || !deliveryForm.itemsReceived.trim()}
                   className="flex w-full items-center justify-center gap-2 text-[15px] disabled:opacity-40" style={limeCta}>Confirm Delivery <ArrowRight size={18} /></button>

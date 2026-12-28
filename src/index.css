@@ -1035,6 +1035,20 @@ table { max-width: 100%; }
   -webkit-overflow-scrolling: touch;
 }
 .sheet-overlay { overscroll-behavior: none; }
+/* Sticky sheet header/footer: title never clips under the viewport top
+   and Confirm/Cancel stay visible without scrolling the whole form. */
+.sheet-head {
+  position: sticky; top: 0; z-index: 3;
+  background: var(--bg-sheet);
+  padding: 2px 24px 10px;
+}
+.sheet-foot {
+  position: sticky; bottom: 0; z-index: 3;
+  background: var(--bg-sheet);
+  border-top: 1px solid var(--border);
+  padding: 14px 24px calc(16px + env(safe-area-inset-bottom, 0px));
+  margin-top: 18px;
+}
 
 /* Skip link: visually hidden until keyboard focus, then pinned
    top-left above the app chrome. Teal tokens, no layout shift. */

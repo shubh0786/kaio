@@ -59,9 +59,9 @@ function useNewDesign(): boolean {
 
 /* Video palette (spec 2026-12-28). Lime fills/bars only; lime-deep text. */
 const FL = {
-  white: '#ffffff', ink: '#101410', muted: '#5c6656', lime: '#a3e635',
-  deep: '#3f6212', pale: '#ecfccb', paleSoft: '#f7fee7', border: '#e7e5e4',
-  failBg: '#fee2e2', failText: '#b91c1c',
+  white: 'var(--fl-surface)', ink: 'var(--fl-ink)', muted: 'var(--fl-muted)', lime: 'var(--fl-lime)',
+  deep: 'var(--fl-lime-deep)', pale: 'var(--fl-pale)', paleSoft: 'var(--fl-pale-soft)', border: 'var(--fl-border)',
+  failBg: 'var(--fl-fail-bg)', failText: 'var(--fl-fail-text)',
 } as const;
 const flCard: React.CSSProperties = {
   background: FL.white, border: `1px solid ${FL.border}`, borderRadius: 20,

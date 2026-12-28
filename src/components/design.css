@@ -486,13 +486,19 @@ html[data-design="new"] [role="dialog"] {
   box-shadow: var(--shadow-sheet);
 }
 html[data-design="new"] .sheet-handle { background: var(--sheet-handle); }
+html[data-design="new"] .sheet-head,
+html[data-design="new"] .sheet-foot { background: var(--fl-surface); }
+html[data-design="new"] .sheet-foot { border-top: 1px solid var(--fl-border); }
 
 /* ---------- Entrance: gentle rise, reduced-motion safe ---------- */
 @keyframes nd-rise {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
-html[data-design="new"] .motion-page-enter > * { animation: nd-rise .35s ease both; }
+/* fill backwards, NOT both: a retained final transform (even identity)
+   makes this wrapper the containing block for position:fixed sheets,
+   pushing modal bottoms below the viewport. */
+html[data-design="new"] .motion-page-enter > * { animation: nd-rise .35s ease backwards; }
 @media (prefers-reduced-motion: reduce) {
   html[data-design="new"] .motion-page-enter > * { animation: none; }
 }
@@ -514,12 +520,11 @@ html[data-design="new"] .fl-label {
   text-transform: uppercase;
   color: var(--fl-muted);
 }
+/* Numerals: tabular only. Size/weight/colour come from the caller's
+   utility classes — a fixed 56px here out-specified text-[15px] and
+   rendered delivery quantities (x1 bags) at display size. */
 html[data-design="new"] .fl-num {
-  font-size: 56px;
-  font-weight: 700;
-  line-height: 1;
   letter-spacing: -.02em;
-  color: var(--fl-ink);
   font-variant-numeric: tabular-nums;
 }
 html[data-design="new"] .fl-pill {

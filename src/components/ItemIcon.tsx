@@ -14,15 +14,16 @@ import {
  * those utilities, and every caller gates rendering on useNewDesign() so
  * the old/live design is untouched.
  */
+/* CSS-var backed so inline styles follow light/dark tokens in design.css. */
 export const FL = {
-  paper: '#f6f7f0',
-  surface: '#ffffff',
-  ink: '#101410',
-  muted: '#5c6656',
-  lime: '#a3e635',
-  limeDeep: '#3f6212',
-  pale: '#ecfccb',
-  border: '#e7e5e4',
+  paper: 'var(--fl-paper)',
+  surface: 'var(--fl-surface)',
+  ink: 'var(--fl-ink)',
+  muted: 'var(--fl-muted)',
+  lime: 'var(--fl-lime)',
+  limeDeep: 'var(--fl-lime-deep)',
+  pale: 'var(--fl-pale)',
+  border: 'var(--fl-border)',
 } as const;
 
 /** True only in the beta "new" design; live/old always renders as before. */

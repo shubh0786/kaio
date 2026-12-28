@@ -26,7 +26,6 @@ import EmptyState from './components/EmptyState';
 import { ManagerPinPrompt } from './components/StaffMode';
 import { loadStaffMode, saveStaffMode, canAccessStaffView, hasManagerPin } from './lib/staffMode';
 import { getScrollPosition, saveScrollPosition } from './lib/scrollRestore';
-import { getDesign, type KaioDesign } from './lib/design';
 import { requestPersistentStorage } from './lib/storageMeter';
 import { RouteAnnouncer, SkipLink } from './components/RouteAnnouncer';
 import {
@@ -91,17 +90,11 @@ function App() {
     return routeView || 'today';
   });
   const [recorder, setRecorder] = useState(() => loadStr(STORAGE_KEYS.recorder));
-  const [dark, setDark] = useState(() => loadStr(STORAGE_KEYS.theme) === 'dark'); // mock direction: deep-navy dark by default
-  // Beta-only design trial: getDesign() is always 'old' in live builds, so
-  // effDark === dark there and the locked teal/sun design is untouched.
-  const [design, setDesign] = useState<KaioDesign>(() => getDesign());
-  const effDark = dark && design === 'old';
-  useEffect(() => {
-    if (!__KAIO_BETA__) return;
-    const on = (e: Event) => setDesign((e as CustomEvent<KaioDesign>).detail);
-    window.addEventListener('kaio-design', on);
-    return () => window.removeEventListener('kaio-design', on);
-  }, []);
+  const [dark, setDark] = useState(() => loadStr(STORAGE_KEYS.theme) === 'dark');
+  // Dark applies in BOTH designs. It was gated to design==='old', which
+  // made the toggle a no-op once flat-lime became main (28 Dec 2026);
+  // design.css carries real dark tokens + the white-script lime logo.
+  const effDark = dark;
   const [themeAnim, setThemeAnim] = useState(false);
   const [animTarget, setAnimTarget] = useState(false);
   const [showExport, setShowExport] = useState(false);
@@ -471,8 +464,12 @@ function App() {
                   <Lock size={15} /> Exit
                 </button>
               )}
-              <button onClick={toggleTheme} className="motion-tap motion-tap--sm grid place-items-center min-w-11 min-h-11 shrink-0 rounded-lg" style={{ color: 'var(--text-muted)' }} aria-label="Toggle theme">
-                <span className="theme-icon inline-block">{effDark ? <Sun size={18} /> : <Moon size={18} />}</span>
+              <button onClick={toggleTheme} aria-pressed={effDark}
+                className="motion-tap motion-tap--sm flex items-center gap-1.5 min-h-11 shrink-0 rounded-full px-3 text-[13px] font-bold"
+                style={{ color: 'var(--text)', background: 'var(--bg-card)', border: '1px solid var(--border)' }}
+                aria-label={effDark ? 'Switch to light mode' : 'Switch to dark mode'}>
+                <span className="theme-icon inline-block">{effDark ? <Sun size={17} /> : <Moon size={17} />}</span>
+                <span className="hidden min-[420px]:inline">{effDark ? 'Light' : 'Dark'}</span>
               </button>
             </div>
           </div>
