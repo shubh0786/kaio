@@ -12,12 +12,14 @@ import Root from './Root'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { registerSW } from 'virtual:pwa-register'
 import { installBetaStorageShim } from './lib/storageNamespace'
+import { initDesign } from './lib/design'
 import { SW_RELOAD_EVENT, SW_UPDATE_EVENT } from './components/SwUpdatePrompt'
 
 // Beta storage isolation: install the beta-only Storage shim before
 // anything renders (storage.ts also installs it on import; this keeps
 // the guarantee if entry imports are ever rearranged). No-op live.
 installBetaStorageShim();
+initDesign(); // before first paint: flat lime is main default
 
 // Service worker registration (injectRegister is off in vite.config.ts).
 // Live: prompt-to-reload — a waiting update fires kaio-sw-update and
@@ -28,6 +30,7 @@ installBetaStorageShim();
 const updateSW = registerSW({
   onNeedRefresh() {
     window.dispatchEvent(new CustomEvent(SW_UPDATE_EVENT));
+    void updateSW(true);
   },
   onNeedReload() {
     if (__KAIO_BETA__ && window.location.hash.replace(/^#\/?/, '').startsWith('app')) return;

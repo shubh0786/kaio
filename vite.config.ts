@@ -38,14 +38,14 @@ export default defineConfig({
       // Live: prompt-to-reload (main.tsx registers via virtual:pwa-register
       // and SwUpdatePrompt offers the reload) so a new shell never swaps
       // mid-shift. Beta keeps autoUpdate so fresh deploys are visible.
-      registerType: IS_BETA ? 'autoUpdate' : 'prompt',
+      registerType: 'autoUpdate',
       injectRegister: false,
       manifest: {
         // Beta installs as a visibly separate PWA ("Kaio Beta"); live unchanged.
         name: IS_BETA ? 'Kaio (Beta) — Food Safety, Sorted' : 'Kaio — Food Safety, Sorted',
         short_name: IS_BETA ? 'Kaio Beta' : 'Kaio',
         description: 'Free MPI food safety compliance app for NZ cafes and restaurants',
-        theme_color: '#0a5e5e',
+        theme_color: '#a3e635',
         background_color: '#F6F8FB',
         display: 'standalone',
         orientation: 'any',
@@ -76,7 +76,7 @@ export default defineConfig({
         navigateFallbackDenylist: IS_BETA ? [] : [/^\/kaio\/beta\//],
         // Prompt mode (live) must not skipWaiting: the new worker waits
         // until the user taps Reload in SwUpdatePrompt. Beta auto-updates.
-        skipWaiting: IS_BETA,
+        skipWaiting: true,
         clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         // Heavy export libraries (exceljs ~0.9 MB, jspdf + autotable and its

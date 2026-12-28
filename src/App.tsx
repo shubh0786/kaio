@@ -91,7 +91,7 @@ function App() {
     return routeView || 'today';
   });
   const [recorder, setRecorder] = useState(() => loadStr(STORAGE_KEYS.recorder));
-  const [dark, setDark] = useState(() => loadStr(STORAGE_KEYS.theme) !== 'light'); // mock direction: deep-navy dark by default
+  const [dark, setDark] = useState(() => loadStr(STORAGE_KEYS.theme) === 'dark'); // mock direction: deep-navy dark by default
   // Beta-only design trial: getDesign() is always 'old' in live builds, so
   // effDark === dark there and the locked teal/sun design is untouched.
   const [design, setDesign] = useState<KaioDesign>(() => getDesign());

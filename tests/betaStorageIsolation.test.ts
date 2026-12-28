@@ -207,6 +207,6 @@ test('routes renamed with legacy alias; competitor name gone; no manualChunks', 
   assert.match(landing, /NZ\$102/, 'generic price comparison kept');
   const vite = read('vite.config.ts');
   assert.ok(!/manualChunks:\s*\{/.test(vite), 'manualChunks removed (jspdf preload leak)');
-  assert.match(vite, /registerType: IS_BETA \? 'autoUpdate' : 'prompt'/);
+  assert.match(vite, /registerType: 'autoUpdate'/);
   assert.match(vite, /BetaLanding-\*\.js/, 'beta screenshots excluded from precache');
 });
