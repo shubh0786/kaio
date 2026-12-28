@@ -1,4 +1,4 @@
-/* Kaio SW kill switch lime-20261228-3 — see vite.config.ts */
+/* Kaio SW kill switch lime-20261228-4 — see vite.config.ts */
 self.addEventListener('install', () => { self.skipWaiting(); });
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
@@ -9,7 +9,7 @@ self.addEventListener('activate', (event) => {
     for (const client of clients) {
       const url = new URL(client.url);
       if (url.pathname.indexOf('/beta/') !== -1) continue;
-      url.searchParams.set('v', 'lime-20261228-3');
+      url.searchParams.set('v', 'lime-20261228-4');
       client.navigate(url.href);
     }
   })());
