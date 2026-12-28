@@ -27,6 +27,32 @@
         } catch (e) { document.documentElement.dataset.design = 'new'; }
       }());
     </script>
+
+    <script type="text/javascript">
+      // Build-version cache bust (28 Dec 2026): if this shell is older
+      // than the deployed build and a service worker controls the page,
+      // reload once with a versioned URL so no stale precache can keep
+      // serving the previous design. Fresh profiles just record the build.
+      (function () {
+        try {
+          if (window.location.pathname.indexOf('/beta/') !== -1) return;
+          fetch('version.json?ts=' + Date.now(), { cache: 'no-store' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (v) {
+              if (!v || !v.build) return;
+              var seen = window.localStorage.getItem('kaio-build');
+              window.localStorage.setItem('kaio-build', v.build);
+              var q = new URLSearchParams(window.location.search);
+              if (seen && seen !== v.build && q.get('v') !== v.build &&
+                  navigator.serviceWorker && navigator.serviceWorker.controller) {
+                q.set('v', v.build);
+                window.location.replace(window.location.pathname + '?' + q.toString() + window.location.hash);
+              }
+            })
+            .catch(function () { /* offline: keep running this shell */ });
+        } catch (e) { /* never block boot on the version check */ }
+      }());
+    </script>
     <link rel="icon" type="image/svg+xml" href="kaio-icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#a3e635" />

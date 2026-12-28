@@ -26,6 +26,51 @@ const betaTitlePlugin: Plugin = {
   },
 }
 
+// SW kill switch (28 Dec 2026): browsers stuck on the old teal shell have a
+// precaching worker registered as sw.js whose HTTP cache (GitHub Pages
+// max-age=600) + prompt-to-reload era kept serving the old index. The real
+// worker now ships under a versioned filename; dist/sw.js is a
+// self-unregistering kill switch. When a stuck browser's update check
+// fetches it, it deletes every cache, unregisters, and reloads clients
+// from the network — the fresh index then registers the versioned worker.
+const SW_VERSION = 'lime-20261228-1'
+const killSwitchPlugin: Plugin = {
+  name: 'kaio-sw-kill-switch',
+  apply: 'build',
+  generateBundle() {
+    if (IS_BETA) return
+    this.emitFile({
+      type: 'asset',
+      fileName: 'sw.js',
+      source: [
+        '/* Kaio SW kill switch ' + SW_VERSION + ' — see vite.config.ts */',
+        "self.addEventListener('install', () => { self.skipWaiting(); });",
+        "self.addEventListener('activate', (event) => {",
+        '  event.waitUntil((async () => {',
+        '    const keys = await caches.keys();',
+        '    await Promise.all(keys.map((k) => caches.delete(k)));',
+        '    await self.registration.unregister();',
+        "    const clients = await self.clients.matchAll({ type: 'window' });",
+        '    for (const client of clients) {',
+        '      const url = new URL(client.url);',
+        "      if (url.pathname.indexOf('/beta/') !== -1) continue;",
+        "      url.searchParams.set('v', '" + SW_VERSION + "');",
+        '      client.navigate(url.href);',
+        '    }',
+        '  })());',
+        '});',
+        '// No fetch handler: everything goes to the network.',
+        '',
+      ].join('\n'),
+    })
+    this.emitFile({
+      type: 'asset',
+      fileName: 'version.json',
+      source: JSON.stringify({ build: SW_VERSION }),
+    })
+  },
+}
+
 export default defineConfig({
   // Build-time literal so beta-only design/transition branches fold away
   // completely in live builds (dead-code eliminated, not just unused).
@@ -34,12 +79,16 @@ export default defineConfig({
     react(),
     tailwindcss(),
     betaTitlePlugin,
+    killSwitchPlugin,
     VitePWA({
       // Live: prompt-to-reload (main.tsx registers via virtual:pwa-register
       // and SwUpdatePrompt offers the reload) so a new shell never swaps
       // mid-shift. Beta keeps autoUpdate so fresh deploys are visible.
       registerType: 'autoUpdate',
       injectRegister: false,
+      // Versioned worker filename on live so the old sw.js registration
+      // can be killed (see killSwitchPlugin) without touching the new one.
+      filename: IS_BETA ? 'sw.js' : 'sw-lime-20261228.js',
       manifest: {
         // Beta installs as a visibly separate PWA ("Kaio Beta"); live unchanged.
         name: IS_BETA ? 'Kaio (Beta) — Food Safety, Sorted' : 'Kaio — Food Safety, Sorted',
@@ -111,6 +160,8 @@ export default defineConfig({
           '**/404.html',
           '**/kaio-logo*.svg',
           '**/vite.svg',
+          '**/sw.js',
+          '**/version.json',
         ],
         runtimeCaching: [
           {
