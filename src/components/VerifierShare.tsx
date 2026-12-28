@@ -19,6 +19,7 @@ import {
   buildSignedVerifierShareUrl,
   buildVerifierShareUrl,
   decodeVerifierSummary,
+  isExpiredVerifierSummary,
   isStaleVerifierSnapshot,
   summarisePack,
   verifierPayloadFromHash,
@@ -262,8 +263,9 @@ export function VerifierShareCard({ from, to }: { from: string; to: string }) {
             )}
             <p className="mt-2 text-xs leading-relaxed break-words" style={{ color: 'var(--text-muted)' }}>
               This is a snapshot from when you tapped Create — it does not update as you add
-              records, so regenerate before a visit. Anyone with the link can read the summary,
-              so share it only with your verifier.
+              records, so regenerate before a visit. The link expires 14 days after it is
+              created and is labelled expired after that. Anyone with the link can read the
+              summary, so share it only with your verifier.
             </p>
           </div>
         </div>
@@ -392,8 +394,33 @@ function SignatureStatusBanner({
     : summary.generatedAt;
   const stale = isStaleVerifierSnapshot(summary);
   const ageDays = verifierSnapshotAgeDays(summary);
+  const expired = status === 'expired' || isExpiredVerifierSummary(summary);
+  const expires = summary.expiresAt ? parseISO(summary.expiresAt) : null;
+  const expiresText = expires && isValid(expires)
+    ? format(expires, 'd MMM yyyy HH:mm')
+    : summary.expiresAt;
   return (
     <Card size="lg" className="mb-4 min-w-0 max-w-full">
+      {status === 'expired' && (
+        <div className="flex items-start gap-2 min-w-0">
+          <AlertTriangle
+            size={20}
+            className="shrink-0 mt-0.5"
+            style={{ color: 'var(--kaio-orange)' }}
+          />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold break-words" style={{ color: 'var(--text)' }}>
+              Expired snapshot — this link has passed its expiry date.
+            </p>
+            <p className="text-sm mt-1 leading-relaxed break-words" style={{ color: 'var(--text-muted)' }}>
+              The signature is valid and the summary has not been changed since it was
+              signed on {generatedText}, but it expired {expiresText}. Records may have
+              changed since. Ask the venue for a fresh signed link or the Verification
+              Pack PDF before relying on these numbers.
+            </p>
+          </div>
+        </div>
+      )}
       {status === 'valid' && (
         <div className="flex items-start gap-2 min-w-0">
           <ShieldCheck size={20} className="shrink-0 mt-0.5" style={{ color: 'var(--text)' }} />
@@ -444,7 +471,23 @@ function SignatureStatusBanner({
           Checking this snapshot&rsquo;s signature…
         </p>
       )}
-      {stale && status !== 'checking' && (
+      {status === 'valid' && expiresText && (
+        <p className="text-sm mt-2 leading-relaxed break-words" style={{ color: 'var(--text-muted)' }}>
+          This link expires {expiresText}.
+        </p>
+      )}
+      {!summary.expiresAt && status !== 'checking' && status !== 'invalid' && (
+        <p className="text-sm mt-2 leading-relaxed break-words" style={{ color: 'var(--kaio-orange)' }}>
+          Legacy link — issued before link expiry existed, so it has no expiry date.
+          Ask the venue for a fresh link before relying on it.
+        </p>
+      )}
+      {expired && status === 'unsigned' && (
+        <p className="text-sm mt-2 leading-relaxed break-words" style={{ color: 'var(--kaio-orange)' }}>
+          This link is also past its expiry date ({expiresText}).
+        </p>
+      )}
+      {stale && !expired && status !== 'checking' && (
         <p className="text-sm mt-2 leading-relaxed break-words" style={{ color: 'var(--kaio-orange)' }}>
           This snapshot is {ageDays} days old — records may have changed since it was
           generated. Ask the venue for a fresh snapshot before relying on it.

@@ -157,7 +157,7 @@ export function loadGuidedQueue(opts: { recheck?: boolean; now?: Date } = {}): L
       id: `due-chomp-${g.id}`, dueKind: 'chomp-group',
       label: `${g.label} checklist due`,
       detail: g.items.map((i) => i.label).slice(0, 4).join(' · ') + (g.completeAll ? ' — Complete All available.' : ''),
-      tab: g.id.includes('cleaning') ? 'cleaning' : g.id === 'staffing' ? 'staff' : 'chomp',
+      tab: g.id.includes('cleaning') ? 'cleaning' : g.id === 'staffing' ? 'staff' : 'daily-records',
       due: weekly ? !doneWithin(cleaning, today, 7) : !cleaning.some((c) => c.date === today),
     });
   }

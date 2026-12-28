@@ -15,7 +15,7 @@ import { toast } from '../lib/toast';
 import { buildTodayTasks, computeCompliance } from '../lib/todayTasks';
 import {
   guidedProgress, nextGuidedIndex, summariseGuided, moveWalkOrder,
-  orderUnitsByWalk, GUIDED_PERIOD_LABELS,
+  orderUnitsByWalk, GUIDED_PERIOD_LABELS, GUIDED_FLASH_MS,
   type DueKind, type GuidedItem, type GuidedResult,
 } from '../lib/guidedFlow';
 import { loadGuidedQueue, saveWalkOrder, snoozeGuidedItem, type LoadedGuidedQueue } from '../lib/guidedQueue';
@@ -31,6 +31,7 @@ import VoiceTempButton from './VoiceTempButton';
 import TempChips from './TempChips';
 import EmptyState from './EmptyState';
 import { BetaDrawCheck } from './BetaTransitions';
+import { prefersReducedMotion } from '../lib/betaTransitions';
 import { photoForUnitName } from '../lib/kaioPhotos';
 import '../styles/guided.css';
 
@@ -68,7 +69,8 @@ interface DiaryEntryShape {
  * one due item per screen, tap and it saves and the next item comes up
  * automatically. No Start screen, no manual navigation. Out-of-range
  * pauses for corrective action, then the queue resumes by itself. The
- * summary auto-returns to Today after 5s unless staff tap "Stay here".
+ * summary stays until staff tap Done — it never auto-exits, so the
+ * walk-order setting on that screen can't vanish mid-edit.
  * Complex due items (cooking/cooling/calibration/expiry/review) are
  * open-the-full-form or skip — never auto-completed here.
  */
@@ -129,13 +131,10 @@ export default function GuidedFlow({
   const [exact, setExact] = useState('');
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
-  const [stay, setStay] = useState(false);
-  const [countdown, setCountdown] = useState(5);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashAdvance = useRef<(() => void) | null>(null);
   const pendingItems = useRef<GuidedItem[]>([]);
   const booted = useRef(false);
-  const onDoneRef = useRef(onDone);
-  onDoneRef.current = onDone;
 
   useEffect(() => () => { if (flashTimer.current) clearTimeout(flashTimer.current); }, []);
 
@@ -149,7 +148,6 @@ export default function GuidedFlow({
     setIndex(0);
     setResults([]);
     setExact('');
-    setStay(false);
     setStartedAt(Date.now());
     setPhase(queueItems.length ? 'flow' : 'summary');
   };
@@ -169,7 +167,6 @@ export default function GuidedFlow({
       if (check.ok) setSignOff(check.signOff);
       setItems([]);
       setIndex(0);
-      setStay(false);
       setPhase('summary');
       return;
     }
@@ -225,14 +222,8 @@ export default function GuidedFlow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Summary auto-return: no Back tap needed (Stay here cancels).
-  useEffect(() => {
-    if (phase !== 'summary' || stay) return;
-    setCountdown(5);
-    const iv = setInterval(() => setCountdown((c) => Math.max(0, c - 1)), 1000);
-    const to = setTimeout(() => onDoneRef.current(), 5000);
-    return () => { clearInterval(iv); clearTimeout(to); };
-  }, [phase, stay]);
+  // Summary never auto-exits (audit 2026-12-28): staff read the
+  // results, set walk order if needed, and tap Done.
 
   // Last-value default, shown: pre-fill the exact field with the unit's
   // last recorded temperature. Staff still tap Save & next to confirm it,
@@ -250,6 +241,8 @@ export default function GuidedFlow({
     const nextResults = [...results.filter((r) => r.itemId !== result.itemId), result];
     setResults(nextResults);
     const goNext = () => {
+      flashAdvance.current = null;
+      flashTimer.current = null;
       setFlash(null);
       setExact('');
       const next = nextGuidedIndex(index, items.length);
@@ -260,12 +253,22 @@ export default function GuidedFlow({
         setIndex(next);
       }
     };
-    if (flashText) {
+    if (flashText && !prefersReducedMotion()) {
       setFlash(flashText);
-      flashTimer.current = setTimeout(goNext, 650);
+      flashAdvance.current = goNext;
+      flashTimer.current = setTimeout(goNext, GUIDED_FLASH_MS);
     } else {
       goNext();
     }
+  };
+
+  /** Tap the saved flash to move on now instead of waiting it out. */
+  const dismissFlash = () => {
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = null;
+    const goNext = flashAdvance.current;
+    flashAdvance.current = null;
+    goNext?.();
   };
 
   /** Tap a temperature: save immediately, then auto-advance (or pause for corrective). */
@@ -580,12 +583,7 @@ export default function GuidedFlow({
           )}
         </div>
         <div className="space-y-2">
-          <Button block size="lg" onClick={onDone} className="whitespace-normal text-center leading-snug">Back to Today</Button>
-          {!stay && (
-            <Button block size="lg" variant="secondary" onClick={() => setStay(true)} className="whitespace-normal text-center leading-snug">
-              Stay here (auto-return in {countdown}s)
-            </Button>
-          )}
+          <Button block size="lg" icon={Check} onClick={onDone} className="whitespace-normal text-center leading-snug">Done</Button>
           <Button block size="lg" variant="secondary" icon={RotateCcw} onClick={() => restart(false)} className="whitespace-normal text-center leading-snug">
             Check again
           </Button>
@@ -596,7 +594,7 @@ export default function GuidedFlow({
           )}
         </div>
         {walkUnits.length > 1 && (
-          <details className="mt-4" onToggle={(e) => { if (e.currentTarget.open) setStay(true); }}>
+          <details className="mt-4">
             <summary className="text-sm font-semibold cursor-pointer flex min-h-11 items-center leading-snug" style={{ color: 'var(--navy)' }}>
               Fridge walk order
             </summary>
@@ -617,7 +615,6 @@ export default function GuidedFlow({
                         const ids = moveWalkOrder(walkUnits.map((u) => u.id), unit.id, -1);
                         saveWalkOrder(ids);
                         setWalkUnits(orderUnitsByWalk(units, ids));
-                        setStay(true);
                       }}
                     ><ArrowUp size={16} /></button>
                     <button
@@ -628,7 +625,6 @@ export default function GuidedFlow({
                         const ids = moveWalkOrder(walkUnits.map((u) => u.id), unit.id, 1);
                         saveWalkOrder(ids);
                         setWalkUnits(orderUnitsByWalk(units, ids));
-                        setStay(true);
                       }}
                     ><ArrowDown size={16} /></button>
                   </span>
@@ -825,10 +821,17 @@ export default function GuidedFlow({
         </Card>
       )}
       {flash && (
-        <div className="g-saved-overlay" role="status">
+        <>
+        <span className="sr-only" role="status">{flash}</span>
+        <button
+          type="button"
+          className="g-saved-overlay"
+          onClick={dismissFlash}
+          aria-label={`${flash}. Tap to continue.`}
+        >
           <span className="g-tick-wrap" aria-hidden="true">
             <span className="g-tick-ring" />
-            {/* Beta: checkmark draw (<=400ms, inside the 650ms flash); live: existing tick SVG unchanged. */}
+            {/* Beta: checkmark draw (<=400ms, inside the flash); live: existing tick SVG unchanged. */}
             <BetaDrawCheck
               size={80}
               colour="#22c55e"
@@ -840,9 +843,10 @@ export default function GuidedFlow({
               )}
             />
           </span>
-          <p className="g-saved-text">{flash}</p>
-          <p className="g-saved-sub">Next one coming up…</p>
-        </div>
+          <span className="g-saved-text">{flash}</span>
+          <span className="g-saved-sub">Tap to continue</span>
+        </button>
+        </>
       )}
       </div>
     </div>,

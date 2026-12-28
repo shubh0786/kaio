@@ -23,6 +23,7 @@ import {
 import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 import StatusBadge, { type BadgeStatus } from './StatusBadge';
+import { useSheetA11y } from './useSheetA11y';
 
 /**
  * Visual cleaning photo map: one photo card per area, heat-coloured by
@@ -110,6 +111,7 @@ export default function CleaningMap({
   const [message, setMessage] = useState('');
   // High-risk photo prompt sheet.
   const [promptArea, setPromptArea] = useState<CleaningArea | null>(null);
+  const sheetProps = useSheetA11y(promptArea !== null, () => setPromptArea(null));
   const [beforePhoto, setBeforePhoto] = useState('');
   const [afterPhoto, setAfterPhoto] = useState('');
   const [photoError, setPhotoError] = useState('');
@@ -346,8 +348,8 @@ export default function CleaningMap({
 
       {promptArea && (
         <>
-          <div className="sheet-overlay" onClick={() => setPromptArea(null)} />
-          <div className="sheet max-w-full" role="dialog" aria-label={`Clean ${promptArea.label}`}>
+          <div className="sheet-overlay" onClick={() => setPromptArea(null)} aria-hidden />
+          <div className="sheet max-w-full" {...sheetProps} aria-label={`Clean ${promptArea.label}`}>
             <div className="sheet-handle" />
             <div className="p-5 space-y-4 min-w-0">
               <div className="min-w-0">

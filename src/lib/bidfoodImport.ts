@@ -4,6 +4,38 @@ import type { SignOff } from './pinAuth';
 
 /** Bidfood MyBidfood "OrderLines" report import (CSV first; XLSX rows reuse same mapper). */
 
+/**
+ * Import caps (Phase 0): a genuine OrderLines export is kilobytes and
+ * tens of rows. Anything past these bounds is the wrong file or a
+ * crafted one (zip-bomb XLSX, runaway paste) and is refused with a
+ * clear error BEFORE it reaches the CSV/Excel parser. Callers handling
+ * a File must check `bidfoodImportSizeError(file.size)` before reading
+ * or parsing it; the parse functions re-check as defence in depth.
+ */
+export const MAX_BIDFOOD_IMPORT_BYTES = 10 * 1024 * 1024; // 10 MiB
+export const MAX_BIDFOOD_IMPORT_ROWS = 20_000;
+
+export function bidfoodImportSizeError(sizeBytes: number): string | null {
+  if (!Number.isFinite(sizeBytes) || sizeBytes < 0) {
+    return 'That file could not be read. Use the Bidfood OrderLines CSV or XLSX export.';
+  }
+  if (sizeBytes > MAX_BIDFOOD_IMPORT_BYTES) {
+    return `That file is too large to import (${(sizeBytes / (1024 * 1024)).toFixed(1)} MB; ` +
+      `the limit is ${MAX_BIDFOOD_IMPORT_BYTES / (1024 * 1024)} MB). ` +
+      'Export a shorter date range from MyBidfood OrderLines and try again.';
+  }
+  return null;
+}
+
+export function bidfoodImportRowError(rowCount: number): string | null {
+  if (rowCount > MAX_BIDFOOD_IMPORT_ROWS) {
+    return `That file has too many rows to import (${rowCount.toLocaleString('en-NZ')} rows; ` +
+      `the limit is ${MAX_BIDFOOD_IMPORT_ROWS.toLocaleString('en-NZ')}). ` +
+      'Export a shorter date range from MyBidfood OrderLines and try again.';
+  }
+  return null;
+}
+
 export function parseCsv(text: string): string[][] {
   const clean = text.replace(/^\uFEFF/, '');
   const sample = clean.slice(0, 4000);
@@ -85,6 +117,8 @@ export function normaliseDate(raw: string): string {
 export interface ParsedImport { orders: SupplierOrder[]; errors: string[]; skippedRows: number; headers: string[] }
 export function ordersFromRows(rows: string[][], opts: { supplierName?: string; supplierId?: string; fallbackDate: string; createdBy: string }): ParsedImport {
   const errors: string[] = [];
+  const rowError = bidfoodImportRowError(rows.length);
+  if (rowError) return { orders: [], errors: [rowError], skippedRows: 0, headers: [] };
   if (!rows.length) return { orders: [], errors: ['No rows found — paste or upload the Bidfood OrderLines CSV.'], skippedRows: 0, headers: [] };
   // Header row may not be first (report title lines) — find row mapping product+qty.
   let headerIdx = -1, map: Record<string, number> = {};
@@ -115,6 +149,8 @@ export function ordersFromRows(rows: string[][], opts: { supplierName?: string; 
   return { orders, errors, skippedRows: skipped, headers: rows[headerIdx] };
 }
 export function parseBidfoodCsv(text: string, opts: { supplierName?: string; supplierId?: string; fallbackDate: string; createdBy: string }): ParsedImport {
+  const sizeError = bidfoodImportSizeError(new TextEncoder().encode(text).length);
+  if (sizeError) return { orders: [], errors: [sizeError], skippedRows: 0, headers: [] };
   return ordersFromRows(parseCsv(text), opts);
 }
 

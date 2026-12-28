@@ -5,8 +5,9 @@ export type KaioDesign = 'old' | 'new';
  * Beta-only design trial (Old default / New / Compare). __KAIO_BETA__ is a
  * build-time literal: in live builds getDesign() always returns 'old' and
  * applyDesign() is a no-op, so a 'new' preference saved by the beta build
- * (which shares this device's localStorage) can never change the live app's
- * locked teal/sun design. The dead branches are stripped from live bundles.
+ * can never change the live app's locked teal/sun design (and beta storage
+ * is namespaced under `beta:` besides — see storageNamespace.ts). The dead
+ * branches are stripped from live bundles.
  */
 export function getDesign(): KaioDesign {
   if (!__KAIO_BETA__) return 'old';

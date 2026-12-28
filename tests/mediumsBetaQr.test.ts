@@ -89,36 +89,24 @@ test('M6/M9: customer UI shows age-unknown + handover warnings', () => {
   assert.match(verifier, /Don’t hand your verifier your unlocked café tablet/);
 });
 
-/* M10 — beta shared-data warning + destructive-action guard wiring */
+/* M10 superseded by Phase 0 beta storage isolation: beta keys are
+   namespaced under `beta:`, so the shared-data guard is gone and
+   reset/restore/demo run in beta against beta data only. */
 
-test('M10: beta warning text and blocked labels live in BetaBadge', () => {
+test('beta isolated-data banner text lives in BetaBadge, guard removed', () => {
   const badge = read('src/components/BetaBadge.tsx');
-  assert.match(badge, /shares this device’s live Kaio data/);
-  assert.match(badge, /same records, PINs and audit/);
-  assert.match(badge, /Full reset, restore, clear-today and demo are disabled in beta/);
-  for (const label of [
-    'try demo venue',
-    'clear today',
-    'full reset',
-    'delete everything',
-    'restore from backup',
-    'restore from file',
-    'restore and overwrite',
-  ]) {
-    assert.ok(badge.includes(`'${label}'`), label);
-  }
-  // Recovery path must not be blocked.
-  assert.match(badge, /startsWith\('exit demo'\)/);
+  assert.match(badge, /separate test data, not your live records/);
+  assert.match(badge, /separate from the live Kaio app/);
+  assert.ok(!badge.includes('BETA_BLOCKED_ACTION_LABELS'));
+  assert.ok(!badge.includes('shares this device'));
 });
 
-test('M10: App wires beta banner + capture-phase guard, beta-only', () => {
+test('App wires beta isolated-data banner, no destructive-action guard', () => {
   const app = read('src/App.tsx');
   assert.match(app, /isBetaBuild\(\)/);
-  assert.match(app, /BETA_SHARED_DATA_WARNING/);
-  assert.match(app, /isBetaBlockedActionLabel/);
-  assert.match(app, /addEventListener\('click', stopBlocked, true\)/);
-  assert.match(app, /Select backup file/);
-  assert.match(app, /button\.disabled = true/);
+  assert.match(app, /BETA_ISOLATED_DATA_WARNING/);
+  assert.ok(!app.includes('isBetaBlockedActionLabel'));
+  assert.ok(!app.includes('stopBlocked'));
 });
 
 /* M8 — no qrserver anywhere in owned QR code */
@@ -201,7 +189,7 @@ test('L3: sanitizeDocuments strips unsafe links on load/save path', () => {
   ]);
   assert.equal(docs[0].link, '');
   assert.equal(docs[1].link, 'https://example.nz/licence');
-  assert.match(read('src/components/ChompAdmin.tsx'), /safeDocumentHref\(d\.link\)/);
+  assert.match(read('src/components/AdminRecords.tsx'), /safeDocumentHref\(d\.link\)/);
 });
 
 /* L5 — meta-CSP present and conservative */

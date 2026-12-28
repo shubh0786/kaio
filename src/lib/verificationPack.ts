@@ -2,7 +2,7 @@ import { format, parseISO, isValid } from 'date-fns';
 import { load, loadStr } from './storage';
 import { STORAGE_KEYS } from './storageKeys';
 import { loadPdfTools, lastAutoTableY, addDetailTable, type PdfDoc } from './exportPdf';
-import { filterAuditTrail, listAuditTrail, auditModuleLabel, type AuditEntry } from './auditTrail';
+import { filterAuditTrail, listAuditTrail, auditModuleLabel, verifyAuditTrail, type AuditChainVerification, type AuditEntry } from './auditTrail';
 import { closedDatesBetween, isClosedDay, loadClosedRanges, type ClosedRange } from './closedDays';
 import { isOpeningDay, loadSetupConfig } from './setupConfig';
 import { listCorrectiveActions } from './correctiveActions';
@@ -40,6 +40,12 @@ export interface VerificationPack {
   /** Closed ranges overlapping the period, with declared-at (M13). */
   closedRanges?: ClosedRange[];
   auditEntries: AuditEntry[];
+  /**
+   * Audit hash-chain verification at pack generation (whole trail, not
+   * just this period). The head hash printed in the PDF is the external
+   * anchor: a later rewrite of the on-device chain cannot match it.
+   */
+  auditChain?: AuditChainVerification;
   correctiveActions: number;
   reviewsOverdue: number;
   totalRecords: number;
@@ -563,9 +569,10 @@ export function gatherPack(from: string, to: string): VerificationPack {
     // cap keeps the most recent entries, then present newest first again.
     (() => {
       const table = detailTable('audit', 'Audit trail',
-        ['When', 'Who', 'Signed', 'Module', 'Action', 'Detail'],
+        ['When', 'Seq', 'Who', 'Signed', 'Module', 'Action', 'Detail'],
         [...auditIn].reverse().map((e) => [
           fmtDateTime(e.at),
+          e.seq ? `#${e.seq}` : 'legacy',
           e.who,
           e.signed ? 'PIN' : 'No',
           auditModuleLabel(e.module),
@@ -597,8 +604,25 @@ export function gatherPack(from: string, to: string): VerificationPack {
 
   return {
     business, from, to, sections, details, missingDays, closedDays, closedRanges,
-    auditEntries: auditIn, correctiveActions, reviewsOverdue, totalRecords,
+    auditEntries: auditIn, auditChain: verifyAuditTrail(),
+    correctiveActions, reviewsOverdue, totalRecords,
   };
+}
+
+/** One-line audit-chain status for the PDF summary table. */
+export function auditChainPdfLine(chain: AuditChainVerification): string {
+  switch (chain.status) {
+    case 'valid':
+      return `Verified — ${chain.chainedEntries} chained entries, head #${chain.headSeq}`;
+    case 'valid-with-legacy':
+      return `Verified — ${chain.chainedEntries} chained entries (head #${chain.headSeq}) plus ${chain.legacyEntries} legacy entries anchored by the chain`;
+    case 'legacy-only':
+      return `Legacy entries only (${chain.legacyEntries}) — recorded before hash chaining, not tamper-evident`;
+    case 'empty':
+      return 'No audit entries recorded';
+    case 'broken':
+      return `VERIFICATION FAILED — ${chain.issues[0] ?? 'chain does not verify'}`;
+  }
 }
 
 export async function exportVerificationPdf(pack: VerificationPack): Promise<void> {
@@ -624,6 +648,23 @@ export async function exportVerificationPdf(pack: VerificationPack): Promise<voi
       ['Missing days', String(pack.missingDays.length)],
       ['Closed days (excluded)', String(pack.closedDays.length)],
       ['Audit trail entries', String(pack.auditEntries.length)],
+      ...(pack.auditChain
+        ? [
+            ['Audit chain', auditChainPdfLine(pack.auditChain)],
+            ...(pack.auditChain.headHash
+              ? [['Audit chain head hash', pack.auditChain.headHash]]
+              : []),
+            ...(pack.auditChain.checkpointHash
+              ? [[
+                  'Audit chain checkpoint',
+                  `#${pack.auditChain.checkpointSeq ?? 0} ${pack.auditChain.checkpointHash}` +
+                    (pack.auditChain.evictedCount
+                      ? ` (${pack.auditChain.evictedCount} oldest entries evicted by the on-device cap)`
+                      : ''),
+                ]]
+              : []),
+          ]
+        : []),
     ],
     headStyles: { fillColor: [22, 163, 74] },
     styles: { fontSize: 10 },

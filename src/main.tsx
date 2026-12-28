@@ -8,6 +8,41 @@ import './components/landing.css'
 if (__KAIO_BETA__) void import('./components/design.css')
 import Root from './Root'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { registerSW } from 'virtual:pwa-register'
+import { installBetaStorageShim } from './lib/storageNamespace'
+import { SW_RELOAD_EVENT, SW_UPDATE_EVENT } from './components/SwUpdatePrompt'
+
+// Beta storage isolation: install the beta-only Storage shim before
+// anything renders (storage.ts also installs it on import; this keeps
+// the guarantee if entry imports are ever rearranged). No-op live.
+installBetaStorageShim();
+
+// Service worker registration (injectRegister is off in vite.config.ts).
+// Live: prompt-to-reload — a waiting update fires kaio-sw-update and
+// SwUpdatePrompt lets the user reload between checks; the shell never
+// swaps mid-shift. Beta: autoUpdate, reloading only on website routes
+// so a stale precached shell cannot hide a fresh deploy (Shubh could not
+// see the new beta landing, 2026-12-27) without yanking staff mid-check.
+const updateSW = registerSW({
+  onNeedRefresh() {
+    window.dispatchEvent(new CustomEvent(SW_UPDATE_EVENT));
+  },
+  onNeedReload() {
+    if (__KAIO_BETA__ && window.location.hash.replace(/^#\/?/, '').startsWith('app')) return;
+    window.location.reload();
+  },
+});
+window.addEventListener(SW_RELOAD_EVENT, () => {
+  void updateSW(true);
+});
+if ('serviceWorker' in navigator) {
+  const checkForUpdate = () => {
+    void navigator.serviceWorker.getRegistration().then((reg) => reg?.update()).catch(() => undefined);
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkForUpdate();
+  });
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

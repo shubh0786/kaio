@@ -29,6 +29,11 @@ export class LocalStorageStub {
   clear(): void {
     this.map.clear();
   }
+
+  /** Raw physical-key read bypassing any prototype shim (beta tests). */
+  peek(key: string): string | null {
+    return this.map.get(key) ?? null;
+  }
 }
 
 export function installLocalStorageStub(): LocalStorageStub {

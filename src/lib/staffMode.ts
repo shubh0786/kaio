@@ -1,7 +1,8 @@
 import { load, loadStr, save, saveStr } from './storage';
 import { STORAGE_KEYS } from './storageKeys';
+import { physicalStorageKey } from './storageNamespace';
 import {
-  hashPin, isValidPin, isWeakPin, MANAGER_PIN_SCOPE,
+  createPinHash, verifyPinHash, isValidPin, isWeakPin, MANAGER_PIN_SCOPE,
   getPinLockoutRemainingMs, recordPinFailure, resetPinThrottle,
 } from './pinAuth';
 
@@ -14,8 +15,9 @@ import {
  * exiting back to the manager view asks for the manager PIN when one is set
  * (Settings → Staff mode). No accounts, no role switching.
  *
- * The manager PIN is stored only as a salted SHA-256 hash. It is a local
- * deterrent on a shared device, not server authentication.
+ * The manager PIN is stored only as a salted PBKDF2 hash (legacy SHA-256
+ * hashes verify once and are rehashed on entry). It is a local deterrent
+ * on a shared device, not server authentication.
  */
 
 const LEGACY_TEST_ROLE_KEY = 'kaio-test-role';
@@ -24,12 +26,14 @@ const LEGACY_TEST_ROLE_PINS_KEY = 'kaio-test-role-pins-v1';
 /** Views staff may open while staff mode is on. Everything else goes home. */
 const STAFF_VIEWS = new Set([
   'staff-home', 'guided', 'quick-temp', 'chiller-grid', 'checks',
-  'temps', 'diary', 'cleaning', 'cooking', 'cooling', 'chomp',
+  'temps', 'diary', 'cleaning', 'cooking', 'cooling', 'daily-records',
   'complaints', 'incidents', 'staff', 'ask',
 ]);
 
 export function canAccessStaffView(view: string): boolean {
-  return STAFF_VIEWS.has(view);
+  // Legacy alias: pre-rename bookmarks (#/app/chomp) resolve to
+  // daily-records in route.ts; accept the raw alias here too.
+  return STAFF_VIEWS.has(view === 'chomp' ? 'daily-records' : view);
 }
 
 export function loadStaffMode(): boolean {
@@ -37,13 +41,13 @@ export function loadStaffMode(): boolean {
   // previewing as Staff stays in staff mode; every other preview (HQ,
   // owner, verifier…) simply becomes the normal manager app.
   try {
-    const legacy = localStorage.getItem(LEGACY_TEST_ROLE_KEY);
+    const legacy = localStorage.getItem(physicalStorageKey(LEGACY_TEST_ROLE_KEY));
     if (legacy !== null) {
       if (legacy === 'staff' && loadStr(STORAGE_KEYS.staffMode) === '') {
         saveStr(STORAGE_KEYS.staffMode, '1');
       }
-      localStorage.removeItem(LEGACY_TEST_ROLE_KEY);
-      localStorage.removeItem(LEGACY_TEST_ROLE_PINS_KEY);
+      localStorage.removeItem(physicalStorageKey(LEGACY_TEST_ROLE_KEY));
+      localStorage.removeItem(physicalStorageKey(LEGACY_TEST_ROLE_PINS_KEY));
     }
   } catch {
     /* storage unavailable — fall through to the flag below */
@@ -70,7 +74,7 @@ export type ManagerPinState = 'unset' | 'set' | 'unreadable';
 export function managerPinState(): ManagerPinState {
   let raw: string | null;
   try {
-    raw = localStorage.getItem(STORAGE_KEYS.managerPin);
+    raw = localStorage.getItem(physicalStorageKey(STORAGE_KEYS.managerPin));
   } catch {
     return 'unreadable';
   }
@@ -105,8 +109,8 @@ export function hasManagerPin(): boolean {
  */
 export async function setManagerPin(pin: string): Promise<boolean> {
   if (!isValidPin(pin) || isWeakPin(pin)) return false;
-  const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
-  if (!save(STORAGE_KEYS.managerPin, { salt, hash: await hashPin(pin, salt) })) return false;
+  const { salt, hash } = await createPinHash(pin);
+  if (!save(STORAGE_KEYS.managerPin, { salt, hash })) return false;
   resetPinThrottle(MANAGER_PIN_SCOPE); // fresh PIN, fresh attempt count
   return true;
 }
@@ -115,8 +119,8 @@ export async function setManagerPin(pin: string): Promise<boolean> {
 export function removeManagerPin(): boolean {
   let removed = false;
   try {
-    localStorage.removeItem(STORAGE_KEYS.managerPin);
-    removed = localStorage.getItem(STORAGE_KEYS.managerPin) === null;
+    localStorage.removeItem(physicalStorageKey(STORAGE_KEYS.managerPin));
+    removed = localStorage.getItem(physicalStorageKey(STORAGE_KEYS.managerPin)) === null;
   } catch {
     removed = save(STORAGE_KEYS.managerPin, null);
   }
@@ -134,8 +138,19 @@ export async function verifyManagerPin(pin: string, now: number = Date.now()): P
   if (!entry) return false;
   if (!isValidPin(pin)) return false;
   if (getPinLockoutRemainingMs(MANAGER_PIN_SCOPE, now) > 0) return false;
-  const ok = (await hashPin(pin, entry.salt)) === entry.hash;
-  if (ok) resetPinThrottle(MANAGER_PIN_SCOPE);
-  else recordPinFailure(MANAGER_PIN_SCOPE, now);
+  const { ok, needsRehash } = await verifyPinHash(pin, entry.salt, entry.hash);
+  if (ok) {
+    resetPinThrottle(MANAGER_PIN_SCOPE);
+    if (needsRehash) {
+      // Upgrade legacy/weak hash in place, best-effort (never lock out).
+      try {
+        const fresh = await createPinHash(pin);
+        const current = loadManagerPin();
+        if (current && current.salt === entry.salt && current.hash === entry.hash) {
+          save(STORAGE_KEYS.managerPin, fresh);
+        }
+      } catch { /* keep the legacy hash; verification already succeeded */ }
+    }
+  } else recordPinFailure(MANAGER_PIN_SCOPE, now);
   return ok;
 }

@@ -44,6 +44,16 @@ export const GUIDED_PERIOD_LABELS: Record<GuidedPeriod, string> = {
   closing: 'Closing checks',
 };
 
+/**
+ * How long the "saved" flash blocks input before auto-advancing.
+ * Was 650 ms/item (20 items = 13 s of dead time, audit 2026-12-28);
+ * 400 ms still lets the tick draw finish, staff can tap the flash to
+ * continue immediately, and the brief block guards against a double
+ * tap landing on the next fridge. Reduced-motion skips it entirely.
+ * The summary screen never auto-exits: staff tap Done when ready.
+ */
+export const GUIDED_FLASH_MS = 400;
+
 /** Complex due items surfaced in the queue as open/skip (never auto-done). */
 export type DueKind = 'cooking' | 'cooling' | 'calibration' | 'expiry' | 'cleaning-deep' | 'chomp-group';
 

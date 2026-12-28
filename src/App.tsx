@@ -3,7 +3,7 @@ import { Moon, Sun, ArrowLeft, WifiOff, Lock } from 'lucide-react';
 import { loadStr, saveStr, isDemoMode, ensureSchemaVersion, getLastStorageError, STORAGE_ERROR_EVENT, type StorageErrorDetail } from './lib/storage';
 import { STORAGE_KEYS, hasExistingKaioData } from './lib/storageKeys';
 import { AREA_NAV, MODULES, moduleMeta, type Tab } from './lib/nav';
-import { getRoute, navigateToApp, areaOfView } from './lib/route';
+import { canonicalAppView, getRoute, navigateToApp, areaOfView } from './lib/route';
 import ThemeTransition from './components/ThemeTransition';
 import { KaioLogo } from './components/KaioLogo';
 import { AlertBanner } from './components/ui/AlertBanner';
@@ -27,10 +27,11 @@ import { ManagerPinPrompt } from './components/StaffMode';
 import { loadStaffMode, saveStaffMode, canAccessStaffView, hasManagerPin } from './lib/staffMode';
 import { getScrollPosition, saveScrollPosition } from './lib/scrollRestore';
 import { getDesign, type KaioDesign } from './lib/design';
+import { requestPersistentStorage } from './lib/storageMeter';
+import { RouteAnnouncer, SkipLink } from './components/RouteAnnouncer';
 import {
-  BETA_SHARED_DATA_TITLE,
-  BETA_SHARED_DATA_WARNING,
-  isBetaBlockedActionLabel,
+  BETA_ISOLATED_DATA_TITLE,
+  BETA_ISOLATED_DATA_WARNING,
   isBetaBuild,
 } from './components/BetaBadge';
 
@@ -50,8 +51,8 @@ const GlobalExport = lazy(() => import('./components/GlobalExport'));
 const AboutPage = lazy(() => import('./components/AboutPage'));
 const ProvenMethodsAudit = lazy(() => import('./components/ProvenMethodsAudit'));
 const KitchenTaskManager = lazy(() => import('./components/KitchenTaskManager'));
-const ChompRecords = lazy(() => import('./components/ChompRecords'));
-const ChompAdmin = lazy(() => import('./components/ChompAdmin'));
+const DailyRecords = lazy(() => import('./components/DailyRecords'));
+const AdminRecords = lazy(() => import('./components/AdminRecords'));
 const AskKaio = lazy(() => import('./components/AskKaio').then(m => ({ default: m.AskKaio })));
 const MenuSetup = lazy(() => import('./components/MenuSetup').then(m => ({ default: m.MenuSetup })));
 const CustomerAskView = lazy(() => import('./components/AskKaio').then(m => ({ default: m.CustomerAskView })));
@@ -119,7 +120,14 @@ function App() {
     return false;
   });
 
-  const scrollKey = view === 'chomp' ? `chomp:${chompKind}` : view;
+  const scrollKey = view === 'daily-records' ? `daily-records:${chompKind}` : view;
+
+  // Ask the browser to protect on-device records from automatic
+  // eviction (audit §2). Fire-and-forget: unsupported/denied resolves
+  // quietly, and Settings shows the resulting state + a retry button.
+  useEffect(() => {
+    void requestPersistentStorage();
+  }, []);
 
   useEffect(() => {
     const onStorageError = (e: Event) => {
@@ -130,61 +138,10 @@ function App() {
     return () => window.removeEventListener(STORAGE_ERROR_EVENT, onStorageError);
   }, []);
 
-  // M10 interim beta guard: beta shares this device's live localStorage
-  // (same origin), so reset/restore/clear-today/demo must not run here.
-  // DemoModeCard/GlobalExport are outside this batch's ownership, so the
-  // guard lives at App level: matching buttons are disabled as they mount
-  // (MutationObserver) and clicks/changes are stopped in the capture phase
-  // as a backstop. Backup download stays available; exiting demo to
-  // restore real data stays available (recovery path).
-  useEffect(() => {
-    if (!isBetaBuild()) return;
-    const blockedButton = (el: Element | null): HTMLButtonElement | null => {
-      const button = el?.closest?.('button');
-      if (!button) return null;
-      const label = `${button.textContent ?? ''} ${button.getAttribute('aria-label') ?? ''}`;
-      return isBetaBlockedActionLabel(label) ? (button as HTMLButtonElement) : null;
-    };
-    const disableBlocked = () => {
-      document.querySelectorAll('button').forEach((button) => {
-        if (button.dataset.kaioBetaBlocked === '1') return;
-        const label = `${button.textContent ?? ''} ${button.getAttribute('aria-label') ?? ''}`;
-        if (!isBetaBlockedActionLabel(label)) return;
-        button.dataset.kaioBetaBlocked = '1';
-        button.disabled = true;
-        button.setAttribute('aria-disabled', 'true');
-        button.title = 'Disabled in beta — beta shares this device’s live data. Use the live app.';
-        button.style.opacity = '0.5';
-      });
-      document
-        .querySelectorAll<HTMLInputElement>('input[type="file"][aria-label="Select backup file"]')
-        .forEach((input) => {
-          input.disabled = true;
-        });
-    };
-    const stopBlocked = (event: Event) => {
-      const target = event.target as Element | null;
-      const isRestoreFile =
-        target instanceof HTMLInputElement &&
-        target.type === 'file' &&
-        target.getAttribute('aria-label') === 'Select backup file';
-      if (isRestoreFile || blockedButton(target)) {
-        event.preventDefault();
-        event.stopPropagation();
-        event.stopImmediatePropagation();
-      }
-    };
-    disableBlocked();
-    const observer = new MutationObserver(disableBlocked);
-    observer.observe(document.body, { childList: true, subtree: true });
-    document.addEventListener('click', stopBlocked, true);
-    document.addEventListener('change', stopBlocked, true);
-    return () => {
-      observer.disconnect();
-      document.removeEventListener('click', stopBlocked, true);
-      document.removeEventListener('change', stopBlocked, true);
-    };
-  }, []);
+  // Beta storage is isolated under a `beta:` key prefix (Phase 0, see
+  // lib/storageNamespace.ts), so reset/restore/clear-today/demo run
+  // normally in beta — they can only touch beta's own test data. The
+  // banner below is the only beta chrome needed here.
 
   useEffect(() => {
     const onOn = () => setOnline(true);
@@ -277,7 +234,8 @@ function App() {
     else exitStaffMode();
   };
 
-  const go = (v: string) => {
+  const go = (rawView: string) => {
+    let v = canonicalAppView(rawView);
     if (staffMode && !canAccessStaffView(v)) v = 'staff-home';
     if (!staffMode && v === 'hq') v = 'today';
     saveScrollPosition(scrollKey, window.scrollY);
@@ -301,7 +259,7 @@ function App() {
   const staffHome = () => { setStaffGroup(null); go('staff-home'); };
   const openStaffGroup = (g: StaffGroupId) => { setStaffGroup(g); go('guided'); };
   const openStaffEvent = (e: StaffEvent) => {
-    if (e.type === 'chomp') { setChompKind(e.kind); go('chomp'); }
+    if (e.type === 'daily-records') { setChompKind(e.kind); go('daily-records'); }
     else go(e.id);
   };
 
@@ -354,8 +312,8 @@ function App() {
       case 'complaints': return <CustomerComplaints recorder={recorder} />;
       case 'incidents': return <Incidents recorder={recorder} />;
       case 'review': return <FourWeekReview recorder={recorder} />;
-      case 'chomp': return <ChompRecords key={chompKind} recorder={recorder} initialKind={chompKind} />;
-      case 'chomp-admin': return <ChompAdmin recorder={recorder} />;
+      case 'daily-records': return <DailyRecords key={chompKind} recorder={recorder} initialKind={chompKind} />;
+      case 'admin': return <AdminRecords recorder={recorder} />;
       case 'ask': return <AskKaio />;
       case 'menu': return <MenuSetup />;
       case 'ops': return <RecordsHome onOpen={openModule} onChillerGrid={() => go('chiller-grid')} />;
@@ -366,8 +324,8 @@ function App() {
 
   const betaBanner = isBetaBuild() && (
     <div className="w-full min-w-0 px-3 min-[400px]:px-4 pt-3">
-      <AlertBanner variant="warning" title={BETA_SHARED_DATA_TITLE}>
-        {BETA_SHARED_DATA_WARNING}
+      <AlertBanner variant="warning" title={BETA_ISOLATED_DATA_TITLE}>
+        {BETA_ISOLATED_DATA_WARNING}
       </AlertBanner>
     </div>
   );
@@ -418,9 +376,13 @@ function App() {
   if (!setupDone) {
     return (
       <>
+        <SkipLink />
+        <RouteAnnouncer label="Set up Kaio" />
         {betaBanner}
         {storageBanner}
-        <SetupWizard onComplete={() => setSetupDone(true)} />
+        <main id="kaio-main" tabIndex={-1} className="outline-none">
+          <SetupWizard onComplete={() => setSetupDone(true)} />
+        </main>
         <Suspense fallback={null}>
           {showExport && !isStaff && <GlobalExport recorder={recorder} onClose={() => setShowExport(false)} />}
         </Suspense>
@@ -428,8 +390,12 @@ function App() {
     );
   }
 
+  const viewLabel = detailTitle ?? AREA_NAV.find((a) => a.id === area)?.label ?? 'Kaio';
+
   return (
     <div className="min-h-screen flex w-full max-w-full overflow-x-clip" style={{ background: 'var(--bg)' }}>
+      <SkipLink />
+      <RouteAnnouncer label={viewLabel} />
       {/* Desktop sidebar */}
       <aside className="hidden md:flex flex-col w-60 fixed top-0 left-0 bottom-0 z-40" style={{ background: 'var(--bg-sidebar)', borderRight: '1px solid var(--border)' }}>
         <div className="px-5 py-5 flex items-center">
@@ -516,7 +482,7 @@ function App() {
         )}
 
         {isStaff && !isGuided && <div className="px-4 pt-3"><StaffLockBar /></div>}
-        <div className={`flex-1 min-w-0 w-full ${!isStaff ? 'content-area-mobile' : ''}`} style={{ background: 'var(--bg-content)' }}>
+        <main id="kaio-main" tabIndex={-1} className={`flex-1 min-w-0 w-full outline-none ${!isStaff ? 'content-area-mobile' : ''}`} style={{ background: 'var(--bg-content)' }}>
           <div key={view} className="motion-page-enter min-w-0 max-w-full">
           {isStaffHome ? (
             <StaffHome onGroup={openStaffGroup} onEvent={openStaffEvent} onStartShift={() => { setStaffGroup('all-staff'); go('guided'); }} />
@@ -536,7 +502,7 @@ function App() {
             renderArea()
           )}
           </div>
-        </div>
+        </main>
       </div>
 
       {/* Mobile bottom bar — 4 areas (hidden for Staff: cards only) */}

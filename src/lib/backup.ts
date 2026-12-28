@@ -2,6 +2,8 @@ import { KAIO_SCHEMA_VERSION, ensureSchemaVersion, reportStorageError } from './
 import { RAW_STRING_STORAGE_KEYS, STORAGE_KEYS, isKaioStorageKey } from './storageKeys';
 import { sanitizeClosedRanges } from './closedDays';
 import { clearPinSession } from './pinAuth';
+import { chainAuditEntry, type AuditEntry } from './auditTrail';
+import { clearCurrentKaioEntries, listCurrentKaioEntries, physicalStorageKey } from './storageNamespace';
 
 /**
  * Safe full-backup gather/restore (security audit 2026-12-26, H1+H2).
@@ -535,7 +537,10 @@ export function validateBackup(data: unknown): ValidatedBackup {
       if (!Array.isArray(value) || !value.every(isPlainObject)) {
         throw invalid(`"${key}" should be a list of records.`);
       }
-      sensitive.auditEntriesInFile = value.length;
+      // Checkpoint record is chain metadata, not an audit entry.
+      sensitive.auditEntriesInFile = value.filter(
+        (e) => (e as { kind?: unknown }).kind !== 'checkpoint',
+      ).length;
       ignored++;
       continue;
     }
@@ -690,44 +695,48 @@ export function previewBackup(data: unknown, current: BackupPreviewContext = {})
   };
 }
 
+/**
+ * This namespace's Kaio entries as [logicalKey, rawValue]. Beta backup /
+ * restore therefore only ever sees beta data, live only live data, and
+ * the backup file itself always carries logical keys.
+ */
 function snapshotKaioKeys(): [string, string][] {
-  const snapshot: [string, string][] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (key && isKaioStorageKey(key)) {
-      const value = localStorage.getItem(key);
-      if (value !== null) snapshot.push([key, value]);
-    }
-  }
-  return snapshot;
+  return listCurrentKaioEntries();
 }
 
 function clearKaioKeys() {
-  for (const [key] of snapshotKaioKeys()) localStorage.removeItem(key);
+  clearCurrentKaioEntries();
 }
-
-const AUDIT_MAX_ENTRIES = 2000;
 
 /**
  * Local audit trail with a restore entry appended (newest first, matching
- * auditTrail.ts). Entries that are not plain objects are dropped; an
- * unparseable trail starts fresh with the restore entry.
+ * auditTrail.ts), chained onto the existing trail so the restore itself
+ * is tamper-evident and the checkpoint/eviction anchor is preserved.
+ * Entries that are not plain objects are dropped; an unparseable trail
+ * starts fresh with the restore entry.
  */
 function auditTrailWithRestoreEntry(
   previousRaw: string | null,
   detail: string,
   who: string,
 ): string {
-  let existing: Record<string, unknown>[] = [];
+  let existing: AuditEntry[] = [];
   if (previousRaw) {
     try {
       const parsed: unknown = JSON.parse(previousRaw);
-      if (Array.isArray(parsed)) existing = parsed.filter(isPlainObject);
+      if (Array.isArray(parsed)) {
+        existing = parsed.filter(
+          (e): e is AuditEntry =>
+            isPlainObject(e) && typeof (e as { at?: unknown }).at === 'string',
+        );
+      }
     } catch {
       existing = [];
     }
   }
-  const entry = {
+  const checkpoint =
+    existing.filter((e) => e.kind === 'checkpoint').pop() ?? null;
+  const draft: AuditEntry = {
     id: `audit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     at: new Date().toISOString(),
     who: who || 'Recorder',
@@ -737,7 +746,7 @@ function auditTrailWithRestoreEntry(
     action: 'create',
     detail,
   };
-  return JSON.stringify([entry, ...existing].slice(0, AUDIT_MAX_ENTRIES));
+  return JSON.stringify(chainAuditEntry(existing, checkpoint, draft).records);
 }
 
 export interface RestoreOptions {
@@ -782,17 +791,17 @@ export function restoreBackup(data: unknown, options: RestoreOptions = {}): Rest
 
   try {
     clearKaioKeys();
-    for (const [key, value] of entries) localStorage.setItem(key, value);
+    for (const [key, value] of entries) localStorage.setItem(physicalStorageKey(key), value);
     // Local PINs / staff mode / demo mode survive the restore untouched.
-    for (const [key, value] of preserved) localStorage.setItem(key, value);
-    localStorage.setItem(STORAGE_KEYS.auditTrail, auditValue);
+    for (const [key, value] of preserved) localStorage.setItem(physicalStorageKey(key), value);
+    localStorage.setItem(physicalStorageKey(STORAGE_KEYS.auditTrail), auditValue);
     // Stamp the current schema (covers backups made before it existed).
-    localStorage.setItem(STORAGE_KEYS.schemaVersion, String(KAIO_SCHEMA_VERSION));
+    localStorage.setItem(physicalStorageKey(STORAGE_KEYS.schemaVersion), String(KAIO_SCHEMA_VERSION));
   } catch (error) {
     reportStorageError(entries[0]?.[0] ?? STORAGE_KEYS.schemaVersion, error);
     try {
       clearKaioKeys();
-      for (const [key, value] of previous) localStorage.setItem(key, value);
+      for (const [key, value] of previous) localStorage.setItem(physicalStorageKey(key), value);
     } catch {
       throw new Error(
         'Restore failed and your previous data could not be fully put back. ' +
@@ -846,8 +855,10 @@ export function restoreBackup(data: unknown, options: RestoreOptions = {}): Rest
 /**
  * Collect Kaio data on this device for a backup file. PIN credentials and
  * device state (staff/demo mode) are never included; unknown keys are
- * left out. The audit trail is included as a record in the file, but a
- * restore never imports it over a device's local trail.
+ * left out. The audit trail is included as a record in the file —
+ * including its chain checkpoint record and head entry hash, the anchor
+ * a later chain rewrite cannot match — but a restore never imports it
+ * over a device's local trail.
  */
 export function gatherBackupData(): Record<string, unknown> {
   ensureSchemaVersion();

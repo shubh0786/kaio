@@ -10,6 +10,7 @@ import { LateEntryField } from './LateEntryField';
 import { lateReasonRequired, validateLateEntry, withLateAuditDetail } from '../lib/lateEntry';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { prefersReducedMotion, useBetaCollapseDelete } from '../lib/betaTransitions';
+import { useSheetA11y } from './useSheetA11y';
 
 interface CleaningEntry {
   id: string;
@@ -39,6 +40,7 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
   const [cleaningEntries, setCleaningEntries] = useState<CleaningEntry[]>(() => load(CLEANING_KEY, []));
   const [maintenanceEntries, setMaintenanceEntries] = useState<MaintenanceEntry[]>(() => load(MAINTENANCE_KEY, []));
   const [showSheet, setShowSheet] = useState(false);
+  const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
 
   const [formDate, setFormDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [formTask, setFormTask] = useState('');
@@ -239,8 +241,8 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
 
       {showSheet && (
         <>
-          <div className="sheet-overlay" onClick={() => setShowSheet(false)} />
-          <div className="sheet">
+          <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
+          <div className="sheet" {...sheetProps} aria-label={tab === 'cleaning' ? 'New cleaning entry' : 'New maintenance entry'}>
             <div className="sheet-handle" />
             <div className="p-5 space-y-4">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>

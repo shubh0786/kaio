@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ClipboardList, Lock, Trash2 } from 'lucide-react';
 import { Card, SectionTitle } from './ui/Card';
+import { useSheetA11y } from './useSheetA11y';
 import { Button } from './ui/Button';
 import { hasManagerPin, removeManagerPin, setManagerPin, verifyManagerPin } from '../lib/staffMode';
 import {
@@ -90,6 +91,7 @@ export function StaffModeCard({ onEnterStaffMode }: { onEnterStaffMode: () => vo
 
 /** PIN prompt shown when exiting Staff mode with a manager PIN set. */
 export function ManagerPinPrompt({ onSuccess, onCancel }: { onSuccess: () => void; onCancel: () => void }) {
+  const sheetProps = useSheetA11y(true, onCancel);
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [lockoutMs, setLockoutMs] = useState(() => getPinLockoutRemainingMs(MANAGER_PIN_SCOPE));
@@ -115,7 +117,7 @@ export function ManagerPinPrompt({ onSuccess, onCancel }: { onSuccess: () => voi
   };
 
   return (
-    <div className="fixed inset-0 z-[210] flex items-center justify-center px-4" style={{ background: 'rgba(2,12,27,0.72)' }} role="dialog" aria-modal="true" aria-label="Manager PIN">
+    <div className="fixed inset-0 z-[210] flex items-center justify-center px-4" style={{ background: 'rgba(2,12,27,0.72)' }} {...sheetProps} aria-label="Manager PIN">
       <Card size="lg" className="w-full max-w-sm">
         <div className="flex items-center gap-3 mb-2">
           <span className="record-card-icon" style={{ background: 'rgba(22,163,74,0.12)', color: 'var(--navy)' }}>

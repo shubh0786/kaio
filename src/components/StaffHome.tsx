@@ -44,16 +44,16 @@ const GROUP_PHOTOS: Record<StaffGroupId, KaioPhoto> = {
 };
 
 export type StaffEvent =
-  | { type: 'chomp'; kind: ChompKind }
+  | { type: 'daily-records'; kind: ChompKind }
   | { type: 'module'; id: 'complaints' | 'staff' | 'ask' };
 
 const EVENTS: { label: string; icon: typeof Truck; event: StaffEvent }[] = [
-  { label: 'Delivery arrived', icon: Truck, event: { type: 'chomp', kind: 'receivingSending' } },
-  { label: 'Diary note', icon: NotebookPen, event: { type: 'chomp', kind: 'diaryTopics' } },
-  { label: 'Pest signs?', icon: Bug, event: { type: 'chomp', kind: 'pestChecks' } },
-  { label: 'Something broken', icon: Wrench, event: { type: 'chomp', kind: 'maintenance' } },
-  { label: 'Food recall', icon: Undo2, event: { type: 'chomp', kind: 'foodRecalls' } },
-  { label: 'Hot holding', icon: Soup, event: { type: 'chomp', kind: 'hotHolding' } },
+  { label: 'Delivery arrived', icon: Truck, event: { type: 'daily-records', kind: 'receivingSending' } },
+  { label: 'Diary note', icon: NotebookPen, event: { type: 'daily-records', kind: 'diaryTopics' } },
+  { label: 'Pest signs?', icon: Bug, event: { type: 'daily-records', kind: 'pestChecks' } },
+  { label: 'Something broken', icon: Wrench, event: { type: 'daily-records', kind: 'maintenance' } },
+  { label: 'Food recall', icon: Undo2, event: { type: 'daily-records', kind: 'foodRecalls' } },
+  { label: 'Hot holding', icon: Soup, event: { type: 'daily-records', kind: 'hotHolding' } },
   { label: 'Complaint', icon: MessageSquareWarning, event: { type: 'module', id: 'complaints' } },
   { label: 'Ask Kaio — menu', icon: MessageSquareWarning, event: { type: 'module', id: 'ask' } },
   { label: 'Staff unwell', icon: HeartPulse, event: { type: 'module', id: 'staff' } },

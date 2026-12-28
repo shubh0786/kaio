@@ -9,6 +9,7 @@ import { appendAudit } from '../lib/auditTrail';
 import { unsignedSignOff } from '../lib/pinAuth';
 import { toast } from '../lib/toast';
 import { FieldError, fieldA11yProps, invalidFieldStyle } from './FieldError';
+import { useSheetA11y } from './useSheetA11y';
 
 const ALLERGENS = ['Gluten', 'Dairy', 'Eggs', 'Nuts', 'Peanuts', 'Soy', 'Fish', 'Shellfish', 'Sesame', 'Sulphites', 'Lupin', 'Celery', 'Mustard', 'Molluscs'];
 
@@ -143,6 +144,9 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
     setOpNameError(null);
     setOutsourcedEditId(null);
   };
+
+  const sheetProps = useSheetA11y(showSheet, () => { setShowSheet(false); resetForm(); });
+  const outsourcedSheetProps = useSheetA11y(showOutsourcedSheet, () => { setShowOutsourcedSheet(false); resetOutsourcedForm(); });
 
   const openAdd = () => {
     resetForm();
@@ -646,8 +650,8 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
 
       {showSheet && (
         <>
-          <div className="sheet-overlay" onClick={() => { setShowSheet(false); resetForm(); }} />
-          <div className="sheet">
+          <div className="sheet-overlay" onClick={() => { setShowSheet(false); resetForm(); }} aria-hidden />
+          <div className="sheet" {...sheetProps} aria-label={editId ? 'Edit menu item' : 'Add menu item'}>
             <div className="sheet-handle" />
             <div className="p-4 sm:p-5 space-y-4 max-h-[calc(92dvh-2.5rem)] overflow-y-auto overscroll-contain">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>
@@ -717,8 +721,8 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
 
       {showOutsourcedSheet && (
         <>
-          <div className="sheet-overlay" onClick={() => { setShowOutsourcedSheet(false); resetOutsourcedForm(); }} />
-          <div className="sheet">
+          <div className="sheet-overlay" onClick={() => { setShowOutsourcedSheet(false); resetOutsourcedForm(); }} aria-hidden />
+          <div className="sheet" {...outsourcedSheetProps} aria-label={outsourcedEditId ? 'Edit outsourced product' : 'Add outsourced product'}>
             <div className="sheet-handle" />
             <div className="p-4 sm:p-5 space-y-4 max-h-[calc(92dvh-2.5rem)] overflow-y-auto overscroll-contain">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>

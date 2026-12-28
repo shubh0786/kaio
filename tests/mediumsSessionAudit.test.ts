@@ -194,9 +194,14 @@ test('M14 appendAuditChecked reports saved/count; appendAudit stays compatible',
   const entry = appendAudit(signed, 'temps', 'fridge-1', 'edit', 'Logged 3.6°C');
   assert.equal(entry.detail, 'Logged 3.6°C');
   assert.equal(listAuditTrail().length, 2);
-  assert.deepEqual(auditTrailStatus(), {
-    count: 2, max: MAX_AUDIT_ENTRIES, nearLimit: false, full: false,
-  });
+  const status = auditTrailStatus();
+  assert.equal(status.count, 2);
+  assert.equal(status.max, MAX_AUDIT_ENTRIES);
+  assert.equal(status.nearLimit, false);
+  assert.equal(status.full, false);
+  assert.equal(status.headSeq, 2);
+  assert.match(status.headHash ?? '', /^[0-9a-f]{64}$/);
+  assert.equal(status.evictedCount, 0);
 });
 
 test('M14 near-limit append warns with an export prompt before eviction', () => {

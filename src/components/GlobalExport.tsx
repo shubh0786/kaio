@@ -16,6 +16,7 @@ import { MANAGER_PIN_SCOPE, getPinLockoutRemainingMs, pinLockoutMessage } from '
 import { isDemoVenueActive } from '../lib/demoMode';
 import { toast } from '../lib/toast';
 import { expireAllPendingDeletes } from '../lib/undoDelete';
+import { useSheetA11y } from './useSheetA11y';
 
 /** A parsed + previewed backup waiting on the overwrite confirmation. */
 interface PendingRestore {
@@ -43,6 +44,13 @@ export default function GlobalExport({ recorder, onClose }: { recorder: string; 
   const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState('');
   const [lockoutMs, setLockoutMs] = useState(() => getPinLockoutRemainingMs(MANAGER_PIN_SCOPE));
+  // Escape steps back through the PIN gate / restore preview before
+  // closing the whole sheet.
+  const sheetProps = useSheetA11y(true, () => {
+    if (gate) { setGate(null); setPin(''); setPinError(''); }
+    else if (pendingRestore) setPendingRestore(null);
+    else onClose();
+  });
   const managerPinSet = hasManagerPin();
   const demoActive = isDemoVenueActive();
 
@@ -184,6 +192,7 @@ export default function GlobalExport({ recorder, onClose }: { recorder: string; 
         style={{ background: 'var(--overlay)', backdropFilter: 'blur(16px)', animation: 'fadeIn 0.2s ease' }}
         onClick={onClose}>
         <div className="rounded-t-3xl md:rounded-2xl p-6 w-full md:max-w-sm shadow-2xl"
+          {...sheetProps} aria-label="Manager only"
           style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', animation: 'slideUp 0.3s cubic-bezier(0.32, 0.72, 0, 1)' }}
           onClick={e => e.stopPropagation()}>
           <h2 className="text-lg font-bold mb-3" style={{ color: 'var(--navy)' }}>
@@ -212,6 +221,7 @@ export default function GlobalExport({ recorder, onClose }: { recorder: string; 
       style={{ background: 'var(--overlay)', backdropFilter: 'blur(16px)', animation: 'fadeIn 0.2s ease' }}
       onClick={onClose}>
       <div className="rounded-t-3xl md:rounded-2xl p-6 w-full md:max-w-sm shadow-2xl max-h-[90vh] overflow-y-auto"
+        {...sheetProps} aria-label="Global backup"
         style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', animation: 'slideUp 0.3s cubic-bezier(0.32, 0.72, 0, 1)' }}
         onClick={e => e.stopPropagation()}>
         <div className="w-12 h-1.5 rounded-full mx-auto mb-4 md:hidden" style={{ background: 'var(--sheet-handle)' }} />

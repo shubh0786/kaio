@@ -13,6 +13,7 @@ import { appendAudit } from '../lib/auditTrail';
 import { unsignedSignOff } from '../lib/pinAuth';
 import { toast } from '../lib/toast';
 import { prefersReducedMotion, useBetaCollapseDelete } from '../lib/betaTransitions';
+import { useSheetA11y } from './useSheetA11y';
 
 interface CalibrationRecord {
   id: string;
@@ -40,6 +41,7 @@ export default function Calibration({ recorder }: { recorder: string }) {
   const collapseClass = (id: string) => (prefersReducedMotion() ? '' : betaCollapseClass(id));
   const [records, setRecords] = useState<CalibrationRecord[]>(() => load(STORAGE_KEY, []));
   const [showSheet, setShowSheet] = useState(false);
+  const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
   const [procedureOpen, setProcedureOpen] = useState(false);
 
   const [formDate, setFormDate] = useState(format(new Date(), 'yyyy-MM-dd'));
@@ -375,8 +377,8 @@ export default function Calibration({ recorder }: { recorder: string }) {
       {/* Add calibration sheet */}
       {showSheet && (
         <>
-          <div className="sheet-overlay" onClick={() => setShowSheet(false)} />
-          <div className="sheet">
+          <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
+          <div className="sheet" {...sheetProps} aria-label="New calibration record">
             <div className="sheet-handle" />
             <div className="p-5 space-y-4">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>

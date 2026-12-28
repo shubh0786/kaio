@@ -1,7 +1,7 @@
 import type { VerificationPack } from './verificationPack';
 import {
   canonicalJson,
-  payloadFingerprint,
+  matchPayloadFingerprint,
   signPayloadText,
   verifyPayloadText,
 } from './payloadSign';
@@ -22,8 +22,11 @@ import {
  * and same-device continuity via the key fingerprint (compare it with
  * the fingerprint in the verification PDF pack / shown at the venue).
  * A self-signature does NOT prove the numbers are true — anyone can sign
- * a summary with their own key. Legacy unsigned links (wire v1) still
- * open, labelled unsigned. Decode is strict: payload size cap before
+ * a summary with their own key. New signed links (wire v3) carry an
+ * expiry (14 days) inside the signed payload; after it the view labels
+ * the snapshot expired. Legacy signed links (wire v2, no expiry) and
+ * unsigned links (wire v1) still open, labelled legacy/unsigned.
+ * Decode is strict: payload size cap before
  * decoding, non-negative integer counts with sane caps, valid dates,
  * from ≤ to, string length caps, counts internally consistent — anything
  * else is rejected (null), never rendered.
@@ -56,7 +59,9 @@ export interface VerifierShareSummary {
   missingDays: string[];
   missingDaysTotal: number;
   closedDaysTotal: number;
-  /** Present only on signed (wire v2) payloads. Absent = unsigned/legacy. */
+  /** ISO expiry of new links; null/absent on legacy links (no expiry). */
+  expiresAt?: string | null;
+  /** Present only on signed payloads. Absent = unsigned/legacy. */
   signature?: VerifierSignature;
 }
 
@@ -64,9 +69,17 @@ export interface DecodedVerifierPayload {
   summary: VerifierShareSummary;
   /** False for legacy unsigned links — anyone could have made/edited them. */
   signed: boolean;
+  /** True when the link carries an expiry that has passed. */
+  expired: boolean;
+  /** True for links issued before expiry existed — label them legacy. */
+  legacyNoExpiry: boolean;
 }
 
-export type VerifierSignatureStatus = 'valid' | 'invalid' | 'unsigned';
+/** 'expired' = signature valid but past the signed expiry date. */
+export type VerifierSignatureStatus = 'valid' | 'invalid' | 'unsigned' | 'expired';
+
+/** New verifier links expire this many days after generation. */
+export const VERIFIER_LINK_TTL_DAYS = 14;
 
 export const MAX_MISSING_DAYS_IN_LINK = 31;
 /** Hard cap on the encoded payload, checked before any decoding (M7). */
@@ -109,14 +122,28 @@ export function summarisePack(
     missingDays: pack.missingDays.slice(0, MAX_MISSING_DAYS_IN_LINK),
     missingDaysTotal: pack.missingDays.length,
     closedDaysTotal: pack.closedDays.length,
+    expiresAt: new Date(
+      generatedAt.getTime() + VERIFIER_LINK_TTL_DAYS * 24 * 60 * 60 * 1000,
+    ).toISOString(),
   };
 }
 
+/** True when a summary carries an expiry that has passed at `now`. */
+export function isExpiredVerifierSummary(
+  summary: VerifierShareSummary,
+  now: Date = new Date(),
+): boolean {
+  if (!summary.expiresAt) return false;
+  const exp = Date.parse(summary.expiresAt);
+  return Number.isFinite(exp) && now.getTime() > exp;
+}
+
 /* Compact wire shape (short keys keep the QR scannable).
-   v1 = legacy unsigned. v2 = signed: sig/pk/fp over canonicalJson of the
-   wire object WITHOUT sig/pk/fp (and with v:2). */
+   v1 = legacy unsigned. v2 = legacy signed, no expiry. v3 = signed with
+   expiry: sig/pk/fp over canonicalJson of the wire object WITHOUT
+   sig/pk/fp (exp included, so the expiry cannot be extended). */
 interface Wire {
-  v: 1 | 2;
+  v: 1 | 2 | 3;
   b: string;
   f: string;
   t: string;
@@ -129,6 +156,7 @@ interface Wire {
   miss: string[];
   missTot: number;
   closed: number;
+  exp?: string;
   sig?: string;
   pk?: string;
   fp?: string;
@@ -136,10 +164,10 @@ interface Wire {
 
 const WIRE_KEYS = new Set([
   'v', 'b', 'f', 't', 'g', 'tot', 'cor', 'ovd', 'aud',
-  'sec', 'miss', 'missTot', 'closed', 'sig', 'pk', 'fp',
+  'sec', 'miss', 'missTot', 'closed', 'exp', 'sig', 'pk', 'fp',
 ]);
 
-function summaryToWire(summary: VerifierShareSummary, version: 1 | 2): Wire {
+function summaryToWire(summary: VerifierShareSummary, version: 1 | 2 | 3): Wire {
   return {
     v: version,
     b: summary.business,
@@ -156,6 +184,7 @@ function summaryToWire(summary: VerifierShareSummary, version: 1 | 2): Wire {
     miss: summary.missingDays.slice(0, MAX_MISSING_DAYS_IN_LINK),
     missTot: summary.missingDaysTotal,
     closed: summary.closedDaysTotal,
+    ...(summary.expiresAt ? { exp: summary.expiresAt } : {}),
   };
 }
 
@@ -195,16 +224,27 @@ export function encodeVerifierSummary(summary: VerifierShareSummary): string {
 }
 
 /**
- * Signed encode (wire v2). The signature covers the canonical JSON of
- * the whole summary including generatedAt, so any later edit to the
- * numbers, business, dates or timestamp invalidates it. Throws if the
- * summary itself would fail decode validation, rather than issuing a
- * link the verifier view would reject.
+ * Signed encode (wire v3). The signature covers the canonical JSON of
+ * the whole summary including generatedAt and expiresAt, so any later
+ * edit to the numbers, business, dates, timestamp or expiry invalidates
+ * it. A summary without an expiry gets the standard TTL from its
+ * generatedAt, so every new signed link expires. Throws if the summary
+ * itself would fail decode validation, rather than issuing a link the
+ * verifier view would reject.
  */
 export async function encodeSignedVerifierSummary(
   summary: VerifierShareSummary,
 ): Promise<string> {
-  const wire = summaryToWire(summary, 2);
+  const withExpiry: VerifierShareSummary = summary.expiresAt
+    ? summary
+    : {
+        ...summary,
+        expiresAt: new Date(
+          Date.parse(summary.generatedAt) +
+            VERIFIER_LINK_TTL_DAYS * 24 * 60 * 60 * 1000,
+        ).toISOString(),
+      };
+  const wire = summaryToWire(withExpiry, 3);
   if (!validateWire(wire, false)) {
     throw new Error('Verifier summary failed validation and was not signed.');
   }
@@ -290,13 +330,18 @@ function validateWire(wire: unknown, signatureRequired = true): Wire | null {
     if (!WIRE_KEYS.has(key)) return null;
   }
   const w = wire as Partial<Wire>;
-  if (w.v !== 1 && w.v !== 2) return null;
-  // Signature fields belong to v2 only — a v1 payload carrying them, or a
-  // v2 payload missing any of them, is ambiguous and rejected outright.
+  if (w.v !== 1 && w.v !== 2 && w.v !== 3) return null;
+  // Signature fields belong to signed versions only — a v1 payload
+  // carrying them, or a signed payload missing any of them, is ambiguous
+  // and rejected outright. Expiry belongs to v3 (and unsigned fallback
+  // links, which carry it unsigned); legacy v2 must not carry one, so a
+  // v2 signature can never be reinterpreted as covering an expiry.
   if (w.v === 1 && (w.sig !== undefined || w.pk !== undefined || w.fp !== undefined)) {
     return null;
   }
-  if (w.v === 2 && signatureRequired) {
+  if (w.v === 2 && w.exp !== undefined) return null;
+  if (w.v === 3 && w.exp === undefined) return null;
+  if ((w.v === 2 || w.v === 3) && signatureRequired) {
     if (
       !isSignatureField(w.sig, 512) ||
       !isSignatureField(w.pk, 1024) ||
@@ -306,7 +351,7 @@ function validateWire(wire: unknown, signatureRequired = true): Wire | null {
     }
   }
   if (
-    w.v === 2 &&
+    (w.v === 2 || w.v === 3) &&
     !signatureRequired &&
     (w.sig !== undefined || w.pk !== undefined || w.fp !== undefined)
   ) {
@@ -331,6 +376,14 @@ function validateWire(wire: unknown, signatureRequired = true): Wire | null {
   if (generatedMs > Date.now() + FUTURE_SKEW_MS) return null;
   if (generatedMs < fromMs - DAY_MS) return null;
   if (toMs > generatedMs + 366 * DAY_MS) return null;
+  if (w.exp !== undefined) {
+    if (!isStr(w.exp) || w.exp.length > 40) return null;
+    const expMs = Date.parse(w.exp);
+    if (!Number.isFinite(expMs)) return null;
+    // Expiry must be after generation and within a year of it — a link
+    // claiming a decade of validity is not one Kaio issued.
+    if (expMs <= generatedMs || expMs > generatedMs + 366 * DAY_MS) return null;
+  }
 
   if (![w.tot, w.cor, w.ovd, w.aud, w.missTot, w.closed].every(isCount)) {
     return null;
@@ -392,7 +445,8 @@ function wireToSummary(w: Wire): VerifierShareSummary {
     missingDays: [...w.miss],
     missingDaysTotal: w.missTot,
     closedDaysTotal: w.closed,
-    ...(w.v === 2
+    ...(w.exp ? { expiresAt: w.exp } : {}),
+    ...(w.v === 2 || w.v === 3
       ? {
           signature: {
             signature: w.sig as string,
@@ -412,6 +466,7 @@ function wireToSummary(w: Wire): VerifierShareSummary {
  */
 export function decodeVerifierPayload(
   payload: string,
+  now: Date = new Date(),
 ): DecodedVerifierPayload | null {
   if (!isStr(payload) || payload.length > MAX_VERIFIER_PAYLOAD_CHARS) {
     return null;
@@ -439,7 +494,13 @@ export function decodeVerifierPayload(
   }
   const valid = validateWire(wire);
   if (!valid) return null;
-  return { summary: wireToSummary(valid), signed: valid.v === 2 };
+  const summary = wireToSummary(valid);
+  return {
+    summary,
+    signed: valid.v === 2 || valid.v === 3,
+    expired: isExpiredVerifierSummary(summary, now),
+    legacyNoExpiry: !summary.expiresAt,
+  };
 }
 
 /** Decode a payload from a share link. Returns null on anything invalid. */
@@ -451,25 +512,29 @@ export function decodeVerifierSummary(payload: string): VerifierShareSummary | n
  * Verify a decoded summary's signature.
  * - 'unsigned': legacy link, no signature to check.
  * - 'valid': signature matches the summary AND the carried fingerprint
- *   matches the carried public key. Proves tamper-evidence and that the
- *   signer holds that device key — NOT that the numbers are true.
+ *   matches the carried public key (64-bit current or 32-bit legacy
+ *   form). Proves tamper-evidence and that the signer holds that device
+ *   key — NOT that the numbers are true.
+ * - 'expired': signature valid, but past the signed expiry date.
  * - 'invalid': signature/fingerprint mismatch — do not trust the numbers.
  */
 export async function verifyVerifierSummary(
   summary: VerifierShareSummary,
+  now: Date = new Date(),
 ): Promise<VerifierSignatureStatus> {
   const sig = summary.signature;
   if (!sig) return 'unsigned';
   try {
-    const wire = summaryToWire(summary, 2);
+    const wire = summaryToWire(summary, summary.expiresAt ? 3 : 2);
     if (!validateWire({ ...wire, sig: sig.signature, pk: sig.publicKey, fp: sig.fingerprint })) {
       return 'invalid';
     }
-    const [signatureOk, fingerprint] = await Promise.all([
+    const [signatureOk, fingerprintMatch] = await Promise.all([
       verifyPayloadText(canonicalJson(wire), sig.signature, sig.publicKey),
-      payloadFingerprint(sig.publicKey),
+      matchPayloadFingerprint(sig.fingerprint, sig.publicKey),
     ]);
-    return signatureOk && fingerprint === sig.fingerprint ? 'valid' : 'invalid';
+    if (!signatureOk || fingerprintMatch === 'mismatch') return 'invalid';
+    return isExpiredVerifierSummary(summary, now) ? 'expired' : 'valid';
   } catch {
     return 'invalid';
   }

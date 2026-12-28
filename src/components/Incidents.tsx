@@ -6,6 +6,7 @@ import { STORAGE_KEYS } from '../lib/storageKeys';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
+import { useSheetA11y } from './useSheetA11y';
 
 interface Incident {
   id: string;
@@ -22,6 +23,7 @@ const STORAGE_KEY = STORAGE_KEYS.incidents;
 export default function Incidents({ recorder }: { recorder: string }) {
   const [incidents, setIncidents] = useState<Incident[]>(() => load(STORAGE_KEY, []));
   const [showSheet, setShowSheet] = useState(false);
+  const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm(recorder));
 
@@ -146,8 +148,8 @@ export default function Incidents({ recorder }: { recorder: string }) {
 
       {showSheet && (
         <>
-          <div className="sheet-overlay" onClick={() => setShowSheet(false)} />
-          <div className="sheet">
+          <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
+          <div className="sheet" {...sheetProps} aria-label="New incident">
             <div className="sheet-handle" />
             <div className="p-5 space-y-4">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>New Incident</h3>

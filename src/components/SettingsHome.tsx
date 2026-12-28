@@ -5,6 +5,7 @@ import { STORAGE_KEYS } from '../lib/storageKeys';
 import { Card, SectionTitle } from './ui/Card';
 import { Button } from './ui/Button';
 import BackupStatusCard from './BackupStatusCard';
+import StorageMeterCard from './StorageMeterCard';
 import PinSettings from './PinSettings';
 import DemoModeCard from './DemoModeCard';
 import { StaffModeCard } from './StaffMode';
@@ -72,6 +73,11 @@ export default function SettingsHome({
       </section>
 
       <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 3 } as CSSProperties}>
+        <SectionTitle className="mb-3 break-words">Device storage</SectionTitle>
+        <StorageMeterCard onBackup={onBackup} />
+      </section>
+
+      <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 4 } as CSSProperties}>
         <SectionTitle className="mb-3 break-words">App appearance</SectionTitle>
         <Card size="lg" className="min-w-0 max-w-full">
           <button onClick={toggleTheme} className="motion-tap motion-tap--lg w-full min-w-0 min-h-[52px] flex items-center gap-3 text-left">
@@ -87,7 +93,7 @@ export default function SettingsHome({
         </Card>
       </section>
 
-      <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 4 } as CSSProperties}>
+      <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 5 } as CSSProperties}>
         <SectionTitle className="mb-3 break-words">Demo venue / Reset</SectionTitle>
         <DemoModeCard />
         <div className="mt-3 min-w-0">

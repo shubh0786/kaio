@@ -129,10 +129,12 @@ test('clear today removes only today-dated records', () => {
   assert.deepEqual(Object.keys(JSON.parse(stub.getItem(STORAGE_KEYS.diaryChecks)!)), ['2026-12-24']);
   // Both audit entries kept, tombstone prepended recording the clear.
   const audit = JSON.parse(stub.getItem(STORAGE_KEYS.auditTrail)!);
-  assert.equal(audit.length, 3);
+  assert.equal(audit.length, 4); // tombstone + 2 kept + chain checkpoint
+  assert.equal(audit[3].kind, 'checkpoint');
+  assert.equal(audit[0].seq, 1); // tombstone is hash-chained
   assert.equal(audit[0].refId, 'clear-today-2026-12-25');
   assert.match(audit[0].detail, /removed 4 records dated 2026-12-25/);
-  assert.deepEqual(audit.slice(1).map((e: { at: string }) => e.at), [
+  assert.deepEqual(audit.slice(1, 3).map((e: { at: string }) => e.at), [
     '2026-12-25T09:00:00.000Z',
     '2026-12-24T09:00:00.000Z',
   ]);

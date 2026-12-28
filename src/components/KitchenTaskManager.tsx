@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { STORAGE_KEYS } from '../lib/storageKeys';
+import { useSheetA11y } from './useSheetA11y';
 
 const KEY = STORAGE_KEYS.kitchenTasks;
 
@@ -122,6 +123,7 @@ export default function KitchenTaskManager({ onClose }: Props) {
   });
   const [selectedId, setSelectedId] = useState<string | null>('t1');
   const [wizardOpen, setWizardOpen] = useState(false);
+  const wizardProps = useSheetA11y(wizardOpen, () => setWizardOpen(false));
   const [wStep, setWStep] = useState(1);
   const [wGroup, setWGroup] = useState<KitchenGroupId>('food');
   const [wFolder, setWFolder] = useState('');
@@ -308,6 +310,8 @@ export default function KitchenTaskManager({ onClose }: Props) {
           <div
             className="absolute left-1/2 top-1/2 z-[120] w-[min(calc(100vw-24px),420px)] max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain -translate-x-1/2 -translate-y-1/2 rounded-xl border p-4 sm:p-5 shadow-xl"
             style={{ background: '#1a1a1a', borderColor: '#333' }}
+            {...wizardProps}
+            aria-label="Add a new task"
           >
             <div className="flex justify-between items-start mb-2">
               <div>

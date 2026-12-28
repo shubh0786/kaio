@@ -10,8 +10,9 @@ import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 import { RECEIVING_CATEGORIES, RECEIVING_UNITS, newRecordId } from '../lib/chompRecords';
 import { addSupplierOrder, cancelSupplierOrder, listSupplierOrders, type SupplierOrder, type SupplierOrderItem } from '../lib/supplierOrders';
-import { parseBidfoodCsv, ordersFromRows, importSupplierOrders, type ParsedImport } from '../lib/bidfoodImport';
+import { parseBidfoodCsv, ordersFromRows, importSupplierOrders, bidfoodImportSizeError, MAX_BIDFOOD_IMPORT_ROWS, type ParsedImport } from '../lib/bidfoodImport';
 import { listReceivingDeliveries, receivingSummary } from '../lib/deliveryRecords';
+import { useSheetA11y } from './useSheetA11y';
 
 interface Supplier {
   id: string;
@@ -109,6 +110,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
   const [receiving] = useState(listReceivingDeliveries);
   const [activeTab, setActiveTab] = useState<'suppliers' | 'orders' | 'deliveries'>('suppliers');
   const [showSheet, setShowSheet] = useState(false);
+  const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const [supplierForm, setSupplierForm] = useState<Supplier>(emptySupplier());
@@ -138,13 +140,22 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
   const previewImport = (parsed: ParsedImport) => { setImportPreview(parsed); setImportMsg(parsed.errors.join(' · ')); };
   const onImportFile = async (file: File) => {
     const opts = { supplierName: bidfoodSupplier?.name ?? 'Bidfood', supplierId: bidfoodSupplier?.id ?? '', fallbackDate: format(new Date(), 'yyyy-MM-dd'), createdBy: recorder };
+    // Size cap before reading/parsing — an oversized XLSX never reaches
+    // the Excel parser (zip-bomb / hang risk on a café tablet).
+    const sizeError = bidfoodImportSizeError(file.size);
+    if (sizeError) { setImportPreview(null); setImportMsg(sizeError); return; }
     try {
       if (/\.xlsx$/i.test(file.name)) {
         const ExcelJS = (await import('exceljs')).default;
         const wb = new ExcelJS.Workbook();
         await wb.xlsx.load(await file.arrayBuffer());
         const rows: string[][] = [];
-        wb.worksheets[0]?.eachRow((r) => rows.push((r.values as unknown[]).slice(1).map((v) => v == null ? '' : v instanceof Date ? v.toISOString().slice(0, 10) : String((v as { text?: string }).text ?? v))));
+        wb.worksheets[0]?.eachRow((r) => {
+          // Stop collecting past the row cap; ordersFromRows then
+          // refuses with the clear row-limit error.
+          if (rows.length > MAX_BIDFOOD_IMPORT_ROWS) return;
+          rows.push((r.values as unknown[]).slice(1).map((v) => v == null ? '' : v instanceof Date ? v.toISOString().slice(0, 10) : String((v as { text?: string }).text ?? v)));
+        });
         previewImport(ordersFromRows(rows, opts));
       } else previewImport(parseBidfoodCsv(await file.text(), opts));
     } catch { setImportMsg('Could not read that file — use Bidfood OrderLines CSV or XLSX.'); }
@@ -486,7 +497,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
       {showSheet && activeTab === 'suppliers' && (
         <>
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
-          <div className="sheet p-6">
+          <div className="sheet p-6" {...sheetProps} aria-label={editingSupplier ? 'Edit supplier' : 'Add supplier'}>
             <div className="sheet-handle" />
             <h3 className="text-lg font-semibold mb-4" style={{ color: 'var(--text)' }}>
               {editingSupplier ? 'Edit Supplier' : 'Add Supplier'}
@@ -536,7 +547,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
       {showSheet && activeTab === 'deliveries' && (
         <>
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
-          <div className="sheet p-6">
+          <div className="sheet p-6" {...sheetProps} aria-label="Record delivery">
             <div className="sheet-handle" />
             <h3 className="text-lg font-semibold mb-4" style={{ color: 'var(--text)' }}>Record Delivery</h3>
             <div className="space-y-3">

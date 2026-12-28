@@ -4,8 +4,10 @@ import { STORAGE_KEYS } from './storageKeys';
 /**
  * Optional local PIN sign-off.
  *
- * PINs are stored only as a salted SHA-256 hash (Web Crypto) — never in
- * plaintext. This is a local deterrent / attribution aid on a shared kitchen
+ * PINs are stored only as a salted PBKDF2-HMAC-SHA256 hash (~600k
+ * iterations, versioned format — see createPinHash) — never in plaintext.
+ * Legacy single-round SHA-256 hashes still verify once and are rehashed
+ * to PBKDF2 on successful entry. This is a local deterrent / attribution aid on a shared kitchen
  * device, NOT server authentication: anyone with device access could clear
  * localStorage. Records stamped `signed: true` mean the named staff member
  * entered their PIN on this device at `signedAt`, or — within the PIN
@@ -96,16 +98,104 @@ export function isWeakPin(pin: string): boolean {
   return ascending || descending; // 2345, 9876, ...
 }
 
-function randomSalt(): string {
+/** Cryptographically random 128-bit salt, hex. */
+export function randomPinSalt(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+const bytesToHex = (bytes: Uint8Array): string =>
+  Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+
+/**
+ * Legacy single-round salted SHA-256. Kept ONLY to verify PINs stored
+ * before PBKDF2 (and to seed legacy records in tests); new PINs must use
+ * createPinHash. A 4-digit PIN space is trivially brute-forced against a
+ * single SHA-256 round if the hash is extracted — PBKDF2 at ~600k
+ * iterations makes each guess ~600k times more expensive.
+ */
 export async function hashPin(pin: string, salt: string): Promise<string> {
   const data = new TextEncoder().encode(`${salt}:${pin}`);
   const digest = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  return bytesToHex(new Uint8Array(digest));
+}
+
+/** PBKDF2-HMAC-SHA256 work factor for new PIN hashes (OWASP guidance). */
+export const PIN_PBKDF2_ITERATIONS = 600_000;
+/** Stored-hash format version prefix: `v2:pbkdf2-sha256:<iterations>:<hex>`. */
+export const PIN_HASH_VERSION_PREFIX = 'v2:pbkdf2-sha256:';
+const MAX_ACCEPTED_PBKDF2_ITERATIONS = 2_000_000;
+
+async function pbkdf2PinHex(pin: string, salt: string, iterations: number): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits'],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      hash: 'SHA-256',
+      salt: new TextEncoder().encode(salt),
+      iterations,
+    },
+    key,
+    256,
+  );
+  return bytesToHex(new Uint8Array(bits));
+}
+
+/** Create a fresh versioned PBKDF2 PIN hash with a new random salt. */
+export async function createPinHash(
+  pin: string,
+): Promise<{ salt: string; hash: string }> {
+  const salt = randomPinSalt();
+  const derived = await pbkdf2PinHex(pin, salt, PIN_PBKDF2_ITERATIONS);
+  return { salt, hash: `${PIN_HASH_VERSION_PREFIX}${PIN_PBKDF2_ITERATIONS}:${derived}` };
+}
+
+function timingSafeEqualHex(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+export interface PinHashVerification {
+  ok: boolean;
+  /** True when the stored hash is legacy/weak and should be rehashed. */
+  needsRehash: boolean;
+}
+
+/**
+ * Verify a PIN against a stored hash of either format. Versioned PBKDF2
+ * hashes carry their iteration count; anything else is treated as the
+ * legacy single-round SHA-256. Malformed/absurd stored values never
+ * verify (and an absurd iteration count is refused rather than run).
+ */
+export async function verifyPinHash(
+  pin: string,
+  salt: string,
+  storedHash: string,
+): Promise<PinHashVerification> {
+  if (storedHash.startsWith(PIN_HASH_VERSION_PREFIX)) {
+    const rest = storedHash.slice(PIN_HASH_VERSION_PREFIX.length);
+    const sep = rest.indexOf(':');
+    const iterations = sep > 0 ? Number(rest.slice(0, sep)) : NaN;
+    const expected = sep > 0 ? rest.slice(sep + 1) : '';
+    if (
+      !Number.isInteger(iterations) || iterations < 1 ||
+      iterations > MAX_ACCEPTED_PBKDF2_ITERATIONS ||
+      !/^[0-9a-f]{64}$/.test(expected)
+    ) {
+      return { ok: false, needsRehash: false };
+    }
+    const derived = await pbkdf2PinHex(pin, salt, iterations);
+    const ok = timingSafeEqualHex(derived, expected);
+    return { ok, needsRehash: ok && iterations < PIN_PBKDF2_ITERATIONS };
+  }
+  const legacy = await hashPin(pin, salt);
+  const ok = timingSafeEqualHex(legacy, storedHash);
+  return { ok, needsRehash: ok };
 }
 
 export function listStaffPins(): StaffPin[] {
@@ -188,8 +278,7 @@ export async function setStaffPin(staffId: string, staffName: string, pin: strin
   if (isOrphanPinId(staffId)) {
     throw new Error('That person is no longer in the staff list, so no PIN was set.');
   }
-  const salt = randomSalt();
-  const hash = await hashPin(pin, salt);
+  const { salt, hash } = await createPinHash(pin);
   const rest = listStaffPins().filter((p) => p.staffId !== staffId);
   // M5 fail closed: a PIN that could not be written must not be reported
   // as saved, and the old PIN/session/throttle stay exactly as they were.
@@ -337,9 +426,26 @@ export async function verifyStaffPin(
   if (!rec || !isValidPin(pin) || isOrphanPinId(staffId)) return false;
   const scope = staffPinScope(staffId);
   if (getPinLockoutRemainingMs(scope, now) > 0) return false;
-  const ok = (await hashPin(pin, rec.salt)) === rec.hash;
-  if (ok) resetPinThrottle(scope);
-  else recordPinFailure(scope, now);
+  const { ok, needsRehash } = await verifyPinHash(pin, rec.salt, rec.hash);
+  if (ok) {
+    resetPinThrottle(scope);
+    if (needsRehash) {
+      // Upgrade legacy/weak hash in place. Best-effort: a failed write
+      // must not lock the staff member out — the next entry retries.
+      // Re-read first so a concurrent PIN change is never overwritten.
+      try {
+        const fresh = await createPinHash(pin);
+        const current = listStaffPins();
+        const stillSame = current.some(
+          (p) => p.staffId === staffId && p.salt === rec.salt && p.hash === rec.hash,
+        );
+        if (stillSame) {
+          save(PINS_KEY, current.map((p) =>
+            p.staffId === staffId ? { ...p, salt: fresh.salt, hash: fresh.hash } : p));
+        }
+      } catch { /* keep the legacy hash; verification already succeeded */ }
+    }
+  } else recordPinFailure(scope, now);
   return ok;
 }
 

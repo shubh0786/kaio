@@ -6,6 +6,7 @@ import { STORAGE_KEYS } from '../lib/storageKeys';
 import { summarizeOverdue } from '../lib/reminders';
 import { OverdueReminderBanner } from './OverdueReminders';
 import { toast } from '../lib/toast';
+import { useSheetA11y } from './useSheetA11y';
 
 const KEY = STORAGE_KEYS.missedTasks;
 
@@ -82,6 +83,7 @@ export default function MissedTasksAlerts({ onClose }: Props) {
   const [modal, setModal] = useState<{ cat: MissedCategory; task: MissedTaskRow } | null>(null);
   const [performedDate, setPerformedDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [note, setNote] = useState('');
+  const modalProps = useSheetA11y(modal !== null, () => setModal(null));
 
   const persist = useCallback((next: MissedCategory[]) => {
     setCategories(next);
@@ -237,13 +239,15 @@ export default function MissedTasksAlerts({ onClose }: Props) {
           <div
             className="absolute left-1/2 top-[12%] z-[120] w-[min(100%,400px)] -translate-x-1/2 rounded-xl border p-5 shadow-xl"
             style={{ background: '#1c242d', borderColor: '#2c3642' }}
+            {...modalProps}
+            aria-label={`Move ${modal.task.name} to diary`}
           >
             <div className="flex justify-between items-start mb-2">
               <div>
                 <h3 className="text-base font-bold">{modal.task.name}</h3>
                 <p className="text-xs opacity-60 mt-1">Task due: {modal.task.due ? format(parseISO(modal.task.due), 'EEEE d MMMM') : 'Today'}</p>
               </div>
-              <button type="button" onClick={() => setModal(null)} className="p-1 opacity-60"><X size={18} /></button>
+              <button type="button" onClick={() => setModal(null)} className="p-1 opacity-60" aria-label="Close"><X size={18} /></button>
             </div>
             <label className="block text-xs font-semibold mt-4 mb-1">Select the date the task was performed</label>
             <input

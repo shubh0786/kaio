@@ -1,4 +1,7 @@
-/** Central registry of localStorage keys used by Kaio. */
+/** Central registry of localStorage keys used by Kaio. These are logical
+ * keys: beta builds store them under a `beta:` physical prefix (see
+ * storageNamespace.ts); live builds use them exactly as written. */
+import { listCurrentKaioEntries } from './storageNamespace';
 export const STORAGE_PREFIXES = ['cafe-', 'kaio-'] as const;
 
 export const STORAGE_KEYS = {
@@ -109,10 +112,10 @@ const NON_DATA_KEYS: ReadonlySet<string> = new Set([
  */
 export function hasExistingKaioData(): boolean {
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key || !isKaioStorageKey(key) || NON_DATA_KEYS.has(key)) continue;
-      const value = localStorage.getItem(key);
+    // Namespace-aware: beta must not treat live records as its own
+    // existing data (or vice versa) on the shared origin.
+    for (const [key, value] of listCurrentKaioEntries()) {
+      if (NON_DATA_KEYS.has(key)) continue;
       if (value && !['[]', '{}', 'null', '""'].includes(value.trim())) return true;
     }
   } catch {

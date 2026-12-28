@@ -252,10 +252,19 @@ test('signed round-trip verifies as valid with fingerprint', async () => {
   assert.ok(decoded);
   assert.equal(decoded.signed, true);
   assert.ok(decoded.summary.signature);
-  assert.match(decoded.summary.signature.fingerprint, /^[0-9A-F]{4}-[0-9A-F]{4}$/);
+  assert.match(decoded.summary.signature.fingerprint, /^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
   const rest = { ...decoded.summary, signature: undefined };
   delete rest.signature;
+  // New signed links carry a 14-day expiry even if the summary lacked one.
+  assert.ok(rest.expiresAt);
+  assert.equal(
+    Date.parse(rest.expiresAt as string) - Date.parse(s.generatedAt),
+    14 * DAY_MS,
+  );
+  delete rest.expiresAt;
   assert.deepEqual(rest, s);
+  assert.equal(decoded.expired, false);
+  assert.equal(decoded.legacyNoExpiry, false);
   assert.equal(await verifyVerifierSummary(decoded.summary), 'valid');
 });
 
@@ -301,7 +310,7 @@ test('tampering with a signed summary fails verification', async () => {
   // Swap in a different fingerprint than the public key's.
   const refingerprinted = payloadToWire(payload);
   refingerprinted.fp =
-    refingerprinted.fp === 'AAAA-BBBB' ? 'CCCC-DDDD' : 'AAAA-BBBB';
+    refingerprinted.fp === 'AAAA-BBBB-CCCC-DDDD' ? 'CCCC-DDDD-AAAA-BBBB' : 'AAAA-BBBB-CCCC-DDDD';
   const refpDecoded = decodeVerifierPayload(wireToPayload(refingerprinted));
   assert.ok(refpDecoded);
   assert.equal(await verifyVerifierSummary(refpDecoded.summary), 'invalid');
@@ -357,4 +366,48 @@ test('stale snapshots are detectable for the age warning', () => {
   const decoded = decodeVerifierSummary(encodeVerifierSummary(old));
   assert.ok(decoded);
   assert.equal(isStaleVerifierSnapshot(decoded), true);
+});
+
+/* ---- Phase 0 expiry + legacy links ---- */
+test('expired signed link decodes labelled expired; extending expiry breaks signature', async () => {
+  const generatedAt = new Date(Date.now() - 20 * DAY_MS).toISOString();
+  const payload = await encodeSignedVerifierSummary(validSummary({ generatedAt }));
+  const decoded = decodeVerifierPayload(payload);
+  assert.ok(decoded);
+  assert.equal(decoded.signed, true);
+  assert.equal(decoded.expired, true);
+  assert.equal(decoded.legacyNoExpiry, false);
+  assert.equal(await verifyVerifierSummary(decoded.summary), 'expired');
+
+  const wire = payloadToWire(payload);
+  wire.exp = new Date(Date.now() + 14 * DAY_MS).toISOString(); // attacker extends
+  const tampered = decodeVerifierPayload(wireToPayload(wire));
+  assert.ok(tampered);
+  assert.equal(await verifyVerifierSummary(tampered.summary), 'invalid');
+});
+
+test('legacy v2 signed link (no expiry, 32-bit fingerprint) still verifies, labelled legacy', async () => {
+  const { canonicalJson, signPayloadText, legacyPayloadFingerprint } =
+    await import('../src/lib/payloadSign');
+  const wire = payloadToWire(encodeVerifierSummary(validSummary()));
+  wire.v = 2;
+  delete wire.exp;
+  const { signature, publicKey } = await signPayloadText(canonicalJson(wire));
+  wire.sig = signature;
+  wire.pk = publicKey;
+  wire.fp = await legacyPayloadFingerprint(publicKey);
+  assert.match(wire.fp as string, /^[0-9A-F]{4}-[0-9A-F]{4}$/);
+  const decoded = decodeVerifierPayload(wireToPayload(wire));
+  assert.ok(decoded);
+  assert.equal(decoded.signed, true);
+  assert.equal(decoded.expired, false);
+  assert.equal(decoded.legacyNoExpiry, true);
+  assert.equal(await verifyVerifierSummary(decoded.summary), 'valid');
+});
+
+test('legacy unsigned link is labelled legacy with no expiry', () => {
+  const decoded = decodeVerifierPayload(encodeVerifierSummary(validSummary()));
+  assert.ok(decoded);
+  assert.equal(decoded.legacyNoExpiry, true);
+  assert.equal(decoded.expired, false);
 });

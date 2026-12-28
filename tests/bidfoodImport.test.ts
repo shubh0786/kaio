@@ -67,3 +67,40 @@ test('real MyBidfood Previous Orders format: BOM, Bidfood Order Number, abbrevia
   assert.equal(p.orders[3].items[1].unit, 'kg'); // Kilo
   assert.equal(p.orders[3].items[1].quantity, '1.05');
 });
+
+/* ---- Phase 0 import caps ---- */
+import {
+  bidfoodImportSizeError,
+  ordersFromRows,
+  MAX_BIDFOOD_IMPORT_BYTES,
+  MAX_BIDFOOD_IMPORT_ROWS,
+} from '../src/lib/bidfoodImport';
+
+test('import size cap: 10 MiB, clear error, checked before parsing', () => {
+  assert.equal(MAX_BIDFOOD_IMPORT_BYTES, 10 * 1024 * 1024);
+  assert.equal(bidfoodImportSizeError(MAX_BIDFOOD_IMPORT_BYTES), null);
+  assert.match(bidfoodImportSizeError(MAX_BIDFOOD_IMPORT_BYTES + 1) ?? '', /too large.*10 MB/);
+  const huge = 'x'.repeat(MAX_BIDFOOD_IMPORT_BYTES + 1);
+  const p = parseBidfoodCsv(huge, { fallbackDate: '2026-12-27', createdBy: 'M' });
+  assert.deepEqual(p.orders, []);
+  assert.match(p.errors[0], /too large/);
+});
+
+test('import row cap: 20,000 rows, clear error for CSV and XLSX rows', () => {
+  assert.equal(MAX_BIDFOOD_IMPORT_ROWS, 20_000);
+  const header = 'Product Description,Qty Ordered';
+  const rows = Array.from({ length: MAX_BIDFOOD_IMPORT_ROWS }, (_, i) => `Item ${i},1`);
+  const atCap = parseBidfoodCsv([header, ...rows.slice(0, MAX_BIDFOOD_IMPORT_ROWS - 1)].join('\n'),
+    { fallbackDate: '2026-12-27', createdBy: 'M' });
+  assert.deepEqual(atCap.errors, []); // header + 19,999 = 20,000 rows
+  const overCap = parseBidfoodCsv([header, ...rows].join('\n'),
+    { fallbackDate: '2026-12-27', createdBy: 'M' });
+  assert.deepEqual(overCap.orders, []);
+  assert.match(overCap.errors[0], /too many rows.*20,000/);
+  const xlsxRows = ordersFromRows(
+    [['Product Description', 'Qty Ordered'], ...rows.map((r) => r.split(','))],
+    { fallbackDate: '2026-12-27', createdBy: 'M' },
+  );
+  assert.deepEqual(xlsxRows.orders, []);
+  assert.match(xlsxRows.errors[0], /too many rows/);
+});

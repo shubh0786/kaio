@@ -9,6 +9,7 @@ import {
 } from './askKaioI18n';
 import {
   canonicalJson,
+  matchPayloadFingerprint,
   payloadFingerprint,
   signPayloadText,
   verifyPayloadText,
@@ -1176,9 +1177,11 @@ export function askMenu(
 /* ------------------------------------------------------------------ */
 /* Shareable menu hash (base64url JSON, approved items, no photos)     */
 /*                                                                     */
-/* v2 envelope (encodeMenuLink): {v:2,b:business,g:generatedAt,        */
-/* i:[compact items],s:signature,k:publicKey,f:fingerprint}. The       */
-/* signature covers canonicalJson({v,b,g,i}). See payloadSign.ts for   */
+/* v3 envelope (encodeMenuLink): {v:3,b:business,g:generatedAt,        */
+/* e:expiresAt,i:[compact items],s:signature,k:publicKey,              */
+/* f:fingerprint}. The signature covers canonicalJson({v,b,g,e,i}),    */
+/* so the expiry cannot be extended. Legacy v2 envelopes (no expiry)   */
+/* still decode, labelled legacy. See payloadSign.ts for               */
 /* the honest limits: a valid signature is tamper-evidence, not proof  */
 /* of venue — an attacker can sign a false menu with their own key;    */
 /* protection is the fingerprint matching the café's printed card.     */
@@ -1202,6 +1205,8 @@ const MAX_LINK_ID_CHARS = 100;
 const MAX_LINK_INGREDIENTS = 50;
 const MAX_LINK_INGREDIENT_CHARS = 200;
 export const MENU_STALE_DAYS = 30;
+/** New menu links expire this many days after generation (reprint QR). */
+export const MENU_LINK_TTL_DAYS = 90;
 
 function bytesToBase64Url(bytes: Uint8Array): string {
   let binary = '';
@@ -1398,6 +1403,14 @@ export interface DecodedMenuLink {
   /** M6: true for legacy v1 / no-date menus whose age cannot be known.
    *  UI must say so and tell customers to confirm allergens with staff. */
   ageUnknown: boolean;
+  /** ISO expiry carried by new links; null on legacy links. */
+  expiresAt: string | null;
+  /** True when the link carries an expiry that has passed. */
+  expired: boolean;
+  /** True for links issued before expiry existed — label them legacy. */
+  legacyNoExpiry: boolean;
+  /** True when the fingerprint is the legacy 32-bit form. */
+  fingerprintLegacy: boolean;
 }
 
 export interface EncodedMenuLink {
@@ -1408,6 +1421,8 @@ export interface EncodedMenuLink {
    *  the UI must label it unverified, never verified. */
   signed: boolean;
   fingerprint: string | null;
+  /** ISO expiry of this link; the QR should be reprinted by then. */
+  expiresAt: string;
 }
 
 function isStaleMenu(generatedAt: string | null, now: Date): boolean {
@@ -1420,16 +1435,17 @@ function isStaleMenu(generatedAt: string | null, now: Date): boolean {
 }
 
 /**
- * Encode the approved menu as a v2 link payload: business name +
- * generated-at + items, signed with this device's key (payloadSign.ts).
- * Returns null when there are no approved items or the payload would
- * exceed the link cap. If signing is unavailable (non-secure context) the
- * envelope is still produced unsigned with signed:false so the UI can
- * warn honestly instead of claiming verification.
+ * Encode the approved menu as a v3 link payload: business name +
+ * generated-at + expiry + items, signed with this device's key
+ * (payloadSign.ts). Returns null when there are no approved items or
+ * the payload would exceed the link cap. If signing is unavailable
+ * (non-secure context) the envelope is still produced unsigned with
+ * signed:false so the UI can warn honestly instead of claiming
+ * verification (its expiry is then unsigned and only a label).
  */
 export async function encodeMenuLink(
   items: MenuItem[],
-  options: { businessName: string; generatedAt?: string },
+  options: { businessName: string; generatedAt?: string; expiresAt?: string },
 ): Promise<EncodedMenuLink | null> {
   const approved = sanitiseItems(items)
     .filter((i) => i.approved)
@@ -1437,7 +1453,10 @@ export async function encodeMenuLink(
   if (approved.length === 0 || approved.length > MAX_MENU_LINK_ITEMS) return null;
   const businessName = options.businessName.trim().slice(0, MAX_LINK_NAME_CHARS);
   const generatedAt = options.generatedAt ?? new Date().toISOString();
-  const signedBody = { v: 2, b: businessName, g: generatedAt, i: approved };
+  const expiresAt = options.expiresAt ?? new Date(
+    Date.parse(generatedAt) + MENU_LINK_TTL_DAYS * 24 * 60 * 60 * 1000,
+  ).toISOString();
+  const signedBody = { v: 3, b: businessName, g: generatedAt, e: expiresAt, i: approved };
   let envelope: Record<string, unknown> = { ...signedBody };
   let signed = false;
   let fingerprint: string | null = null;
@@ -1458,7 +1477,7 @@ export async function encodeMenuLink(
     new TextEncoder().encode(JSON.stringify(envelope)),
   );
   if (encoded.length > MAX_MENU_HASH_CHARS) return null;
-  return { payload: encoded, businessName, generatedAt, signed, fingerprint };
+  return { payload: encoded, businessName, generatedAt, signed, fingerprint, expiresAt };
 }
 
 /**
@@ -1489,16 +1508,35 @@ export async function decodeMenuLink(
       fingerprint: null,
       stale: true,
       ageUnknown: true,
+      expiresAt: null,
+      expired: false,
+      legacyNoExpiry: true,
+      fingerprintLegacy: false,
     };
   }
 
   if (!parsed || typeof parsed !== 'object') return null;
   const raw = parsed as Record<string, unknown>;
-  if (raw.v !== 2 || !Array.isArray(raw.i)) return null;
+  if ((raw.v !== 2 && raw.v !== 3) || !Array.isArray(raw.i)) return null;
   const businessName =
     typeof raw.b === 'string' ? raw.b.trim().slice(0, MAX_LINK_NAME_CHARS) : '';
   const generatedAt =
     typeof raw.g === 'string' && Number.isFinite(Date.parse(raw.g)) ? raw.g : null;
+  // v3 must carry a sane expiry; v2 (legacy) must not carry one, so its
+  // signature is never reinterpreted as covering an expiry.
+  let expiresAt: string | null = null;
+  if (raw.v === 3) {
+    if (typeof raw.e !== 'string' || !generatedAt) return null;
+    const expMs = Date.parse(raw.e);
+    const genMs = Date.parse(generatedAt);
+    if (!Number.isFinite(expMs) || expMs <= genMs || expMs > genMs + 366 * 24 * 60 * 60 * 1000) {
+      return null;
+    }
+    expiresAt = raw.e;
+  } else if (raw.e !== undefined) {
+    return null;
+  }
+  const expired = expiresAt !== null && now.getTime() > Date.parse(expiresAt);
   const items = sanitiseLinkItems(raw.i);
   if (!items) return null;
 
@@ -1512,20 +1550,31 @@ export async function decodeMenuLink(
       fingerprint: null,
       stale: isStaleMenu(generatedAt, now),
       ageUnknown: generatedAt === null,
+      expiresAt,
+      expired,
+      legacyNoExpiry: expiresAt === null,
+      fingerprintLegacy: false,
     };
   }
 
   const signature = raw.s as string;
   const publicKey = raw.k as string;
   // Verify over the payload exactly as received (canonical form), not the
-  // sanitised copy — any alteration to business/date/items breaks it.
-  const signedBody = { v: 2, b: raw.b, g: raw.g, i: raw.i };
-  let fingerprint: string | null = null;
+  // sanitised copy — any alteration to business/date/expiry/items breaks it.
+  const signedBody = raw.v === 3
+    ? { v: 3, b: raw.b, g: raw.g, e: raw.e, i: raw.i }
+    : { v: 2, b: raw.b, g: raw.g, i: raw.i };
+  // Show the fingerprint the link carries (that is what was printed);
+  // legacy links carry the short 32-bit form and are labelled as such.
+  let fingerprint: string | null = typeof raw.f === 'string' ? raw.f : null;
+  let fingerprintLegacy = false;
   let verified = false;
   try {
-    fingerprint = await payloadFingerprint(publicKey);
+    if (fingerprint === null) fingerprint = await payloadFingerprint(publicKey);
+    const match = await matchPayloadFingerprint(fingerprint, publicKey);
+    fingerprintLegacy = match === 'legacy';
     verified =
-      (typeof raw.f !== 'string' || raw.f === fingerprint) &&
+      match !== 'mismatch' &&
       (await verifyPayloadText(canonicalJson(signedBody), signature, publicKey));
   } catch {
     verified = false;
@@ -1539,6 +1588,10 @@ export async function decodeMenuLink(
       fingerprint,
       stale: false,
       ageUnknown: false,
+      expiresAt: null,
+      expired: false,
+      legacyNoExpiry: false,
+      fingerprintLegacy,
     };
   }
   return {
@@ -1549,5 +1602,9 @@ export async function decodeMenuLink(
     fingerprint,
     stale: isStaleMenu(generatedAt, now),
     ageUnknown: false,
+    expiresAt,
+    expired,
+    legacyNoExpiry: expiresAt === null,
+    fingerprintLegacy,
   };
 }

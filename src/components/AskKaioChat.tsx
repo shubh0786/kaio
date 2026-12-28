@@ -15,6 +15,7 @@ import {
   saveAskLanguage,
 } from '../lib/askKaioI18n';
 import { logUnanswered } from '../lib/askKaioLog';
+import { useSheetA11y } from './useSheetA11y';
 import {
   QUICK_FILTERS,
   allergenLabels,
@@ -145,14 +146,12 @@ export default function AskKaioChat({
     if (open) scrollToBottom();
   }, [open, messages, typing, scrollToBottom]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  // Dialog behaviour: Escape, focus trap, return focus to the FAB
+  // (which unmounts while the panel is open, hence returnFocusRef).
+  const fabRef = useRef<HTMLButtonElement | null>(null);
+  const sheetProps = useSheetA11y<HTMLElement>(open, () => setOpen(false), {
+    returnFocusRef: fabRef,
+  });
 
   useEffect(
     () => () => {
@@ -284,6 +283,7 @@ export default function AskKaioChat({
       {/* Revolving chat button — floats above the bottom nav */}
       {!open && (
         <button
+          ref={fabRef}
           type="button"
           onClick={openChat}
           aria-label="Ask Kaio — menu chat"
@@ -304,7 +304,7 @@ export default function AskKaioChat({
             aria-hidden
           />
           <section
-            role="dialog"
+            {...sheetProps}
             aria-label="Ask Kaio menu chat"
             className={`ask-chat-panel no-print ${staffMode ? 'ask-chat-panel--staff' : ''}`}
           >

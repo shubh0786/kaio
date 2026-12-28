@@ -1036,6 +1036,22 @@ table { max-width: 100%; }
 }
 .sheet-overlay { overscroll-behavior: none; }
 
+/* Skip link: visually hidden until keyboard focus, then pinned
+   top-left above the app chrome. Teal tokens, no layout shift. */
+.kaio-skip-link {
+  position: absolute; width: 1px; height: 1px; margin: -1px;
+  padding: 0; overflow: hidden; clip: rect(0 0 0 0);
+  clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.kaio-skip-link:focus {
+  position: fixed; top: max(8px, env(safe-area-inset-top, 0px)); left: 8px;
+  z-index: 10000; width: auto; height: auto; margin: 0;
+  padding: 12px 16px; overflow: visible; clip: auto; clip-path: none;
+  white-space: normal; border-radius: 10px;
+  background: var(--navy); color: var(--btn-primary-text);
+  font-size: 14px; font-weight: 700; text-decoration: none;
+}
+
 /* Centred modal overlay (PIN sign-off etc.): scrolls instead
    of clipping when the panel is taller than the viewport,
    and respects safe areas. Panel itself is capped. */

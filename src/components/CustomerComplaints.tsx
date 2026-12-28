@@ -8,6 +8,7 @@ import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 import { FieldError, fieldA11yProps, invalidFieldStyle } from './FieldError';
 import { prefersReducedMotion, useBetaCollapseDelete } from '../lib/betaTransitions';
+import { useSheetA11y } from './useSheetA11y';
 
 interface Complaint {
   id: string;
@@ -31,6 +32,7 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
   const collapseClass = (id: string) => (prefersReducedMotion() ? '' : betaCollapseClass(id));
   const [complaints, setComplaints] = useState<Complaint[]>(() => load(STORAGE_KEY, []));
   const [showSheet, setShowSheet] = useState(false);
+  const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm(recorder));
   const [errors, setErrors] = useState<{ customerName?: string; complaint?: string }>({});
@@ -166,8 +168,8 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
 
       {showSheet && (
         <>
-          <div className="sheet-overlay" onClick={() => setShowSheet(false)} />
-          <div className="sheet">
+          <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
+          <div className="sheet" {...sheetProps} aria-label="New complaint">
             <div className="sheet-handle" />
             <div className="p-5 space-y-4">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>New Complaint</h3>

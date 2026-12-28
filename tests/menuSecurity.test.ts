@@ -42,14 +42,14 @@ function encodePayload(value: unknown): string {
     .replace(/=+$/, '');
 }
 
-test('signed v2 link: roundtrip verifies with venue, date, fingerprint', async () => {
+test('signed v3 link: roundtrip verifies with venue, date, fingerprint, expiry', async () => {
   const encoded = await encodeMenuLink([item({}), item({ id: 'draft', approved: false })], {
     businessName: 'Majestic Tea Bar',
     generatedAt: '2026-12-26T00:00:00.000Z',
   });
   assert.ok(encoded);
   assert.equal(encoded.signed, true);
-  assert.match(encoded.fingerprint ?? '', /^[0-9A-F]{4}-[0-9A-F]{4}$/);
+  assert.match(encoded.fingerprint ?? '', /^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
 
   const decoded = await decodeMenuLink(encoded.payload, new Date('2026-12-27T00:00:00Z'));
   assert.ok(decoded);
@@ -173,4 +173,54 @@ test('unverified answers carry no "approved menu" trust language', () => {
     provenance: 'verified',
   });
   assert.match(verified.answer, /signed menu/);
+});
+
+/* ---- Phase 0 menu expiry + legacy links ---- */
+test('new menu link carries 90-day expiry; expired link is labelled expired', async () => {
+  const encoded = await encodeMenuLink([item({})], {
+    businessName: 'Majestic Tea Bar',
+    generatedAt: '2026-09-01T00:00:00.000Z',
+  });
+  assert.ok(encoded);
+  assert.equal(encoded.expiresAt, '2026-11-30T00:00:00.000Z');
+  const fresh = await decodeMenuLink(encoded.payload, new Date('2026-09-15T00:00:00Z'));
+  assert.equal(fresh?.verification, 'verified');
+  assert.equal(fresh?.expired, false);
+  assert.equal(fresh?.legacyNoExpiry, false);
+  assert.equal(fresh?.expiresAt, '2026-11-30T00:00:00.000Z');
+
+  const expired = await decodeMenuLink(encoded.payload, new Date('2026-12-27T00:00:00Z'));
+  assert.equal(expired?.verification, 'verified'); // signature still valid
+  assert.equal(expired?.expired, true);
+
+  // Extending the expiry in the payload breaks the signature.
+  const envelope = decodePayload(encoded.payload);
+  envelope.e = '2027-08-01T00:00:00.000Z'; // within sane bounds, past signed expiry
+  const tampered = await decodeMenuLink(encodePayload(envelope), new Date('2026-12-27T00:00:00Z'));
+  assert.equal(tampered?.verification, 'failed');
+  assert.deepEqual(tampered?.items, []);
+});
+
+test('legacy v2 menu link (no expiry, 32-bit fingerprint) verifies, labelled legacy', async () => {
+  const { canonicalJson, signPayloadText, legacyPayloadFingerprint } =
+    await import('../src/lib/payloadSign');
+  const encoded = await encodeMenuLink([item({})], {
+    businessName: 'Majestic Tea Bar',
+    generatedAt: '2026-12-26T00:00:00.000Z',
+  });
+  assert.ok(encoded);
+  const envelope = decodePayload(encoded.payload);
+  const legacyBody = { v: 2, b: envelope.b, g: envelope.g, i: envelope.i };
+  const { signature, publicKey } = await signPayloadText(canonicalJson(legacyBody));
+  const legacyFingerprint = await legacyPayloadFingerprint(publicKey);
+  const legacyPayload = encodePayload({
+    ...legacyBody, s: signature, k: publicKey, f: legacyFingerprint,
+  });
+  const decoded = await decodeMenuLink(legacyPayload, new Date('2026-12-27T00:00:00Z'));
+  assert.equal(decoded?.verification, 'verified');
+  assert.equal(decoded?.legacyNoExpiry, true);
+  assert.equal(decoded?.expired, false);
+  assert.equal(decoded?.fingerprintLegacy, true);
+  assert.equal(decoded?.fingerprint, legacyFingerprint);
+  assert.equal(decoded?.items.length, 1);
 });

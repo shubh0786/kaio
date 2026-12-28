@@ -6,6 +6,7 @@ import { STORAGE_KEYS } from '../lib/storageKeys';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
+import { useSheetA11y } from './useSheetA11y';
 
 interface Review {
   id: string;
@@ -49,6 +50,7 @@ function emptyReview(recorder: string): Omit<Review, 'id'> {
 export default function FourWeekReview({ recorder }: { recorder: string }) {
   const [reviews, setReviews] = useState<Review[]>(() => load(STORAGE_KEY, []));
   const [showSheet, setShowSheet] = useState(false);
+  const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
   const [form, setForm] = useState(emptyReview(recorder));
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -167,8 +169,8 @@ export default function FourWeekReview({ recorder }: { recorder: string }) {
 
       {showSheet && (
         <>
-          <div className="sheet-overlay" onClick={() => setShowSheet(false)} />
-          <div className="sheet">
+          <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
+          <div className="sheet" {...sheetProps} aria-label="New four-week review">
             <div className="sheet-handle" />
             <div className="p-5 space-y-4">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>New Four-Week Review</h3>

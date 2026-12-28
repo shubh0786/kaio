@@ -1,4 +1,5 @@
 import { X, Thermometer, ClipboardCheck, SprayCan, Users, Truck, MessageSquareWarning, AlertTriangle, CalendarCheck, BookOpen } from 'lucide-react';
+import { useSheetA11y } from './useSheetA11y';
 
 const SECTIONS = [
   { icon: Thermometer, label: 'Temperature Logging' },
@@ -13,11 +14,13 @@ const SECTIONS = [
 ];
 
 export default function AboutPage({ onClose }: { onClose: () => void }) {
+  const sheetProps = useSheetA11y(true, onClose);
   return (
     <div className="fixed inset-0 flex items-end md:items-center justify-center z-50 no-print"
       style={{ background: 'var(--overlay)', backdropFilter: 'blur(16px)', animation: 'fadeIn 0.2s ease' }}
       onClick={onClose}>
       <div className="rounded-t-3xl md:rounded-2xl p-6 w-full md:max-w-md shadow-2xl max-h-[90vh] overflow-y-auto"
+        {...sheetProps} aria-label="About Kaio"
         style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', animation: 'slideUp 0.3s cubic-bezier(0.32, 0.72, 0, 1)' }}
         onClick={e => e.stopPropagation()}>
         <div className="w-12 h-1.5 rounded-full mx-auto mb-4 md:hidden" style={{ background: 'var(--sheet-handle)' }} />

@@ -27,6 +27,7 @@ import { deleteListItemWithUndo, deleteWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff } from '../lib/pinAuth';
 import { Card, SectionTitle } from './ui/Card';
+import { useSheetA11y } from './useSheetA11y';
 import { Button } from './ui/Button';
 import { AlertBanner } from './ui/AlertBanner';
 import { OverdueReminderBanner } from './OverdueReminders';
@@ -88,6 +89,7 @@ export function CertificatesCard() {
   /** Cert id (or 'new') whose evidence is currently being processed. */
   const [busyTarget, setBusyTarget] = useState<string | null>(null);
   const [viewing, setViewing] = useState<Certificate | null>(null);
+  const viewerProps = useSheetA11y(viewing?.evidence != null, () => setViewing(null));
   const fileInputRef = useRef<HTMLInputElement>(null);
   const targetRef = useRef<string>('new');
   const today = todayStr();
@@ -399,8 +401,7 @@ export function CertificatesCard() {
         <div
           className="fixed inset-0 z-[120] flex items-center justify-center p-4"
           style={{ background: 'var(--overlay)' }}
-          role="dialog"
-          aria-modal="true"
+          {...viewerProps}
           aria-label={`Evidence for ${viewing.name}`}
           onClick={() => setViewing(null)}
         >

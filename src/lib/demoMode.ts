@@ -1,10 +1,12 @@
 import { format } from 'date-fns';
 import { KAIO_SCHEMA_VERSION, isDemoMode, save, saveStr } from './storage';
-import { STORAGE_KEYS, isKaioStorageKey } from './storageKeys';
+import { STORAGE_KEYS } from './storageKeys';
 import { buildSetupConfig, saveSetupConfig } from './setupConfig';
 import { majesticUnits } from './chompTemplate';
 import { clearPinSession, pinSessionSignOff, type SignOff } from './pinAuth';
 import { managerPinState } from './staffMode';
+import { chainAuditEntry, type AuditEntry } from './auditTrail';
+import { clearCurrentKaioEntries, listCurrentKaioEntries, physicalStorageKey } from './storageNamespace';
 
 /**
  * Test / demo mode.
@@ -31,7 +33,10 @@ import { managerPinState } from './staffMode';
  *   demo), and exiting is offered whenever one exists.
  *
  * The snapshot key deliberately does NOT start with `kaio-`/`cafe-`, so
- * backups, restores and the demo clear itself never sweep it up.
+ * backups, restores and the demo clear itself never sweep it up. In beta
+ * builds the snapshot (and every key it holds, stored logically) lives
+ * under the `beta:` physical prefix, so beta demo can never snapshot,
+ * clear or restore live data — and live demo never sees beta's.
  */
 export const DEMO_SNAPSHOT_KEY = 'kaioDemoSnapshotV1';
 export const DEMO_VENUE_NAME = 'DEMO — Kaio Test Cafe';
@@ -42,24 +47,16 @@ interface DemoSnapshot {
 }
 
 function snapshotKaioKeys(): [string, string][] {
-  const entries: [string, string][] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (key && isKaioStorageKey(key)) {
-      const value = localStorage.getItem(key);
-      if (value !== null) entries.push([key, value]);
-    }
-  }
-  return entries;
+  return listCurrentKaioEntries();
 }
 
 function clearKaioKeys(): void {
-  for (const [key] of snapshotKaioKeys()) localStorage.removeItem(key);
+  clearCurrentKaioEntries();
 }
 
 export function hasDemoSnapshot(): boolean {
   try {
-    return localStorage.getItem(DEMO_SNAPSHOT_KEY) !== null;
+    return localStorage.getItem(physicalStorageKey(DEMO_SNAPSHOT_KEY)) !== null;
   } catch {
     return false;
   }
@@ -82,7 +79,7 @@ export function hasOrphanedDemoSnapshot(): boolean {
 
 function readSnapshot(): DemoSnapshot | null {
   try {
-    const raw = localStorage.getItem(DEMO_SNAPSHOT_KEY);
+    const raw = localStorage.getItem(physicalStorageKey(DEMO_SNAPSHOT_KEY));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as DemoSnapshot;
     if (!parsed || !Array.isArray(parsed.entries)) return null;
@@ -148,13 +145,13 @@ export function enterDemoMode(now = new Date()): void {
   }
   const snapshot: DemoSnapshot = { takenAt: now.toISOString(), entries: snapshotKaioKeys() };
   try {
-    localStorage.setItem(DEMO_SNAPSHOT_KEY, JSON.stringify(snapshot));
+    localStorage.setItem(physicalStorageKey(DEMO_SNAPSHOT_KEY), JSON.stringify(snapshot));
   } catch {
     throw new Error('Could not save a snapshot of your real data (device storage may be full), so demo mode was not started. Nothing was changed.');
   }
   const verified = readSnapshot();
   if (!verified || verified.entries.length !== snapshot.entries.length) {
-    try { localStorage.removeItem(DEMO_SNAPSHOT_KEY); } catch { /* keep trying below */ }
+    try { localStorage.removeItem(physicalStorageKey(DEMO_SNAPSHOT_KEY)); } catch { /* keep trying below */ }
     throw new Error('The snapshot of your real data could not be verified, so demo mode was not started. Nothing was changed.');
   }
   clearKaioKeys();
@@ -179,7 +176,7 @@ export function exitDemoMode(): void {
   }
   try {
     clearKaioKeys();
-    for (const [key, value] of snapshot.entries) localStorage.setItem(key, value);
+    for (const [key, value] of snapshot.entries) localStorage.setItem(physicalStorageKey(key), value);
   } catch {
     throw new Error('Restoring your real data failed (device storage may be full). Your snapshot is still saved — free up space and tap Exit demo again.');
   }
@@ -190,7 +187,7 @@ export function exitDemoMode(): void {
   if (!exact) {
     throw new Error('Your real data could not be verified after restoring. Your snapshot is still saved — tap Exit demo again.');
   }
-  localStorage.removeItem(DEMO_SNAPSHOT_KEY);
+  localStorage.removeItem(physicalStorageKey(DEMO_SNAPSHOT_KEY));
   // M5: a PIN session opened in demo must not carry into the real venue
   // (restored PINs could make it valid again for a different dataset).
   clearPinSession();
@@ -254,7 +251,7 @@ export function clearTodaysRecords(now = new Date(), opts: ClearTodayOptions = {
   let removed = 0;
 
   for (const key of DATED_LIST_KEYS) {
-    const raw = localStorage.getItem(key);
+    const raw = localStorage.getItem(physicalStorageKey(key));
     if (!raw) continue;
     let list: unknown;
     try { list = JSON.parse(raw); } catch { continue; }
@@ -266,7 +263,7 @@ export function clearTodaysRecords(now = new Date(), opts: ClearTodayOptions = {
   }
 
   // Diary is keyed by date.
-  const diaryRaw = localStorage.getItem(STORAGE_KEYS.diaryChecks);
+  const diaryRaw = localStorage.getItem(physicalStorageKey(STORAGE_KEYS.diaryChecks));
   if (diaryRaw) {
     try {
       const diary = JSON.parse(diaryRaw) as Record<string, unknown>;
@@ -286,7 +283,7 @@ export function clearTodaysRecords(now = new Date(), opts: ClearTodayOptions = {
     const tombstone = {
       id: `audit-${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`,
       at: now.toISOString(),
-      who: signOff?.staffName || localStorage.getItem(STORAGE_KEYS.recorder) || 'Recorder',
+      who: signOff?.staffName || localStorage.getItem(physicalStorageKey(STORAGE_KEYS.recorder)) || 'Recorder',
       signed: signOff?.signed ?? false,
       module: 'demo-reset',
       refId: `clear-today-${today}`,
@@ -294,19 +291,35 @@ export function clearTodaysRecords(now = new Date(), opts: ClearTodayOptions = {
       detail: `Clear-today removed ${removed} record${removed === 1 ? '' : 's'} dated ${today}. Audit entries were kept.` +
         (opts.managerPinVerified ? ' Manager PIN verified.' : ''),
     };
-    const auditRaw = localStorage.getItem(STORAGE_KEYS.auditTrail);
+    const auditRaw = localStorage.getItem(physicalStorageKey(STORAGE_KEYS.auditTrail));
     if (!auditRaw) {
-      tombstoneSaved = save(STORAGE_KEYS.auditTrail, [tombstone]);
+      tombstoneSaved = save(
+        STORAGE_KEYS.auditTrail,
+        chainAuditEntry([], null, tombstone as AuditEntry).records,
+      );
     } else {
       try {
         const audit = JSON.parse(auditRaw) as unknown;
-        if (Array.isArray(audit)) tombstoneSaved = save(STORAGE_KEYS.auditTrail, [tombstone, ...audit]);
+        if (Array.isArray(audit)) {
+          const existing = audit.filter(
+            (e): e is AuditEntry =>
+              !!e && typeof e === 'object' && typeof (e as AuditEntry).at === 'string',
+          );
+          const checkpoint =
+            existing.filter((e) => e.kind === 'checkpoint').pop() ?? null;
+          // Chain the tombstone; never prepend an unchained entry, and
+          // keep the checkpoint anchor (cap eviction included).
+          tombstoneSaved = save(
+            STORAGE_KEYS.auditTrail,
+            chainAuditEntry(existing, checkpoint, tombstone as AuditEntry).records,
+          );
+        }
       } catch { /* leave unparseable data alone */ }
     }
   }
 
   // Guided snoozes for today would hide due checks after clearing.
-  const snoozeRaw = localStorage.getItem(STORAGE_KEYS.guidedSnooze);
+  const snoozeRaw = localStorage.getItem(physicalStorageKey(STORAGE_KEYS.guidedSnooze));
   if (snoozeRaw) {
     try {
       const snooze = JSON.parse(snoozeRaw) as Record<string, string>;

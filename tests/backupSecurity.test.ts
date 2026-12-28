@@ -140,7 +140,10 @@ test('restore preserves local audit trail and appends a restore entry; file trai
 
   assert.equal(result.auditEntriesIgnored, 2);
   const trail = JSON.parse(store.getItem(STORAGE_KEYS.auditTrail) ?? 'null') as Record<string, unknown>[];
-  assert.equal(trail.length, 2); // restore entry + preserved local entry
+  // Restore entry + preserved local entry + chain checkpoint record.
+  assert.equal(trail.length, 3);
+  assert.equal(trail[2].kind, 'checkpoint');
+  assert.equal(trail[0].seq, 1); // restore entry is hash-chained
   assert.equal(trail[1].id, 'a1');
   assert.equal(trail[0].module, 'backup');
   assert.equal(trail[0].who, 'Shubh');
@@ -260,6 +263,7 @@ test('gather → restore round-trip on a fresh device leaves PINs to be re-set',
   // Fresh device still gets an audit trail: just the restore entry
   // (the file's trail was not imported).
   const trail = JSON.parse(store.getItem(STORAGE_KEYS.auditTrail) ?? 'null') as Record<string, unknown>[];
-  assert.equal(trail.length, 1);
+  assert.equal(trail.length, 2); // restore entry + chain checkpoint record
   assert.equal(trail[0].module, 'backup');
+  assert.equal(trail[1].kind, 'checkpoint');
 });

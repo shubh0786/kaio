@@ -28,7 +28,7 @@ test('sign + verify roundtrip; tampered text fails', async () => {
   const { signature, publicKey, fingerprint } = await signPayloadText(text);
   assert.match(signature, /^[A-Za-z0-9_-]+$/);
   assert.match(publicKey, /^[A-Za-z0-9_-]+$/);
-  assert.match(fingerprint, /^[0-9A-F]{4}-[0-9A-F]{4}$/);
+  assert.match(fingerprint, /^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
   assert.equal(await verifyPayloadText(text, signature, publicKey), true);
   // Allergen removed after signing -> must not verify.
   const tampered = canonicalJson({ v: 2, b: 'Majestic', i: [{ n: 'Satay', a: [] }] });
@@ -47,4 +47,17 @@ test('device key is stable across calls; fingerprint is stable', async () => {
   assert.equal(await payloadFingerprint(first.publicKey), await payloadFingerprint(first.publicKey));
   // Private key persisted under the documented key (backup must exclude it).
   assert.ok(localStorage.getItem('kaio-device-signing-key-v1'));
+});
+
+test('fingerprint is 64-bit; legacy 32-bit form is recognised as legacy', async () => {
+  const { legacyPayloadFingerprint, matchPayloadFingerprint } =
+    await import('../src/lib/payloadSign');
+  const { publicKey, fingerprint } = await signPayloadText('x');
+  assert.match(fingerprint, /^[0-9A-F]{4}(-[0-9A-F]{4}){3}$/);
+  const legacy = await legacyPayloadFingerprint(publicKey);
+  assert.match(legacy, /^[0-9A-F]{4}-[0-9A-F]{4}$/);
+  assert.ok(fingerprint.startsWith(legacy)); // same digest, longer slice
+  assert.equal(await matchPayloadFingerprint(fingerprint, publicKey), 'current');
+  assert.equal(await matchPayloadFingerprint(legacy, publicKey), 'legacy');
+  assert.equal(await matchPayloadFingerprint('AAAA-BBBB-CCCC-DDDD', publicKey), 'mismatch');
 });

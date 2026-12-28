@@ -11,6 +11,7 @@ import { seedMajesticMenu } from '../lib/majesticMenu';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff } from '../lib/pinAuth';
+import { useSheetA11y } from './useSheetA11y';
 
 /**
  * Manager menu setup.
@@ -279,6 +280,7 @@ export function MenuSetup() {
     setShowSheet(false);
     resetForm();
   };
+  const sheetProps = useSheetA11y(showSheet, closeSheet);
 
   const handlePhoto = async (file: File | undefined) => {
     if (!file) return;
@@ -846,8 +848,8 @@ export function MenuSetup() {
 
       {showSheet && (
         <>
-          <div className="sheet-overlay" onClick={closeSheet} />
-          <div className="sheet" role="dialog" aria-modal="true" aria-label={editId ? 'Edit menu item' : 'Add menu item'}>
+          <div className="sheet-overlay" onClick={closeSheet} aria-hidden />
+          <div className="sheet" {...sheetProps} aria-label={editId ? 'Edit menu item' : 'Add menu item'}>
             <div className="sheet-handle" />
             <form
               className="p-4 sm:p-5 space-y-4 max-h-[calc(92dvh-2.5rem)] overflow-y-auto overscroll-contain min-w-0"

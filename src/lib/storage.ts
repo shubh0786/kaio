@@ -1,4 +1,13 @@
 import { STORAGE_KEYS } from './storageKeys';
+import { installBetaStorageShim, physicalStorageKey } from './storageNamespace';
+
+// Beta builds namespace every key under `beta:` (see storageNamespace.ts)
+// so beta can never read/write live café data on the shared origin. The
+// shim covers direct localStorage/sessionStorage call sites in modules
+// owned by other tracks (PIN session/throttle, device signing key);
+// everything through load/save below is namespaced explicitly. No-op in
+// live builds, where keys stay exactly as they have always been.
+installBetaStorageShim();
 
 /**
  * Version of the on-device data schema, stamped under
@@ -69,7 +78,7 @@ function clearStorageError() {
 /** Single write path for every Kaio key. Never throws; false means not saved. */
 function writeRaw(key: string, value: string): boolean {
   try {
-    localStorage.setItem(key, value);
+    localStorage.setItem(physicalStorageKey(key), value);
     clearStorageError();
     return true;
   } catch (error) {
@@ -86,7 +95,7 @@ function writeRaw(key: string, value: string): boolean {
 export function ensureSchemaVersion(): boolean {
   let current: string | null = null;
   try {
-    current = localStorage.getItem(STORAGE_KEYS.schemaVersion);
+    current = localStorage.getItem(physicalStorageKey(STORAGE_KEYS.schemaVersion));
   } catch (error) {
     reportStorageError(STORAGE_KEYS.schemaVersion, error);
     return false;
@@ -98,7 +107,7 @@ export function ensureSchemaVersion(): boolean {
 
 export function load<T>(key: string, fallback: T): T {
   try {
-    const s = localStorage.getItem(key);
+    const s = localStorage.getItem(physicalStorageKey(key));
     if (!s) return fallback;
     if (typeof fallback === 'string') {
       // Plain-string keys (e.g. business name) are stored raw, not JSON.
@@ -141,7 +150,7 @@ export function save(key: string, data: unknown): boolean {
 
 export function loadStr(key: string, fallback = ''): string {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = localStorage.getItem(physicalStorageKey(key));
     if (!raw) return fallback;
     // Tolerate a JSON-quoted string left by an older save/restore path.
     if (raw.startsWith('"')) {

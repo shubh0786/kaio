@@ -9,6 +9,7 @@ import {
   filterAuditTrail,
   auditTrailStatus,
   listAuditTrail,
+  verifyAuditTrail,
 } from '../lib/auditTrail';
 import { gatherVerifierScore } from '../lib/verifierScore';
 import {
@@ -34,6 +35,7 @@ export function AuditTrailCard() {
   const [showAll, setShowAll] = useState(false);
 
   const entries = useMemo(() => listAuditTrail(), []);
+  const chain = useMemo(() => verifyAuditTrail(), []);
   // Always offer every known type (temps, corrective, diary, cleaning),
   // plus any unknown module already present in stored entries.
   const modules = useMemo(
@@ -56,6 +58,33 @@ export function AuditTrailCard() {
         Every edit, diary and cleaning completion, and corrective action — who made it and when. Read-only — entries can't be changed or deleted here.
       </p>
 
+      {chain.status === 'broken' ? (
+        <p className="text-sm mb-3 break-words" role="alert" style={{ color: 'var(--kaio-red)' }}>
+          Audit chain verification failed — {chain.issues[0] ?? 'entries do not verify.'}{' '}
+          This can mean entries were changed outside Kaio. Download a backup and keep it
+          for your verifier; do not rely on this trail until it is checked.
+        </p>
+      ) : chain.status === 'legacy-only' ? (
+        <p className="text-sm mb-3 break-words" style={{ color: 'var(--text-muted)' }}>
+          These {chain.legacyEntries} entries predate hash chaining and are not
+          tamper-evident. New entries are chained and will anchor them.
+        </p>
+      ) : chain.chainedEntries > 0 ? (
+        <p className="text-sm mb-3 break-words" style={{ color: 'var(--text-muted)' }}>
+          Hash chain verified — {chain.chainedEntries} chained{' '}
+          {chain.chainedEntries === 1 ? 'entry' : 'entries'}
+          {chain.legacyEntries > 0 && ` plus ${chain.legacyEntries} anchored legacy entries`}
+          {chain.evictedCount > 0 &&
+            `; ${chain.evictedCount} oldest ${chain.evictedCount === 1 ? 'entry' : 'entries'} evicted by the cap, checkpoint kept`}
+          . Head #{chain.headSeq}
+          {chain.headHash && (
+            <>
+              {' '}· <span className="break-all">{chain.headHash.slice(0, 16)}…</span>
+            </>
+          )}{' '}
+          (full head hash is printed in the Verification Pack PDF).
+        </p>
+      ) : null}
       {auditTrailStatus().nearLimit && (
         <p className="text-sm mb-3 break-words" role="alert" style={{ color: 'var(--text)' }}>
           Audit trail is nearly full ({auditTrailStatus().count} entries). Download a backup soon — oldest entries will be removed when it fills.
@@ -104,6 +133,7 @@ export function AuditTrailCard() {
                     <p className="text-xs break-words leading-snug" style={{ color: 'var(--text-muted)' }}>
                       {auditModuleLabel(e.module)} · {e.action} · {e.who}
                       {e.signed ? ' · PIN-signed' : ' · unsigned'}
+                      {e.seq ? ` · #${e.seq}` : ' · legacy'}
                     </p>
                   </div>
                   <span className="text-xs whitespace-nowrap shrink-0 text-right" style={{ color: 'var(--text-faint)' }}>

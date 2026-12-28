@@ -10,6 +10,7 @@ import { STORAGE_KEYS } from '../lib/storageKeys';
 import { deleteListItemWithUndo, deleteWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
 import { unsignedSignOff } from '../lib/pinAuth';
+import { useSheetA11y } from './useSheetA11y';
 
 interface CoolingAttempt {
   date: string;
@@ -105,6 +106,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
   const [activeTab, setActiveTab] = useState<'prove' | 'weekly'>('prove');
   const [showSheet, setShowSheet] = useState(false);
   const [sheetMode, setSheetMode] = useState<'dish' | 'attempt' | 'check'>('dish');
+  const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
 
@@ -507,7 +509,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
       {showSheet && sheetMode === 'dish' && (
         <>
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
-          <div className="sheet p-6">
+          <div className="sheet p-6" {...sheetProps} aria-label="Add cooling dish">
             <div className="sheet-handle" />
             <h3 className="text-lg font-semibold mb-4" style={{ color: 'var(--text)' }}>Add Cooling Dish</h3>
             <div className="space-y-3">
@@ -530,7 +532,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
       {showSheet && sheetMode === 'attempt' && (
         <>
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
-          <div className="sheet p-6">
+          <div className="sheet p-6" {...sheetProps} aria-label="Record cooling attempt">
             <div className="sheet-handle" />
             <h3 className="text-lg font-semibold mb-1" style={{ color: 'var(--text)' }}>Record Cooling Attempt</h3>
             <p className="text-xs mb-4" style={{ color: 'var(--text-muted)' }}>
@@ -594,7 +596,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
       {showSheet && sheetMode === 'check' && (
         <>
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
-          <div className="sheet p-6">
+          <div className="sheet p-6" {...sheetProps} aria-label="Record weekly cooling check">
             <div className="sheet-handle" />
             <h3 className="text-lg font-semibold mb-4" style={{ color: 'var(--text)' }}>Record Weekly Check</h3>
             <div className="space-y-3">

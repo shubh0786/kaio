@@ -5,7 +5,7 @@
  * does automatically for BASE_PATH=/kaio/beta/), or, as a fallback, when the
  * app is served from a /beta/ base path. In the live build this renders
  * nothing and has zero visual effect. App.tsx uses isBetaBuild() for the
- * M10 shared-data warning banner + destructive-action guard.
+ * beta isolated-data banner.
  *
  * Mount once near the app root, e.g. in src/Root.tsx:
  *
@@ -24,37 +24,17 @@ export function isBetaBuild(): boolean {
 }
 
 /**
- * M10 interim: beta is served from the same origin as live, so it shares
- * this device's live localStorage — records, staff/manager PINs and audit.
- * Until keys are namespaced (or beta gets its own origin), beta must warn
- * plainly and destructive actions stay disabled (see App beta guard).
+ * Beta storage is isolated from live (Phase 0): every beta key lives
+ * under a `beta:` physical prefix on the shared origin (see
+ * lib/storageNamespace.ts), so beta records, PINs, audit history,
+ * signing key and theme are a separate test copy. Reset, restore,
+ * clear-today and demo therefore run normally in beta — they can only
+ * touch beta data. The banner stays so nobody mistakes beta records
+ * for the café's real ones.
  */
-export const BETA_SHARED_DATA_TITLE = 'Beta — shares this device’s live Kaio data';
-export const BETA_SHARED_DATA_WARNING =
-  'This beta uses the same records, PINs and audit history as the live Kaio app on this device — it is not a separate test copy. Anything you change here changes your live data. Full reset, restore, clear-today and demo are disabled in beta; use the live app for those.';
-
-/**
- * Button labels for the destructive actions disabled in beta (M10).
- * Matched against normalised button text by the App-level guard, since
- * DemoModeCard/GlobalExport are outside this batch's ownership. Exiting
- * demo to restore real data is deliberately NOT blocked — that is the
- * recovery path if a snapshot already exists.
- */
-export const BETA_BLOCKED_ACTION_LABELS = [
-  'try demo venue',
-  'clear today',
-  'full reset',
-  'delete everything',
-  'restore from backup',
-  'restore from file',
-  'restore and overwrite',
-] as const;
-
-export function isBetaBlockedActionLabel(label: string): boolean {
-  const normalised = label.replace(/\s+/g, ' ').trim().toLowerCase();
-  if (!normalised || normalised.startsWith('exit demo')) return false;
-  return BETA_BLOCKED_ACTION_LABELS.some((blocked) => normalised.includes(blocked));
-}
+export const BETA_ISOLATED_DATA_TITLE = 'Beta — separate test data, not your live records';
+export const BETA_ISOLATED_DATA_WARNING =
+  'This beta keeps its own records, PINs and audit history on this device, separate from the live Kaio app — anything you change here does not change your live data, and live records do not appear here.';
 
 export function BetaBadge() {
   if (!isBetaBuild()) return null;

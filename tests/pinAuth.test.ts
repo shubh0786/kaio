@@ -134,3 +134,53 @@ test('corrupt, unknown-staff and clock-skewed sessions are cleared', () => {
   assert.equal(getPinSession(T0), null);
   assert.equal(sessionStore.getItem(PIN_SESSION_KEY), null);
 });
+
+/* ---- Phase 0 PBKDF2 PIN hashing ---- */
+import {
+  createPinHash,
+  hashPin,
+  listStaffPins,
+  verifyPinHash,
+  verifyStaffPin,
+  PIN_PBKDF2_ITERATIONS,
+} from '../src/lib/pinAuth';
+
+test('new PINs are stored as versioned PBKDF2 (~600k), never legacy SHA-256', async () => {
+  assert.equal(PIN_PBKDF2_ITERATIONS, 600_000);
+  const rec = listStaffPins().find((p) => p.staffId === 'staff-1');
+  assert.ok(rec);
+  assert.match(rec.hash, /^v2:pbkdf2-sha256:600000:[0-9a-f]{64}$/);
+  assert.match(rec.salt, /^[0-9a-f]{32}$/); // 128-bit crypto-random salt
+  assert.equal((await verifyPinHash('7391', rec.salt, rec.hash)).ok, true);
+  assert.equal((await verifyPinHash('7392', rec.salt, rec.hash)).ok, false);
+  // Same PIN, fresh salt -> different hash.
+  const a = await createPinHash('7391');
+  const b = await createPinHash('7391');
+  assert.notEqual(a.salt, b.salt);
+  assert.notEqual(a.hash, b.hash);
+});
+
+test('legacy SHA-256 PIN verifies once and is rehashed to PBKDF2 on entry', async () => {
+  const salt = 'legacy-salt-123';
+  const legacyHash = await hashPin('4820', salt);
+  local.setItem('kaio-staff-pins-v1', JSON.stringify([
+    { staffId: 'staff-2', staffName: 'Ben', salt, hash: legacyHash, updatedAt: '2026-01-01T00:00:00.000Z' },
+  ]));
+  // Wrong PIN: no rehash, legacy record untouched.
+  assert.equal(await verifyStaffPin('staff-2', '9999', T0), false);
+  assert.equal(listStaffPins()[0].hash, legacyHash);
+  // Correct PIN: verifies and upgrades in place.
+  assert.equal(await verifyStaffPin('staff-2', '4820', T0), true);
+  const upgraded = listStaffPins()[0];
+  assert.match(upgraded.hash, /^v2:pbkdf2-sha256:600000:[0-9a-f]{64}$/);
+  assert.notEqual(upgraded.salt, salt);
+  // And the upgraded hash keeps verifying (wrong PIN still refused).
+  assert.equal(await verifyStaffPin('staff-2', '4820', T0), true);
+  assert.equal(await verifyStaffPin('staff-2', '4821', T0), false);
+});
+
+test('malformed or absurd stored PIN hashes never verify', async () => {
+  assert.equal((await verifyPinHash('7391', 's', 'v2:pbkdf2-sha256:999999999:aa')).ok, false);
+  assert.equal((await verifyPinHash('7391', 's', 'v2:pbkdf2-sha256:600000:not-hex')).ok, false);
+  assert.equal((await verifyPinHash('7391', 's', 'garbage')).ok, false);
+});

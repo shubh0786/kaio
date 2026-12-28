@@ -10,6 +10,7 @@ import { hasPinFor, pinSessionSignOff, removeStaffPin, unsignedSignOff } from '.
 import { toast } from '../lib/toast';
 import TrainingQuizzes, { WorkReadyCard } from './TrainingQuizzes';
 import type { QuizAttempt } from '../lib/trainingQuizzes';
+import { useSheetA11y } from './useSheetA11y';
 
 const TFCP_TOPICS = [
   'Temperature control (fridge/chiller)',
@@ -82,6 +83,8 @@ export default function StaffTraining({
   const [sickness, setSickness] = useState<SicknessRecord[]>(() => load(SICKNESS_KEY, []));
   const [showSheet, setShowSheet] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
+  const detailSheetProps = useSheetA11y(detailId !== null, () => setDetailId(null));
 
   const [staffForm, setStaffForm] = useState({
     name: '', position: '', startDate: format(new Date(), 'yyyy-MM-dd'), email: '', phone: '', isManager: false,
@@ -554,8 +557,8 @@ export default function StaffTraining({
 
       {selectedStaff && (
         <>
-          <div className="sheet-overlay" onClick={() => setDetailId(null)} />
-          <div className="sheet">
+          <div className="sheet-overlay" onClick={() => setDetailId(null)} aria-hidden />
+          <div className="sheet" {...detailSheetProps} aria-label={selectedStaff.name}>
             <div className="sheet-handle" />
             <div className="p-4 sm:p-5 space-y-4">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>{selectedStaff.name}</h3>
@@ -583,8 +586,8 @@ export default function StaffTraining({
 
       {showSheet && (
         <>
-          <div className="sheet-overlay" onClick={() => setShowSheet(false)} />
-          <div className="sheet">
+          <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
+          <div className="sheet" {...sheetProps} aria-label={tab === 'staff' ? 'Add staff member' : tab === 'training' ? 'Add training record' : 'Add sickness record'}>
             <div className="sheet-handle" />
             <div className="p-4 sm:p-5 space-y-4">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>

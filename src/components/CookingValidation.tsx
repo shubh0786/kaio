@@ -7,6 +7,7 @@ import { STORAGE_KEYS } from '../lib/storageKeys';
 import { deleteListItemWithUndo, deleteWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
 import { unsignedSignOff } from '../lib/pinAuth';
+import { useSheetA11y } from './useSheetA11y';
 
 interface CookingAttempt {
   date: string;
@@ -94,6 +95,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
   const [activeTab, setActiveTab] = useState<'prove' | 'weekly'>('prove');
   const [showSheet, setShowSheet] = useState(false);
   const [sheetMode, setSheetMode] = useState<'addDish' | 'addAttempt' | 'addCheck'>('addDish');
+  const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [methodForm, setMethodForm] = useState<CookingMethod>(emptyMethod());
   const [attemptForm, setAttemptForm] = useState<CookingAttempt>(emptyAttempt(recorder));
@@ -467,7 +469,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
       {showSheet && sheetMode === 'addDish' && (
         <>
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
-          <div className="sheet p-6">
+          <div className="sheet p-6" {...sheetProps} aria-label="Add cooking method">
             <div className="sheet-handle" />
             <h3 className="text-lg font-semibold mb-4" style={{ color: 'var(--text)' }}>Add Cooking Method</h3>
             <div className="space-y-3">
@@ -492,7 +494,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
         return (
           <>
             <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
-            <div className="sheet p-0 flex flex-col max-h-[min(92vh,800px)] overflow-hidden">
+            <div className="sheet p-0 flex flex-col max-h-[min(92vh,800px)] overflow-hidden" {...sheetProps} aria-label="Record cooking attempt">
               <div className="sheet-handle shrink-0" />
               <div className="px-5 pt-2 pb-3 flex items-start gap-2 border-b shrink-0" style={{ borderColor: 'var(--border)' }}>
                 <div className="flex-1 min-w-0">
@@ -637,7 +639,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
       {showSheet && sheetMode === 'addCheck' && (
         <>
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
-          <div className="sheet p-6">
+          <div className="sheet p-6" {...sheetProps} aria-label="Record weekly cooking check">
             <div className="sheet-handle" />
             <h3 className="text-lg font-semibold mb-4" style={{ color: 'var(--text)' }}>Record Weekly Check</h3>
             <div className="space-y-3">

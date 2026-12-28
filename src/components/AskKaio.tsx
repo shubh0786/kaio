@@ -52,6 +52,7 @@ import {
 } from '../lib/askChat';
 import { Card, SectionTitle } from './ui/Card';
 import { Button } from './ui/Button';
+import { physicalStorageKey } from '../lib/storageNamespace';
 
 /**
  * Ask Kaio — staff/customer menu Q&A over approved menu items only.
@@ -86,7 +87,7 @@ const SHOW_SIMPLIFIED_HIDDEN = false;
 /** Venue/business name for signed links (plain-string storage key). */
 function venueName(): string {
   try {
-    const raw = (localStorage.getItem('kaio-venue-title') ?? '').trim();
+    const raw = (localStorage.getItem(physicalStorageKey('kaio-venue-title')) ?? '').trim();
     return raw.startsWith('"') ? raw.replace(/^"|"$/g, '') : raw;
   } catch {
     return '';
@@ -750,7 +751,8 @@ function CustomerQrSection({ items }: { items: MenuItem[] }) {
                 physical QR card next to the QR — customers check the code on their phone
                 matches the printed card, which is how they spot a swapped QR sticker.
                 Reprint the QR and code when the menu changes; customers are warned when a
-                menu link is over 30 days old.
+                menu link is over 30 days old, and this link expires{' '}
+                {formatMenuDate(link.menuLink.expiresAt)} — reprint before then.
               </p>
             </div>
           )}
@@ -1160,6 +1162,38 @@ function AskScreen({
             {formatAsk(s.menuStaleLine, { date: formatMenuDate(link.generatedAt) })}
           </p>
         )}
+        {customerMode && link?.expired && link.verification !== 'failed' && (
+          <p
+            role="alert"
+            className="mt-3 rounded-2xl border p-3.5 text-sm font-semibold"
+            style={{
+              background: 'var(--kaio-warning-bg)',
+              borderColor: 'var(--kaio-warning-text)',
+              color: 'var(--kaio-warning-text)',
+            }}
+          >
+            This menu link has expired
+            {link.expiresAt ? ` (${formatMenuDate(link.expiresAt)})` : ''} — recipes and
+            allergens may have changed since it was made. Confirm allergens with staff
+            before ordering, and ask the café for a fresh QR code.
+          </p>
+        )}
+        {customerMode && link?.legacyNoExpiry && !link.ageUnknown &&
+          link.verification !== 'failed' && (
+          <p
+            role="alert"
+            className="mt-3 rounded-2xl border p-3.5 text-sm font-semibold"
+            style={{
+              background: 'var(--kaio-warning-bg)',
+              borderColor: 'var(--kaio-warning-text)',
+              color: 'var(--kaio-warning-text)',
+            }}
+          >
+            This is a legacy menu link with no expiry date
+            {link.fingerprintLegacy ? ' and a short legacy menu code' : ''} — confirm
+            allergens with staff before ordering.
+          </p>
+        )}
         {linkFailed && (
           <div
             role="alert"
@@ -1468,6 +1502,10 @@ export function AskKaio({ customerMode = false }: { customerMode?: boolean }) {
             fingerprint: null,
             stale: false,
             ageUnknown: false,
+            expiresAt: null,
+            expired: false,
+            legacyNoExpiry: false,
+            fingerprintLegacy: false,
           };
           setState({ items: link.items, link, verifyingLink: false });
         })
@@ -1483,6 +1521,10 @@ export function AskKaio({ customerMode = false }: { customerMode?: boolean }) {
                 fingerprint: null,
                 stale: false,
                 ageUnknown: false,
+                expiresAt: null,
+                expired: false,
+                legacyNoExpiry: false,
+                fingerprintLegacy: false,
               },
               verifyingLink: false,
             });

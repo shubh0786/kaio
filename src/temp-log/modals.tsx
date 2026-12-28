@@ -10,17 +10,20 @@ import {
   pinSessionSignOff, unsignedSignOff, MANAGER_PIN_SCOPE, type SignOff,
 } from '../lib/pinAuth';
 import PinSignOff from '../components/PinSignOff';
+import { useSheetA11y } from '../components/useSheetA11y';
 import { assertBackupFileSize } from '../lib/backup';
 import {
   BULK_MAX_DAYS, exportSignatureLine, localToday, sanitizeTempImport,
   validateBulkUpdate,
 } from './tempSecurity';
 
-function ModalShell({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+function ModalShell({ onClose, label, children }: { onClose: () => void; label: string; children: React.ReactNode }) {
+  const sheetProps = useSheetA11y(true, onClose);
   return (
     <div className="fixed inset-0 flex items-end md:items-center justify-center z-50 no-print"
       style={{ background: 'var(--overlay)', backdropFilter: 'blur(16px)', animation: 'fadeIn 0.2s ease' }} onClick={onClose}>
       <div className="rounded-t-3xl md:rounded-2xl p-6 w-full md:max-w-sm shadow-2xl max-h-[90vh] overflow-y-auto"
+        {...sheetProps} aria-label={label}
         style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', animation: 'slideUp 0.3s cubic-bezier(0.32, 0.72, 0, 1)' }}
         onClick={e => e.stopPropagation()}>
         <div className="w-12 h-1.5 rounded-full mx-auto mb-4 md:hidden" style={{ background: 'var(--sheet-handle)' }} />
@@ -57,7 +60,7 @@ function ManagerPinField({ pin, setPin, error, label }: {
 
 function StaffModeBlocked({ onClose, what }: { onClose: () => void; what: string }) {
   return (
-    <ModalShell onClose={onClose}>
+    <ModalShell onClose={onClose} label={what}>
       <h2 className="text-lg font-bold mb-2" style={{ color: 'var(--navy)' }}>{what}</h2>
       <p className="text-sm mb-4" style={{ color: 'var(--text-muted)' }}>
         This is manager-only and is not available in staff mode.
@@ -99,7 +102,7 @@ export function TempEditGateModal({ unitName, date, oldValue, newValue, existing
   };
 
   return (
-    <ModalShell onClose={onCancel}>
+    <ModalShell onClose={onCancel} label={isDelete ? 'Delete temperature?' : isBackfill ? 'Late / backdated entry' : 'Edit temperature'}>
       <h2 className="text-lg font-bold mb-2" style={{ color: 'var(--navy)' }}>
         {isDelete ? 'Delete temperature?' : isBackfill ? 'Late / backdated entry' : 'Edit temperature'}
       </h2>
@@ -162,7 +165,7 @@ export function AddUnitModal({ onClose }: { onClose: () => void }) {
   const [max, setMax] = useState('5');
   const submit = () => { if (!name.trim()) return; addUnit(name.trim(), parseFloat(min) || 0, parseFloat(max) || 5); onClose(); };
   return (
-    <ModalShell onClose={onClose}>
+    <ModalShell onClose={onClose} label="Add fridge / chiller">
       <h2 className="text-lg font-bold mb-4" style={{ color: 'var(--navy)' }}><Plus size={18} className="inline mr-2" />Add Fridge / Chiller</h2>
       <div className="flex gap-2 mb-4">
         {UNIT_PRESETS.map(p => (
@@ -196,7 +199,7 @@ export function EditUnitModal({ unitId, onClose }: { unitId: string; onClose: ()
   if (!unit) return null;
   const submit = () => { if (!name.trim()) return; updateUnit(unitId, name.trim(), parseFloat(min) || 0, parseFloat(max) || 5); onClose(); };
   return (
-    <ModalShell onClose={onClose}>
+    <ModalShell onClose={onClose} label="Edit unit">
       <h2 className="text-lg font-bold mb-4" style={{ color: 'var(--navy)' }}><Pencil size={16} className="inline mr-2" />Edit Unit</h2>
       <label className="block text-sm font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>Name</label>
       <input type="text" value={name} onChange={e => setName(e.target.value)} className="glass-input w-full min-h-[44px] px-4 rounded-xl text-sm font-medium mb-3"
@@ -262,7 +265,7 @@ export function BulkUpdateModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <ModalShell onClose={onClose}>
+    <ModalShell onClose={onClose} label="Bulk update">
       <h2 className="text-lg font-bold mb-4" style={{ color: 'var(--navy)' }}><Calendar size={18} className="inline mr-2" />Bulk Update</h2>
       {step === 'form' ? (
         <>
@@ -408,7 +411,7 @@ export function BackupRestoreModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <ModalShell onClose={onClose}>
+    <ModalShell onClose={onClose} label="Backup & restore">
       <h2 className="text-lg font-bold mb-4" style={{ color: 'var(--navy)' }}>Backup & Restore</h2>
       <div className="space-y-3 mb-4">
         <button onClick={exportBackup} className="w-full flex items-center justify-center gap-2 min-h-[44px] py-3 rounded-xl font-bold text-sm btn-outline">
@@ -515,7 +518,7 @@ export function ExportModal({ baseDate, onClose }: { baseDate: string; onClose: 
   if (loadStaffMode()) return <StaffModeBlocked onClose={onClose} what="Export Data" />;
 
   return (
-    <ModalShell onClose={onClose}>
+    <ModalShell onClose={onClose} label="Export data">
       <h2 className="text-lg font-bold mb-4" style={{ color: 'var(--navy)' }}><Download size={18} className="inline mr-2" />Export Data</h2>
 
       <label className="block text-sm font-semibold mb-2" style={{ color: 'var(--text-secondary)' }}>Select Period</label>
@@ -580,7 +583,7 @@ export function CorrectiveActionModal({ unitId, date, onClose }: { unitId: strin
   const [action, setAction] = useState(getCorrectiveAction(unitId, date));
   const submit = () => { setCorrectiveAction(unitId, date, action); onClose(); };
   return (
-    <ModalShell onClose={onClose}>
+    <ModalShell onClose={onClose} label="Out of range — corrective action">
       <div className="flex items-center gap-2 mb-4">
         <AlertTriangle size={20} className="text-amber-500" />
         <h2 className="text-lg font-bold text-amber-600">Out of Range!</h2>

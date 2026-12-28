@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { KAIO_WEBSITE_LOGO, KAIO_WEBSITE_LOGO_DARK } from '../lib/kaioWebsiteLogo';
 import { cafeHero, displayPhoto, fridgePhoto, freezerPhoto } from '../lib/kaioPhotos';
+import { physicalStorageKey } from '../lib/storageNamespace';
 import { BetaInkWipe } from './BetaTransitions';
 import { BETA_TRANSITIONS, prefersReducedMotion } from '../lib/betaTransitions';
 
@@ -321,7 +322,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
   /* Website-only theme: saved choice wins, else prefers-color-scheme. */
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
-      const saved = window.localStorage.getItem('kaio-website-theme');
+      const saved = window.localStorage.getItem(physicalStorageKey('kaio-website-theme'));
       if (saved === 'light' || saved === 'dark') return saved;
     } catch { /* storage unavailable */ }
     return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -330,7 +331,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const onChange = (e: MediaQueryListEvent) => {
       try {
-        if (window.localStorage.getItem('kaio-website-theme')) return;
+        if (window.localStorage.getItem(physicalStorageKey('kaio-website-theme'))) return;
       } catch { /* storage unavailable */ }
       setTheme(e.matches ? 'dark' : 'light');
     };
@@ -350,7 +351,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
   const shownTheme = wipe ? wipe.toTheme : theme;
 
   const applyTheme = (next: 'light' | 'dark') => {
-    try { window.localStorage.setItem('kaio-website-theme', next); } catch { /* ignore */ }
+    try { window.localStorage.setItem(physicalStorageKey('kaio-website-theme'), next); } catch { /* ignore */ }
     setTheme(next);
   };
   const toggleTheme = (event: ReactMouseEvent<HTMLButtonElement>) => {
@@ -828,7 +829,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
               </p>
               <ul className="kl-price-list">
                 <li><Check size={17} strokeWidth={3} />Established tools — around NZ$80–92/month</li>
-                <li><Check size={17} strokeWidth={3} />Safe Food Pro — around NZ$102/month</li>
+                <li><Check size={17} strokeWidth={3} />Premium established tools — around NZ$102/month</li>
                 <li><Check size={17} strokeWidth={3} />Priced for groups and multi-site operations</li>
                 <li><Check size={17} strokeWidth={3} />Kaio pilot: NZ$0 while you prove it works</li>
               </ul>
@@ -841,15 +842,15 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
           <div className="kl-compare kl-reveal">
             <h3>Monthly cost, side by side</h3>
             <p>
-              Indicative NZ monthly pricing at the time of writing. Competitor prices
-              vary by plan and number of sites — check each provider for current
-              pricing. Kaio Pro is planned, not yet available or charged.
+              Indicative NZ monthly pricing at the time of writing. Other providers'
+              prices vary by plan and number of sites — check each provider for
+              current pricing. Kaio Pro is planned, not yet available or charged.
             </p>
             {[
               { name: 'Kaio pilot (today)', price: 'NZ$0', w: '1.5%', kaio: true },
               { name: 'Kaio Pro (planned, from)', price: 'NZ$39', w: '38%', kaio: true },
               { name: 'Established tools', price: 'NZ$80–92', w: '90%', kaio: false },
-              { name: 'Safe Food Pro', price: 'NZ$102', w: '100%', kaio: false },
+              { name: 'Premium established tools', price: 'NZ$102', w: '100%', kaio: false },
             ].map((row, i) => (
               <div key={row.name} className={`kl-compare-row${row.kaio ? ' kl-compare-row--kaio' : ''}`}>
                 <span className="kl-compare-name">

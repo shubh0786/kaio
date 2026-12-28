@@ -123,22 +123,53 @@ export function canonicalJson(value: unknown): string {
 }
 
 /**
- * Short human-checkable code for a public key: first 8 hex chars of its
- * SHA-256, grouped XXXX-XXXX. Printed on the café's physical card so a
- * customer can compare it with the code a link shows. 32 bits is enough to
- * spot a swapped QR (attacker would need ~2^32 key generations to match a
- * chosen fingerprint); it is a comparison aid, not a credential.
+ * Human-checkable code for a public key: first 16 hex chars (64 bits) of
+ * its SHA-256, grouped XXXX-XXXX-XXXX-XXXX. Printed on the café's
+ * physical card so a customer/verifier can compare it with the code a
+ * link shows. 64 bits makes matching a chosen fingerprint by generating
+ * keys infeasible; it is a comparison aid, not a credential.
  * Throws PayloadSigningUnavailableError without WebCrypto.
  */
 export async function payloadFingerprint(publicKey: string): Promise<string> {
+  const hex = await fingerprintHex(publicKey, 8);
+  return [0, 4, 8, 12].map((i) => hex.slice(i, i + 4)).join('-');
+}
+
+/**
+ * Legacy 32-bit fingerprint (XXXX-XXXX) carried by links issued before
+ * the 64-bit lengthening. Only for recognising those links — new links
+ * always carry the 64-bit form.
+ */
+export async function legacyPayloadFingerprint(publicKey: string): Promise<string> {
+  const hex = await fingerprintHex(publicKey, 4);
+  return `${hex.slice(0, 4)}-${hex.slice(4)}`;
+}
+
+async function fingerprintHex(publicKey: string, byteCount: number): Promise<string> {
   const keyBytes = base64UrlToBytes(publicKey);
   if (!keyBytes) throw new PayloadSigningUnavailableError('Malformed public key');
   const digest = new Uint8Array(await subtle().digest('SHA-256', keyBytes as BufferSource));
-  const hex = [...digest.slice(0, 4)]
+  return [...digest.slice(0, byteCount)]
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('')
     .toUpperCase();
-  return `${hex.slice(0, 4)}-${hex.slice(4)}`;
+}
+
+export type FingerprintMatch = 'current' | 'legacy' | 'mismatch';
+
+/**
+ * Does a fingerprint carried in a link belong to its public key?
+ * 'current' = 64-bit form new links carry; 'legacy' = 32-bit form from
+ * older links (still genuine, but the UI should label it legacy and the
+ * venue should reprint with the longer code); 'mismatch' = neither.
+ */
+export async function matchPayloadFingerprint(
+  carried: string,
+  publicKey: string,
+): Promise<FingerprintMatch> {
+  if (carried === (await payloadFingerprint(publicKey))) return 'current';
+  if (carried === (await legacyPayloadFingerprint(publicKey))) return 'legacy';
+  return 'mismatch';
 }
 
 interface StoredDeviceKey {

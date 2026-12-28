@@ -4,6 +4,7 @@ import { ensureSchemaVersion, loadStr } from './lib/storage';
 import { STORAGE_KEYS } from './lib/storageKeys';
 import { Toasts } from './components/Toasts';
 import { BetaBadge } from './components/BetaBadge';
+import { SwUpdatePrompt } from './components/SwUpdatePrompt';
 import { BetaTransitionStyles } from './components/BetaTransitions';
 import { initDesign } from './lib/design';
 import { toast } from './lib/toast';
@@ -15,6 +16,7 @@ import { setDefaultUndoNotifier, toastNotifier } from './lib/undoDelete';
 setDefaultUndoNotifier(toastNotifier(toast.info));
 
 const LandingPage = lazy(() => import('./components/LandingPage'));
+const BetaLanding = __KAIO_BETA__ ? lazy(() => import('./components/BetaLanding')) : null;
 const App = lazy(() => import('./App'));
 const CustomerAskView = lazy(() => import('./components/AskKaio').then((m) => ({ default: m.CustomerAskView })));
 const VerifierView = lazy(() => import('./components/VerifierShare').then((m) => ({ default: m.VerifierView })));
@@ -26,6 +28,23 @@ const DesignToggle = __KAIO_BETA__
   : null;
 
 function RouteLoader() {
+  // Beta: branded skeleton matching the landing hero, so the lazy chunk
+  // load reads as Kaio arriving — not a plain washed-out splash.
+  if (__KAIO_BETA__) {
+    return (
+      <div className="min-h-screen" style={{ background: '#fbfbf7', padding: '28px 5vw' }} role="status" aria-label="Loading Kaio">
+        <style>{'@keyframes kaioLoad{0%{background-position:120% 0}100%{background-position:-60% 0}}'}</style>
+        <div style={{ fontWeight: 900, fontSize: 30, letterSpacing: '-.03em', color: '#101410' }}>Kaio<span style={{ color: '#65a30d' }}>.</span></div>
+        <div style={{ marginTop: '12vh', maxWidth: 640 }}>
+          <div style={{ height: 30, width: 190, borderRadius: 999, background: '#101410' }} />
+          <div style={{ height: 64, marginTop: 26, borderRadius: 16, background: 'linear-gradient(100deg,#e7eed9 30%,#f4f8ea 48%,#e7eed9 62%)', backgroundSize: '250% 100%', animation: 'kaioLoad 1.4s linear infinite' }} />
+          <div style={{ height: 64, width: '62%', marginTop: 14, borderRadius: 16, background: 'linear-gradient(100deg,#d9f99d 30%,#ecfccb 48%,#d9f99d 62%)', backgroundSize: '250% 100%', animation: 'kaioLoad 1.4s linear infinite' }} />
+          <div style={{ height: 20, width: '84%', marginTop: 28, borderRadius: 8, background: '#e7eed9' }} />
+          <div style={{ height: 54, width: 220, marginTop: 34, borderRadius: 999, background: '#a3e635' }} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg)' }}>
       <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Loading…</p>
@@ -61,18 +80,45 @@ export default function Root() {
     setRoute('app');
   };
 
+  const showWebsite = () => {
+    // Explicit landing hash so the new beta website is reachable even when
+    // the installed PWA / a restored session opens at #/app/today.
+    window.location.hash = '#/landing';
+    setRoute('landing');
+    window.scrollTo(0, 0);
+  };
+
   return (
     <>
       <Suspense fallback={<RouteLoader />}>
-        {__KAIO_BETA__ && compareView && DesignCompare ? <DesignCompare /> : verifierView ? <VerifierView /> : customerAsk ? <CustomerAskView /> : route === 'app' ? <App /> : <LandingPage onEnterApp={enterApp} />}
+        {__KAIO_BETA__ && compareView && DesignCompare ? <DesignCompare /> : verifierView ? <VerifierView /> : customerAsk ? <CustomerAskView /> : route === 'app' ? <App /> : __KAIO_BETA__ && BetaLanding ? <BetaLanding onEnterApp={enterApp} /> : <LandingPage onEnterApp={enterApp} />}
       </Suspense>
       {/* Siblings of the route Suspense so they show over every route and
           full-screen overlay. BetaBadge renders nothing in live builds. */}
       {__KAIO_BETA__ && <BetaTransitionStyles />}
       <Toasts />
-      <BetaBadge />
-      {__KAIO_BETA__ && DesignToggle && (
+      <SwUpdatePrompt />
+      {/* Hidden on landing: fixed badge overlapped scrolling content; landing already carries a Beta preview eyebrow. */}
+      {route === 'app' && <BetaBadge />}
+      {__KAIO_BETA__ && DesignToggle && route === 'app' && !compareView && !verifierView && !customerAsk && (
         <Suspense fallback={null}><DesignToggle /></Suspense>
+      )}
+      {__KAIO_BETA__ && route === 'app' && !compareView && !verifierView && !customerAsk && (
+        <button
+          type="button"
+          onClick={showWebsite}
+          className="no-print"
+          style={{
+            position: 'fixed', right: 12,
+            bottom: 'calc(122px + env(safe-area-inset-bottom, 0px))',
+            zIndex: 10002, background: '#a3e635', color: '#111', border: 0,
+            borderRadius: 999, padding: '12px 18px', fontWeight: 800,
+            fontSize: 14, minHeight: 44, cursor: 'pointer',
+            boxShadow: '0 10px 30px rgba(0,0,0,.4)',
+          }}
+        >
+          ✨ New website
+        </button>
       )}
     </>
   );
