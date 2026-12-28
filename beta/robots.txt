@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://shubh0786.github.io/kaio/sitemap.xml
