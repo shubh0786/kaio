@@ -41,9 +41,19 @@ window.addEventListener(SW_RELOAD_EVENT, () => {
   void updateSW(true);
 });
 if ('serviceWorker' in navigator) {
+  // When a new shell takes control (skipWaiting + clientsClaim), reload
+  // once so the page never keeps running the previous design's JS.
+  let reloadingForNewShell = false;
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloadingForNewShell) return;
+    reloadingForNewShell = true;
+    window.location.reload();
+  });
   const checkForUpdate = () => {
     void navigator.serviceWorker.getRegistration().then((reg) => reg?.update()).catch(() => undefined);
   };
+  checkForUpdate();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') checkForUpdate();
   });

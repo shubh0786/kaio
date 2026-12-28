@@ -10,6 +10,23 @@
          injects inline scripts). frame-ancestors/clickjacking cannot be set
          via meta and still needs a response header from the host. -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; manifest-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <script type="text/javascript">
+      // Flat lime is MAIN (28 Dec 2026): force data-design="new" before
+      // first paint and overwrite any stored 'old' flag, so a stale
+      // localStorage preference can never render the old teal design.
+      // ?design=old in the hash remains a testing opt-out. Beta keeps
+      // its toggle, so only the live path forces/persists.
+      (function () {
+        try {
+          var q = new URLSearchParams(window.location.hash.split('?')[1] || '').get('design');
+          var d = q === 'old' ? 'old' : 'new';
+          document.documentElement.dataset.design = d;
+          if (d === 'new' && window.location.pathname.indexOf('/beta/') === -1) {
+            window.localStorage.setItem('kaio-design', 'new');
+          }
+        } catch (e) { document.documentElement.dataset.design = 'new'; }
+      }());
+    </script>
     <link rel="icon" type="image/svg+xml" href="kaio-icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#a3e635" />

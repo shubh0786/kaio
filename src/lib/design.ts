@@ -22,4 +22,14 @@ export function applyDesign(d: KaioDesign) {
   saveStr(STORAGE_KEYS.design, d);
   window.dispatchEvent(new CustomEvent('kaio-design', { detail: d }));
 }
-export function initDesign(): KaioDesign { const d = getDesign(); document.documentElement.dataset.design = d; return d; }
+export function initDesign(): KaioDesign {
+  const d = getDesign();
+  document.documentElement.dataset.design = d;
+  // Migration (28 Dec 2026): a stored 'old' from the beta toggle era must
+  // never strand a live user on teal. getDesign() already ignores the
+  // stored value; overwrite it too so every other reader (toggle state,
+  // backup/restore, future code) also sees 'new'. ?design=old testing
+  // opt-out is honoured and not persisted over.
+  if (d === 'new') saveStr(STORAGE_KEYS.design, 'new');
+  return d;
+}
