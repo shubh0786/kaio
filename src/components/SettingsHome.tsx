@@ -11,6 +11,7 @@ import DemoModeCard from './DemoModeCard';
 import { StaffModeCard } from './StaffMode';
 import { ClosedDaysCard } from './Phase3Cards';
 import { Reveal } from './motion';
+import ItemIcon, { FL, FlPill, useNewDesign } from './ItemIcon';
 
 export default function SettingsHome({
   recorder,
@@ -30,27 +31,30 @@ export default function SettingsHome({
   onEnterStaffMode: () => void;
 }) {
   const [venue, setVenue] = useLocalState(STORAGE_KEYS.venueTitle, '');
+  const isNew = useNewDesign();
+  const flCardStyle = isNew ? { background: FL.surface, border: `1px solid ${FL.border}`, borderRadius: 18, boxShadow: '0 1px 2px rgba(16,20,16,0.04)' } : undefined;
 
   return (
     <div className="w-full min-w-0 max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-8 md:pb-10">
-      <h1 className="text-xl font-semibold tracking-tight mb-1 break-words" style={{ color: 'var(--text)' }}>Settings</h1>
-      <p className="text-sm mb-6 break-words" style={{ color: 'var(--text-muted)' }}>Business details, data safety, and preferences.</p>
+      {isNew && <p className="fl-label mb-1" style={{ color: FL.limeDeep, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Kaio</p>}
+      <h1 className={`${isNew ? 'text-[32px] font-bold' : 'text-xl font-semibold'} tracking-tight mb-1 break-words`} style={{ color: isNew ? FL.ink : 'var(--text)' }}>Settings</h1>
+      <p className="text-sm mb-6 break-words" style={{ color: isNew ? FL.muted : 'var(--text-muted)' }}>Business details, data safety, and preferences.</p>
 
       <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 0 } as CSSProperties}>
         <SectionTitle className="mb-3 break-words">Business profile</SectionTitle>
-        <Card size="lg" className="min-w-0 max-w-full">
+        <Card size="lg" className={`${isNew ? 'fl-card' : ''} min-w-0 max-w-full`} style={flCardStyle}>
           <div className="space-y-4 min-w-0">
             <div>
-              <label className="kfield-label break-words">Business name</label>
-              <div className="flex items-center gap-2 min-w-0">
-                <Store size={18} className="shrink-0" style={{ color: 'var(--text-faint)' }} />
+              <label className={`${isNew ? 'fl-label' : 'kfield-label'} break-words`} style={isNew ? { color: FL.muted, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' } : undefined}>Business name</label>
+              <div className="flex items-center gap-2.5 min-w-0">
+                {isNew ? <ItemIcon icon={Store} /> : <Store size={18} className="shrink-0" style={{ color: 'var(--text-faint)' }} />}
                 <input value={venue} onChange={(e) => setVenue(e.target.value)} placeholder="e.g. Majestic Cafe" className="kinput flex-1 min-w-0" />
               </div>
             </div>
             <div>
-              <label className="kfield-label break-words">Your name (recorder)</label>
-              <div className="flex items-center gap-2 min-w-0">
-                <User size={18} className="shrink-0" style={{ color: 'var(--text-faint)' }} />
+              <label className={`${isNew ? 'fl-label' : 'kfield-label'} break-words`} style={isNew ? { color: FL.muted, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' } : undefined}>Your name (recorder)</label>
+              <div className="flex items-center gap-2.5 min-w-0">
+                {isNew ? <ItemIcon icon={User} /> : <User size={18} className="shrink-0" style={{ color: 'var(--text-faint)' }} />}
                 <input value={recorder} onChange={(e) => updateRecorder(e.target.value)} placeholder="Who's recording today?" className="kinput flex-1 min-w-0" />
               </div>
             </div>
@@ -79,16 +83,17 @@ export default function SettingsHome({
 
       <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 4 } as CSSProperties}>
         <SectionTitle className="mb-3 break-words">App appearance</SectionTitle>
-        <Card size="lg" className="min-w-0 max-w-full">
+        <Card size="lg" className={`${isNew ? 'fl-card' : ''} min-w-0 max-w-full`} style={flCardStyle}>
           <button onClick={toggleTheme} className="motion-tap motion-tap--lg w-full min-w-0 min-h-[52px] flex items-center gap-3 text-left">
+            {isNew ? <ItemIcon icon={dark ? Sun : Moon} /> : (
             <span className="record-card-icon shrink-0" style={{ background: 'rgba(22,163,74,0.12)', color: 'var(--navy)' }}>
               {dark ? <Sun size={18} /> : <Moon size={18} />}
-            </span>
+            </span>)}
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold break-words leading-snug" style={{ color: 'var(--text)' }}>{dark ? 'Light mode' : 'Dark mode'}</p>
-              <p className="text-xs break-words leading-snug" style={{ color: 'var(--text-muted)' }}>Switch theme</p>
+              <p className="text-sm font-semibold break-words leading-snug" style={{ color: isNew ? FL.ink : 'var(--text)' }}>{dark ? 'Light mode' : 'Dark mode'}</p>
+              <p className="text-xs break-words leading-snug" style={{ color: isNew ? FL.muted : 'var(--text-muted)' }}>Switch theme</p>
             </div>
-            <span className="status-badge badge-neutral shrink-0">{dark ? 'Dark' : 'Light'}</span>
+            {isNew ? <FlPill tone="pass">{dark ? 'Dark' : 'Light'}</FlPill> : <span className="status-badge badge-neutral shrink-0">{dark ? 'Dark' : 'Light'}</span>}
           </button>
         </Card>
       </section>
@@ -97,7 +102,7 @@ export default function SettingsHome({
         <SectionTitle className="mb-3 break-words">Demo venue / Reset</SectionTitle>
         <DemoModeCard />
         <div className="mt-3 min-w-0">
-          <Button block variant="secondary" icon={Info} onClick={onAbout} className="max-w-full whitespace-normal break-words [&>svg]:shrink-0">About Kaio</Button>
+          <Button block variant="secondary" icon={Info} onClick={onAbout} className="max-w-full whitespace-normal break-words [&>svg]:shrink-0" style={isNew ? { background: FL.surface, border: `1px solid ${FL.border}`, borderRadius: 999, color: FL.ink, minHeight: 52 } : undefined}>About Kaio</Button>
         </div>
       </section>
     </div>

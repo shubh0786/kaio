@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './styles/motion.css'
 import './components/landing.css'
-// Beta-only new-design stylesheet: dynamic import behind the build-time
-// __KAIO_BETA__ literal, so live bundles exclude design.css entirely.
-if (__KAIO_BETA__) void import('./components/design.css')
+// Flat paper/lime design (Shubh, 28 Dec 2026: MAIN, not beta-gated).
+// Static import after index/landing so the new tokens win from first
+// paint; rules are scoped to html[data-design="new"], which initDesign()
+// sets by default in every build (?design=old opts out for testing).
+import './components/design.css'
 import Root from './Root'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { registerSW } from 'virtual:pwa-register'

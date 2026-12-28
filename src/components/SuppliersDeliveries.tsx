@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { load, save } from '../lib/storage';
-import { Plus, ChevronDown, ChevronUp, Truck, Building2, Pencil, Trash2, CheckCircle2, XCircle, AlertTriangle, Phone, Mail, Package, FileText, ExternalLink, ShieldCheck } from 'lucide-react';
+import { Plus, ChevronDown, ChevronUp, Truck, Building2, Pencil, Trash2, CheckCircle2, XCircle, AlertTriangle, Phone, Mail, Package, FileText, ExternalLink, ShieldCheck, Upload, ClipboardList, Snowflake, Thermometer, Flame, ArrowRight } from 'lucide-react';
+import ItemIcon, { FL, FlCheckbox, FlPill, useNewDesign } from './ItemIcon';
 import { format } from 'date-fns';
 import { loadPdfTools, addPdfTitle, TABLE_HEAD_STYLE } from '../lib/exportPdf';
 import { STORAGE_KEYS } from '../lib/storageKeys';
@@ -62,9 +63,10 @@ function emptyDelivery(recorder: string): DeliveryRecord {
 function InputField({ label, value, onChange, type = 'text', placeholder = '', inputMode }: {
   label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string; inputMode?: 'text' | 'numeric' | 'decimal' | 'email' | 'tel';
 }) {
+  const isNew = useNewDesign();
   return (
     <div>
-      <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>{label}</label>
+      <label className={isNew ? 'fl-label block mb-1.5' : 'block text-sm font-medium mb-1'} style={isNew ? { color: FL.muted, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' } : { color: 'var(--text)' }}>{label}</label>
       <input type={type} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} inputMode={inputMode}
         className="glass-input w-full min-h-[44px] px-4 rounded-xl" style={{ color: 'var(--text)' }} />
     </div>
@@ -74,9 +76,10 @@ function InputField({ label, value, onChange, type = 'text', placeholder = '', i
 function AreaField({ label, value, onChange, placeholder = '' }: {
   label: string; value: string; onChange: (v: string) => void; placeholder?: string;
 }) {
+  const isNew = useNewDesign();
   return (
     <div>
-      <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>{label}</label>
+      <label className={isNew ? 'fl-label block mb-1.5' : 'block text-sm font-medium mb-1'} style={isNew ? { color: FL.muted, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' } : { color: 'var(--text)' }}>{label}</label>
       <textarea value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} rows={2}
         className="glass-input w-full min-h-[44px] px-4 py-3 rounded-xl resize-y" style={{ color: 'var(--text)' }} />
     </div>
@@ -84,8 +87,20 @@ function AreaField({ label, value, onChange, placeholder = '' }: {
 }
 
 function CheckItem({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  const isNew = useNewDesign();
+  if (isNew) {
+    return (
+      <button type="button" onClick={() => onChange(!checked)} aria-pressed={checked}
+        className="fl-check-row flex w-full items-center gap-3 min-h-[52px] px-3 py-2.5 text-left"
+        style={{ background: checked ? '#f7fee7' : FL.surface, border: `1px solid ${checked ? FL.lime : FL.border}`, borderRadius: 16 }}>
+        <FlCheckbox checked={checked} />
+        <span className="flex-1 min-w-0 text-[15px] font-medium leading-snug" style={{ color: FL.ink }}>{label}</span>
+        <FlPill tone={checked ? 'pass' : 'neutral'}>{checked ? 'Yes' : 'No'}</FlPill>
+      </button>
+    );
+  }
   return (
-    <button type="button" onClick={() => onChange(!checked)}
+    <button type="button" onClick={() => onChange(!checked)} aria-pressed={checked}
       className={`check-row min-h-[44px] ${checked ? 'checked' : ''}`}>
       <div className="check-box">
         {checked && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>}
@@ -104,7 +119,13 @@ function DetailRow({ label, value, icon }: { label: string; value: string; icon?
   );
 }
 
+const flCard: React.CSSProperties = { background: FL.surface, border: `1px solid ${FL.border}`, borderRadius: 18, boxShadow: '0 1px 2px rgba(16,20,16,0.04)' };
+const limeCta: React.CSSProperties = { background: FL.lime, color: FL.ink, borderRadius: 999, minHeight: 56, fontWeight: 700 };
+const categoryLabel = (v: string) => RECEIVING_CATEGORIES.find((c) => c.value === v)?.label ?? v;
+const categoryLimit = (v: string) => RECEIVING_CATEGORIES.find((c) => c.value === v)?.limit ?? '';
+
 export default function SuppliersDeliveries({ recorder }: { recorder: string }) {
+  const isNew = useNewDesign();
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => load(SUPPLIERS_KEY, []));
   const [deliveries, setDeliveries] = useState<DeliveryRecord[]>(() => load(DELIVERIES_KEY, []));
   const [receiving] = useState(listReceivingDeliveries);
@@ -222,6 +243,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
   };
 
   const getSupplierName = (id: string) => suppliers.find(s => s.id === id)?.name || 'Unknown';
+  const nextExpected = [...orders].filter((o) => o.status === 'expected').sort((a, b) => a.expectedDate.localeCompare(b.expectedDate))[0];
 
   const exportSuppliersPDF = async () => {
     const { jsPDF, autoTable } = await loadPdfTools();
@@ -249,24 +271,42 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
   };
 
   return (
-    <div className="space-y-4 content-area px-4 p-4 pb-24 min-h-screen" style={{ background: 'var(--bg-alt)' }}>
-      <div className="section-header flex items-center gap-2">
-        <Truck className="w-5 h-5" style={{ color: 'var(--navy)' }} />
-        Suppliers & Deliveries
-      </div>
+    <div className={`space-y-4 content-area px-4 p-4 pb-24 min-h-screen ${isNew ? 'mx-auto w-full max-w-3xl' : ''}`} style={{ background: isNew ? FL.paper : 'var(--bg-alt)' }}>
+      {isNew ? (
+        <div className="flex flex-wrap items-start justify-between gap-3 pt-2">
+          <div className="min-w-0">
+            <p className="fl-label" style={{ color: FL.limeDeep, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Delivery receiving</p>
+            <h1 className="text-[32px] leading-tight font-bold" style={{ color: FL.ink }}>Suppliers &amp; Deliveries</h1>
+          </div>
+          {nextExpected && (
+            <span className="inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-semibold" style={{ background: FL.surface, border: `1px solid ${FL.border}`, color: FL.ink }}>
+              <Truck size={16} style={{ color: FL.limeDeep }} />
+              {nextExpected.supplierName} Delivery · Due {format(new Date(`${nextExpected.expectedDate}T00:00:00`), 'EEE d MMM')}
+            </span>
+          )}
+        </div>
+      ) : (
+        <div className="section-header flex items-center gap-2">
+          <Truck className="w-5 h-5" style={{ color: 'var(--navy)' }} />
+          Suppliers & Deliveries
+        </div>
+      )}
 
       <div className="flex gap-2">
         <button type="button" onClick={() => setActiveTab('suppliers')}
-          className={`flex-1 min-h-[44px] px-4 py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-all ${activeTab === 'suppliers' ? 'btn-primary' : 'btn-outline'}`}>
+          className={isNew ? 'flex-1 min-h-[48px] px-4 py-3 rounded-full font-semibold text-sm flex items-center justify-center gap-2 transition-all' : `flex-1 min-h-[44px] px-4 py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-all ${activeTab === 'suppliers' ? 'btn-primary' : 'btn-outline'}`}
+          style={isNew ? (activeTab === 'suppliers' ? { background: FL.lime, color: FL.ink } : { background: FL.surface, color: FL.muted, border: `1px solid ${FL.border}` }) : undefined}>
           <Building2 size={16} /> Suppliers
         </button>
         <button type="button" onClick={() => setActiveTab('orders')}
-          className={`flex-1 min-h-[44px] px-4 py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-all ${activeTab === 'orders' ? 'btn-primary' : 'btn-outline'}`}>
-          <Package size={16} /> Orders{orders.filter(o=>o.status==='expected').length ? ` (${orders.filter(o=>o.status==='expected').length})` : ''}
+          className={isNew ? 'flex-1 min-h-[48px] px-4 py-3 rounded-full font-semibold text-sm flex items-center justify-center gap-2 transition-all' : `flex-1 min-h-[44px] px-4 py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-all ${activeTab === 'orders' ? 'btn-primary' : 'btn-outline'}`}
+          style={isNew ? (activeTab === 'orders' ? { background: FL.lime, color: FL.ink } : { background: FL.surface, color: FL.muted, border: `1px solid ${FL.border}` }) : undefined}>
+          <ClipboardList size={16} /> Orders{orders.filter(o=>o.status==='expected').length ? ` (${orders.filter(o=>o.status==='expected').length})` : ''}
         </button>
         <button type="button" onClick={() => setActiveTab('deliveries')}
-          className={`flex-1 min-h-[44px] px-4 py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-all ${activeTab === 'deliveries' ? 'btn-primary' : 'btn-outline'}`}>
-          <Package size={16} /> Deliveries{deliveries.length + receiving.length ? ` (${deliveries.length + receiving.length})` : ''}
+          className={isNew ? 'flex-1 min-h-[48px] px-4 py-3 rounded-full font-semibold text-sm flex items-center justify-center gap-2 transition-all' : `flex-1 min-h-[44px] px-4 py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-all ${activeTab === 'deliveries' ? 'btn-primary' : 'btn-outline'}`}
+          style={isNew ? (activeTab === 'deliveries' ? { background: FL.lime, color: FL.ink } : { background: FL.surface, color: FL.muted, border: `1px solid ${FL.border}` }) : undefined}>
+          <Truck size={16} /> Deliveries{deliveries.length + receiving.length ? ` (${deliveries.length + receiving.length})` : ''}
         </button>
       </div>
 
@@ -285,8 +325,8 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
             )}
           </div>
           {suppliers.length === 0 ? (
-            <div className="card rounded-2xl p-8 text-center shadow-sm" style={{ color: 'var(--text)' }}>
-              <Building2 size={32} className="mx-auto mb-2 opacity-30" />
+            <div className={`${isNew ? 'fl-card' : 'card shadow-sm'} rounded-2xl p-8 text-center`} style={isNew ? flCard : { color: 'var(--text)' }}>
+              <Building2 size={32} className="mx-auto mb-2 opacity-30" style={isNew ? { color: FL.limeDeep, opacity: 1 } : undefined} />
               <p className="font-medium" style={{ color: 'var(--text-muted)' }}>No suppliers added yet</p>
               <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>Tap + to add your first supplier</p>
             </div>
@@ -294,24 +334,26 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
             suppliers.map(s => {
               const isExpanded = expandedId === s.id;
               return (
-                <div key={s.id} className="card rounded-2xl overflow-hidden shadow-sm">
+                <div key={s.id} className={`${isNew ? 'fl-card' : 'card shadow-sm'} rounded-2xl overflow-hidden`} style={isNew ? flCard : undefined}>
                   <button type="button" onClick={() => setExpandedId(isExpanded ? null : s.id)}
                     className="w-full flex items-center justify-between min-h-[44px] px-4 py-3 text-left">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
+                        {isNew ? <ItemIcon icon={Building2} /> : (
                         <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: s.approved ? 'rgba(52,211,153,0.15)' : 'rgba(245,158,11,0.15)' }}>
                           {s.approved ? <CheckCircle2 size={16} className="text-green-500" /> : <AlertTriangle size={16} className="text-amber-500" />}
-                        </div>
+                        </div>)}
                         <div className="min-w-0">
-                          <p className="font-semibold text-sm truncate" style={{ color: 'var(--text)' }}>{s.name}</p>
-                          <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{s.productsSupplied || 'No products listed'}</p>
+                          <p className={`${isNew ? 'text-[15px]' : 'text-sm'} font-semibold truncate`} style={{ color: isNew ? FL.ink : 'var(--text)' }}>{s.name}</p>
+                          <p className="text-xs truncate" style={{ color: isNew ? FL.muted : 'var(--text-muted)' }}>{s.productsSupplied || 'No products listed'}</p>
                         </div>
                       </div>
                     </div>
-                    {isExpanded ? <ChevronUp size={18} style={{ color: 'var(--text-faint)' }} /> : <ChevronDown size={18} style={{ color: 'var(--text-faint)' }} />}
+                    {isNew && <><FlCheckbox checked={s.approved} /><FlPill tone={s.approved ? 'pass' : 'warn'}>{s.approved ? 'Approved' : 'Pending'}</FlPill></>}
+                    {isExpanded ? <ChevronUp size={18} style={{ color: isNew ? FL.muted : 'var(--text-faint)' }} /> : <ChevronDown size={18} style={{ color: isNew ? FL.muted : 'var(--text-faint)' }} />}
                   </button>
                   {isExpanded && (
-                    <div className="px-4 pb-4 pt-0 space-y-1" style={{ borderTop: '1px solid var(--border)' }}>
+                    <div className="px-4 pb-4 pt-0 space-y-1" style={{ borderTop: `1px solid ${isNew ? FL.border : 'var(--border)'}` }}>
                       <DetailRow label="Contact" value={s.contactPerson} icon={<Building2 size={13} />} />
                       <DetailRow label="Phone" value={s.phone} icon={<Phone size={13} />} />
                       <DetailRow label="Email" value={s.email} icon={<Mail size={13} />} />
@@ -341,32 +383,60 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
 
       {activeTab === 'orders' && (
         <div className="space-y-3">
-          <div className="card rounded-2xl p-4 space-y-3">
-            <h3 className="font-bold" style={{ color: 'var(--text)' }}>Import Bidfood order (CSV / XLSX)</h3>
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>MyBidfood → Accounts → Report Exports → OrderLines → Export now (CSV). Upload or paste it here — items, qty, date and order ref become expected orders automatically. Duplicates are skipped.</p>
-            <label className="btn-outline w-full min-h-[44px] rounded-xl text-sm font-semibold flex items-center justify-center cursor-pointer">
-              Upload OrderLines file
+          <div className={`${isNew ? 'fl-card' : 'card'} rounded-2xl p-4 space-y-3`} style={isNew ? flCard : undefined}>
+            <div className="flex items-center gap-3">
+              {isNew && <ItemIcon icon={Upload} />}
+              <div className="min-w-0">
+                {isNew && <p className="fl-label" style={{ color: FL.limeDeep, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Expected orders</p>}
+                <h3 className="font-bold" style={{ color: isNew ? FL.ink : 'var(--text)' }}>Import Bidfood order (CSV / XLSX)</h3>
+              </div>
+            </div>
+            <p className="text-sm" style={{ color: isNew ? FL.muted : 'var(--text-muted)' }}>MyBidfood → Accounts → Report Exports → OrderLines → Export now (CSV). Upload or paste it here — items, qty, date and order ref become expected orders automatically. Duplicates are skipped.</p>
+            <label className={`${isNew ? '' : 'btn-outline'} w-full min-h-[52px] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer`}
+              style={isNew ? { background: '#f7fee7', border: `1.5px dashed ${FL.lime}`, borderRadius: 16, color: FL.limeDeep } : undefined}>
+              {isNew && <Upload size={18} />} Upload OrderLines file
               <input type="file" accept=".csv,.xlsx,.txt,.tsv" className="hidden" aria-label="Upload Bidfood OrderLines file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImportFile(f); e.target.value = ''; }} />
             </label>
             <textarea value={importText} onChange={(e) => setImportText(e.target.value)} rows={3} placeholder="…or paste CSV here" aria-label="Paste Bidfood CSV"
               className="glass-input w-full min-h-[44px] px-4 py-3 rounded-xl" style={{ color: 'var(--text)' }} />
-            {importText.trim() && <button type="button" onClick={() => previewImport(parseBidfoodCsv(importText, { supplierName: bidfoodSupplier?.name ?? 'Bidfood', supplierId: bidfoodSupplier?.id ?? '', fallbackDate: format(new Date(), 'yyyy-MM-dd'), createdBy: recorder }))} className="btn-outline w-full min-h-[44px] rounded-xl text-sm font-semibold">Preview pasted CSV</button>}
+            {importText.trim() && <button type="button" onClick={() => previewImport(parseBidfoodCsv(importText, { supplierName: bidfoodSupplier?.name ?? 'Bidfood', supplierId: bidfoodSupplier?.id ?? '', fallbackDate: format(new Date(), 'yyyy-MM-dd'), createdBy: recorder }))} className={`${isNew ? '' : 'btn-outline'} w-full min-h-[48px] rounded-full text-sm font-semibold`} style={isNew ? { background: FL.surface, border: `1px solid ${FL.border}`, color: FL.ink } : undefined}>Preview pasted CSV</button>}
             {importPreview && importPreview.orders.length > 0 && (
-              <div className="rounded-xl p-3 space-y-2" style={{ background: 'var(--bg-alt)' }}>
-                {importPreview.orders.map((o) => (
+              <div className={`${isNew ? 'fl-card' : ''} rounded-2xl p-3 space-y-2`} style={isNew ? { ...flCard, background: FL.paper } : { background: 'var(--bg-alt)' }}>
+                {importPreview.orders.map((o) => isNew ? (
+                  <div key={o.id} className="space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 py-1">
+                      <span className="flex items-center gap-2 font-semibold text-[15px]" style={{ color: FL.ink }}><Truck size={18} style={{ color: FL.limeDeep }} />{o.supplierName}{o.reference ? ` · ${o.reference}` : ''}</span>
+                      <FlPill tone="neutral">Due {o.expectedDate}</FlPill>
+                    </div>
+                    {o.items.map((i) => (
+                      <div key={i.id} className="fl-check-row flex items-center gap-3 py-2.5" style={{ borderTop: `1px solid ${FL.border}` }}>
+                        <FlCheckbox checked />
+                        <ItemIcon name={i.name} category={i.storageClass} />
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-[15px] font-medium leading-snug break-words" style={{ color: FL.ink }}>{i.name}</span>
+                          <span className="block text-xs" style={{ color: FL.muted }}>{categoryLabel(i.storageClass)} · {categoryLimit(i.storageClass)}</span>
+                        </span>
+                        <span className="fl-num text-[15px] font-bold whitespace-nowrap" style={{ color: FL.ink }}>×{i.quantity} {i.unit}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
                   <p key={o.id} className="text-sm" style={{ color: 'var(--text)' }}>
                     <strong>{o.supplierName}{o.reference ? ` · ${o.reference}` : ''}</strong> · {o.expectedDate} · {o.items.map((i) => `${i.name} ×${i.quantity} ${i.unit} (${i.storageClass})`).join(', ')}
                   </p>
                 ))}
                 {importPreview.skippedRows > 0 && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{importPreview.skippedRows} row(s) skipped (no product/qty).</p>}
-                <button type="button" onClick={runImport} className="btn-primary w-full min-h-[44px] rounded-xl text-sm font-semibold">Import {importPreview.orders.length} expected order(s)</button>
+                <button type="button" onClick={runImport} className={`${isNew ? 'flex items-center justify-center gap-2' : 'btn-primary'} w-full min-h-[44px] rounded-xl text-sm font-semibold`} style={isNew ? limeCta : undefined}>Import {importPreview.orders.length} expected order(s){isNew && <ArrowRight size={18} />}</button>
               </div>
             )}
             {importMsg && <p role="status" className="text-sm" style={{ color: 'var(--text-muted)' }}>{importMsg}</p>}
           </div>
-          <div className="card rounded-2xl p-4 space-y-3">
-            <h3 className="font-bold" style={{ color: 'var(--text)' }}>New expected order</h3>
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Manager: enter what you ordered. When it arrives, staff tap Delivery arrived, pick this order, and check item by item. Local only — nothing is sent to the supplier.</p>
+          <div className={`${isNew ? 'fl-card' : 'card'} rounded-2xl p-4 space-y-3`} style={isNew ? flCard : undefined}>
+            <div className="flex items-center gap-3">
+              {isNew && <ItemIcon icon={ClipboardList} />}
+              <h3 className="font-bold" style={{ color: isNew ? FL.ink : 'var(--text)' }}>New expected order</h3>
+            </div>
+            <p className="text-sm" style={{ color: isNew ? FL.muted : 'var(--text-muted)' }}>Manager: enter what you ordered. When it arrives, staff tap Delivery arrived, pick this order, and check item by item. Local only — nothing is sent to the supplier.</p>
             <div>
               <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>Supplier *</label>
               <select value={orderSupplierId} onChange={e=>setOrderSupplierId(e.target.value)} className="glass-input w-full min-h-[44px] px-4 rounded-xl" style={{ color: 'var(--text)' }} aria-label="Order supplier">
@@ -380,10 +450,11 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
               <InputField label="Order / invoice reference" value={orderRef} onChange={setOrderRef} placeholder="Optional" />
             </div>
             <div className="space-y-2">
-              <span className="block text-sm font-medium" style={{ color: 'var(--text)' }}>Expected items</span>
+              <span className={`${isNew ? 'fl-label' : ''} block text-sm font-medium`} style={isNew ? { color: FL.muted, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' } : { color: 'var(--text)' }}>Expected items</span>
               {orderItems.map((item,i)=>(
-                <div key={item.id} className="rounded-xl p-3 space-y-2" style={{ background: 'var(--bg-alt)' }}>
-                  <div className="flex gap-2">
+                <div key={item.id} className={`${isNew ? 'fl-check-row' : ''} rounded-2xl p-3 space-y-2`} style={isNew ? { background: item.name.trim() && item.quantity.trim() ? '#f7fee7' : FL.paper, border: `1px solid ${FL.border}` } : { background: 'var(--bg-alt)' }}>
+                  <div className="flex items-center gap-2.5">
+                    {isNew && <><FlCheckbox checked={!!(item.name.trim() && item.quantity.trim())} /><ItemIcon name={item.name} category={item.storageClass} /></>}
                     <input value={item.name} placeholder="Item name *" aria-label={`Expected item ${i+1} name`} onChange={e=>setOrderItems(orderItems.map(x=>x.id===item.id?{...x,name:e.target.value}:x))} className="glass-input flex-1 min-w-0 min-h-[44px] px-3 rounded-xl" style={{ color: 'var(--text)' }} />
                     {orderItems.length>1 && <button type="button" aria-label="Remove expected item" onClick={()=>setOrderItems(orderItems.filter(x=>x.id!==item.id))} className="w-11 min-h-[44px] text-red-500"><Trash2 size={18}/></button>}
                   </div>
@@ -392,19 +463,42 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                     <select value={item.unit} aria-label="Unit" onChange={e=>setOrderItems(orderItems.map(x=>x.id===item.id?{...x,unit:e.target.value}:x))} className="glass-input min-w-0 min-h-[44px] px-2 rounded-xl" style={{ color: 'var(--text)' }}>{RECEIVING_UNITS.map(u=><option key={u} value={u}>{u}</option>)}</select>
                     <select value={item.storageClass} aria-label="Category" onChange={e=>setOrderItems(orderItems.map(x=>x.id===item.id?{...x,storageClass:e.target.value as SupplierOrderItem['storageClass']}:x))} className="glass-input min-w-0 min-h-[44px] px-2 rounded-xl" style={{ color: 'var(--text)' }}>{RECEIVING_CATEGORIES.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select>
                   </div>
+                  {isNew && <div className="flex items-center gap-2"><FlPill tone="neutral">{categoryLabel(item.storageClass)}</FlPill><span className="fl-temp-chip text-xs font-semibold" style={{ color: FL.limeDeep }}>{categoryLimit(item.storageClass)}</span>{item.name.trim() && item.quantity.trim() && <span className="ml-auto text-[13px] font-bold" style={{ color: FL.ink }}>{item.quantity} {item.unit}</span>}</div>}
                 </div>
               ))}
-              <button type="button" onClick={()=>setOrderItems([...orderItems,{id:newRecordId(),name:'',quantity:'',unit:'packs',storageClass:'chilled'}])} className="btn-outline w-full min-h-[44px] rounded-xl text-sm font-semibold">+ Add expected item</button>
+              <button type="button" onClick={()=>setOrderItems([...orderItems,{id:newRecordId(),name:'',quantity:'',unit:'packs',storageClass:'chilled'}])} className={`${isNew ? '' : 'btn-outline'} w-full min-h-[48px] rounded-full text-sm font-semibold`} style={isNew ? { background: FL.surface, border: `1px solid ${FL.border}`, color: FL.limeDeep } : undefined}>+ Add expected item</button>
             </div>
             <AreaField label="Notes" value={orderNotes} onChange={setOrderNotes} placeholder="Optional delivery notes" />
             {orderError && <p role="alert" className="text-sm text-red-500">{orderError}</p>}
-            <button type="button" onClick={saveOrder} className="btn-primary w-full min-h-[44px] rounded-xl text-sm font-semibold">Save expected order</button>
+            <button type="button" onClick={saveOrder} className={`${isNew ? 'flex items-center justify-center gap-2' : 'btn-primary'} w-full min-h-[44px] rounded-xl text-sm font-semibold`} style={isNew ? limeCta : undefined}>Save expected order{isNew && <ArrowRight size={18} />}</button>
           </div>
-          {orders.length===0 ? <div className="card rounded-2xl p-8 text-center"><p style={{color:'var(--text-muted)'}}>No supplier orders yet</p></div> :
+          {orders.length===0 ? <div className={`${isNew ? 'fl-card' : 'card'} rounded-2xl p-8 text-center`} style={isNew ? flCard : undefined}><p style={{color:isNew ? FL.muted : 'var(--text-muted)'}}>No supplier orders yet</p></div> :
             orders.map(o=>(
-              <div key={o.id} className="card rounded-2xl p-4 space-y-1">
-                <div className="flex justify-between gap-2"><p className="font-semibold" style={{color:'var(--text)'}}>{o.supplierName}{o.reference?` · ${o.reference}`:''}</p><span className="text-xs font-bold px-2 py-1 rounded-full" style={{background:'var(--bg-alt)',color:'var(--text)'}}>{o.status}</span></div>
-                <p className="text-sm" style={{color:'var(--text-muted)'}}>Expected {o.expectedDate} · {o.items.map(i=>`${i.name} ${i.quantity} ${i.unit}`).join(', ')}</p>
+              <div key={o.id} className={`${isNew ? 'fl-card' : 'card'} rounded-2xl p-4 space-y-1`} style={isNew ? flCard : undefined}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="flex items-center gap-2.5 font-semibold min-w-0" style={{color:isNew ? FL.ink : 'var(--text)'}}>{isNew && <ItemIcon icon={Truck} />}<span className="truncate">{o.supplierName}{o.reference?` · ${o.reference}`:''}</span></p>
+                  {isNew ? <FlPill tone={o.status==='received' ? 'pass' : o.status==='cancelled' ? 'fail' : 'warn'}>{o.status}</FlPill> : <span className="text-xs font-bold px-2 py-1 rounded-full" style={{background:'var(--bg-alt)',color:'var(--text)'}}>{o.status}</span>}
+                </div>
+                {isNew ? (
+                  <>
+                    <p className="text-[13px] font-medium" style={{color:FL.muted}}>Due {o.expectedDate} · {o.items.length} item{o.items.length===1?'':'s'}</p>
+                    <div>
+                      {o.items.map(i=>(
+                        <div key={i.id} className="fl-check-row flex items-center gap-3 py-2.5" style={{ borderTop: `1px solid ${FL.border}` }}>
+                          <FlCheckbox checked={o.status==='received'} />
+                          <ItemIcon name={i.name} category={i.storageClass} />
+                          <span className="flex-1 min-w-0">
+                            <span className="block text-[15px] font-medium leading-snug break-words" style={{color:FL.ink}}>{i.name}</span>
+                            <span className="block text-xs" style={{color:FL.muted}}>{categoryLabel(i.storageClass)} · {categoryLimit(i.storageClass)}</span>
+                          </span>
+                          <span className="fl-num text-[15px] font-bold whitespace-nowrap" style={{color:FL.ink}}>{i.quantity} {i.unit}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-sm" style={{color:'var(--text-muted)'}}>Expected {o.expectedDate} · {o.items.map(i=>`${i.name} ${i.quantity} ${i.unit}`).join(', ')}</p>
+                )}
                 {o.outcomeSummary && <p className="text-sm" style={{color:'var(--text-muted)'}}>{o.outcomeSummary}{o.receivedBy?` · ${o.receivedBy}`:''}</p>}
                 {o.status==='expected' && <button type="button" onClick={()=>{ if(cancelSupplierOrder(o.id,pinSessionSignOff()??unsignedSignOff(recorder))) setOrders(listSupplierOrders()); }} className="btn-outline min-h-[44px] px-4 rounded-xl text-sm">Cancel order</button>}
               </div>
@@ -424,30 +518,101 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
               <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>Tap + to record a delivery</p>
             </div>
           ) : (<>
-            {receiving.map(r => (
+            {receiving.map(r => {
+              const chilled = r.items.filter((i) => i.storageClass === 'chilled');
+              const frozen = r.items.filter((i) => i.storageClass === 'frozen');
+              const hot = r.items.filter((i) => i.storageClass === 'hot');
+              const chilledTemps = chilled.map((i) => i.tempC).filter((t): t is number => t != null);
+              const hotTemps = hot.map((i) => i.tempC).filter((t): t is number => t != null);
+              const frozenFirm = frozen.length === 0 ? null : frozen.some((i) => i.frozenFirm === false) ? false : frozen.every((i) => i.frozenFirm === true) ? true : null;
+              if (!isNew) return (
               <div key={r.id} className="card rounded-2xl p-4 space-y-1">
                 <div className="flex justify-between gap-2"><p className="font-semibold" style={{color:'var(--text)'}}>{r.supplierName}{r.orderReference ? ` · ${r.orderReference}` : ''}</p><span className={`text-xs font-bold px-2 py-1 rounded-full ${r.problems ? 'badge-danger' : 'badge-success'}`}>{r.problems ? 'Problem' : 'Received'}</span></div>
                 <p className="text-xs" style={{color:'var(--text-muted)'}}>{format(new Date(r.date), 'EEE dd MMM yyyy')} · {r.recorder}</p>
                 <p className="text-sm" style={{color:'var(--text-muted)'}}>{receivingSummary(r)}</p>
                 {r.problems && <p className="text-sm text-red-500">{r.problemDetail} · {r.correctiveAction}</p>}
               </div>
-            ))}
+              );
+              return (
+              <div key={r.id} className="fl-card rounded-2xl p-4 space-y-3" style={flCard}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="flex items-center gap-2.5 font-semibold min-w-0" style={{color:FL.ink}}><ItemIcon icon={Truck} /><span className="truncate">{r.supplierName}{r.orderReference ? ` · ${r.orderReference}` : ''}</span></p>
+                  <FlPill tone={r.problems ? 'fail' : 'pass'}>{r.problems ? 'Problem' : 'Received'}</FlPill>
+                </div>
+                <p className="text-[13px] font-medium" style={{color:FL.muted}}>{format(new Date(r.date), 'EEE dd MMM yyyy')} · Received by {r.recorder}</p>
+                <div>
+                  {r.items.map((i) => {
+                    const ok = !i.condition || i.condition === 'ok';
+                    return (
+                      <div key={i.id} className="fl-check-row flex flex-wrap items-center gap-3 py-2.5" style={{ borderTop: `1px solid ${FL.border}` }}>
+                        <FlCheckbox checked={ok} />
+                        <ItemIcon name={i.name} category={i.storageClass} />
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-[15px] font-medium leading-snug break-words" style={{color:FL.ink}}>{i.name}</span>
+                          <span className="block text-xs" style={{color:FL.muted}}>{categoryLabel(i.storageClass)}{i.batch ? ` · Batch ${i.batch}` : ''}</span>
+                        </span>
+                        {i.tempC != null && <span className="fl-temp-chip rounded-full px-2.5 py-1 text-xs font-bold whitespace-nowrap" style={{ background: FL.pale, color: FL.limeDeep }}>{i.tempC}°C</span>}
+                        <span className="fl-num text-[15px] font-bold whitespace-nowrap" style={{color:FL.ink}}>{i.quantity}{i.unit ? ` ${i.unit}` : ''}</span>
+                        <FlPill tone={ok ? 'pass' : i.condition === 'short' ? 'warn' : 'fail'}>{ok ? 'OK' : i.condition}</FlPill>
+                      </div>
+                    );
+                  })}
+                </div>
+                {(chilled.length > 0 || frozen.length > 0 || hot.length > 0) && (
+                  <div className="grid grid-cols-1 min-[430px]:grid-cols-2 gap-3">
+                    {chilled.length > 0 && (
+                      <div className="fl-card rounded-2xl p-4" style={{ background: FL.paper, border: `1px solid ${FL.border}` }}>
+                        <p className="fl-label flex items-center gap-1.5" style={{ color: FL.muted, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}><Thermometer size={14} style={{ color: FL.limeDeep }} /> Chilled temperature</p>
+                        <div className="mt-1.5 flex items-end justify-between gap-2">
+                          <span className="fl-num text-[32px] leading-none font-bold" style={{ color: FL.ink }}>{chilledTemps.length ? `${Math.max(...chilledTemps).toFixed(1)}°C` : '—'}</span>
+                          {chilledTemps.length ? <FlPill tone={Math.max(...chilledTemps) <= 5 ? 'pass' : 'fail'}>{Math.max(...chilledTemps) <= 5 ? 'Pass' : 'Fail'}</FlPill> : <FlPill tone="warn">No temp</FlPill>}
+                        </div>
+                        <p className="mt-1 text-xs" style={{ color: FL.muted }}>Safe range ≤5°C</p>
+                      </div>
+                    )}
+                    {frozen.length > 0 && (
+                      <div className="fl-card rounded-2xl p-4" style={{ background: FL.paper, border: `1px solid ${FL.border}` }}>
+                        <p className="fl-label flex items-center gap-1.5" style={{ color: FL.muted, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}><Snowflake size={14} style={{ color: FL.limeDeep }} /> Frozen state</p>
+                        <div className="mt-1.5 flex items-end justify-between gap-2">
+                          <span className="fl-num text-[32px] leading-none font-bold" style={{ color: FL.ink }}>{frozenFirm == null ? '—' : frozenFirm ? 'Firm' : 'Not firm'}</span>
+                          {frozenFirm == null ? <FlPill tone="warn">Not checked</FlPill> : <FlPill tone={frozenFirm ? 'pass' : 'fail'}>{frozenFirm ? 'Pass' : 'Fail'}</FlPill>}
+                        </div>
+                        <p className="mt-1 text-xs" style={{ color: FL.muted }}>Frozen firm / solid</p>
+                      </div>
+                    )}
+                    {hot.length > 0 && (
+                      <div className="fl-card rounded-2xl p-4" style={{ background: FL.paper, border: `1px solid ${FL.border}` }}>
+                        <p className="fl-label flex items-center gap-1.5" style={{ color: FL.muted, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}><Flame size={14} style={{ color: FL.limeDeep }} /> Hot temperature</p>
+                        <div className="mt-1.5 flex items-end justify-between gap-2">
+                          <span className="fl-num text-[32px] leading-none font-bold" style={{ color: FL.ink }}>{hotTemps.length ? `${Math.min(...hotTemps).toFixed(1)}°C` : '—'}</span>
+                          {hotTemps.length ? <FlPill tone={Math.min(...hotTemps) >= 60 ? 'pass' : 'fail'}>{Math.min(...hotTemps) >= 60 ? 'Pass' : 'Fail'}</FlPill> : <FlPill tone="warn">No temp</FlPill>}
+                        </div>
+                        <p className="mt-1 text-xs" style={{ color: FL.muted }}>Safe range ≥60°C</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {r.problems && <p className="text-sm font-medium" style={{ color: '#991b1b' }}>{r.problemDetail} · {r.correctiveAction}</p>}
+              </div>
+              );
+            })}
             {deliveries.map(d => {
               const isExpanded = expandedId === d.id;
               const allOk = d.conditionOk && d.packagingIntact && d.useByDateOk && (!d.tempRequired || d.tempOk);
               return (
-                <div key={d.id} className="card rounded-2xl overflow-hidden shadow-sm">
+                <div key={d.id} className={`${isNew ? 'fl-card' : 'card shadow-sm'} rounded-2xl overflow-hidden`} style={isNew ? flCard : undefined}>
                   <button type="button" onClick={() => setExpandedId(isExpanded ? null : d.id)}
                     className="w-full flex items-center justify-between min-h-[44px] px-4 py-3 text-left">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
+                        {isNew ? <><FlCheckbox checked={d.accepted && allOk} /><ItemIcon icon={Truck} /></> : (
                         <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
                           style={{ background: d.accepted ? (allOk ? 'rgba(52,211,153,0.15)' : 'rgba(245,158,11,0.15)') : 'rgba(239,68,68,0.15)' }}>
                           {d.accepted ? (allOk ? <CheckCircle2 size={16} className="text-green-500" /> : <AlertTriangle size={16} className="text-amber-500" />) : <XCircle size={16} className="text-red-500" />}
-                        </div>
+                        </div>)}
                         <div className="min-w-0">
-                          <p className="font-semibold text-sm truncate" style={{ color: 'var(--text)' }}>{getSupplierName(d.supplierId)}</p>
-                          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                          <p className={`${isNew ? 'text-[15px]' : 'text-sm'} font-semibold truncate`} style={{ color: isNew ? FL.ink : 'var(--text)' }}>{getSupplierName(d.supplierId)}</p>
+                          <p className="text-xs" style={{ color: isNew ? FL.muted : 'var(--text-muted)' }}>
                             {format(new Date(d.date), 'EEE dd MMM yyyy')}
                             {d.tempRequired && d.temperature && <span> · {d.temperature}°C</span>}
                           </p>
@@ -455,15 +620,36 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
+                      {isNew ? <FlPill tone={d.accepted ? (allOk ? 'pass' : 'warn') : 'fail'}>{d.accepted ? 'Accepted' : 'Rejected'}</FlPill> : (
                       <span className={`text-xs font-bold px-2 py-1 rounded-full ${d.accepted ? 'badge-success' : 'badge-danger'}`}>
                         {d.accepted ? 'Accepted' : 'Rejected'}
-                      </span>
+                      </span>)}
                       {isExpanded ? <ChevronUp size={18} style={{ color: 'var(--text-faint)' }} /> : <ChevronDown size={18} style={{ color: 'var(--text-faint)' }} />}
                     </div>
                   </button>
                   {isExpanded && (
                     <div className="px-4 pb-4 pt-0 space-y-1" style={{ borderTop: '1px solid var(--border)' }}>
                       <DetailRow label="Items" value={d.itemsReceived} icon={<Package size={13} />} />
+                      {isNew ? (
+                        <div className="space-y-2 py-2">
+                          {([['Condition OK', d.conditionOk, d.conditionOk ? 'Good' : 'Damaged'], ['Packaging intact', d.packagingIntact, d.packagingIntact ? 'Yes' : 'No'], ['Use-by date OK', d.useByDateOk, d.useByDateOk ? 'Yes' : 'Expired/Missing']] as const).map(([label, ok, value]) => (
+                            <div key={label} className="fl-check-row flex items-center gap-3 px-3 py-2.5" style={{ background: ok ? '#f7fee7' : FL.surface, border: `1px solid ${ok ? FL.lime : FL.border}`, borderRadius: 16 }}>
+                              <FlCheckbox checked={ok} />
+                              <span className="flex-1 min-w-0 text-[15px] font-medium" style={{ color: FL.ink }}>{label}</span>
+                              <FlPill tone={ok ? 'pass' : 'fail'}>{value}</FlPill>
+                            </div>
+                          ))}
+                          {d.tempRequired && (
+                            <div className="fl-card rounded-2xl p-4" style={{ background: FL.paper, border: `1px solid ${FL.border}` }}>
+                              <p className="fl-label flex items-center gap-1.5" style={{ color: FL.muted, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}><Thermometer size={14} style={{ color: FL.limeDeep }} /> Chilled / frozen temperature</p>
+                              <div className="mt-1.5 flex items-end justify-between gap-2">
+                                <span className="fl-num text-[32px] leading-none font-bold" style={{ color: FL.ink }}>{d.temperature ? `${d.temperature}°C` : '—'}</span>
+                                <FlPill tone={d.tempOk ? 'pass' : 'fail'}>{d.tempOk ? 'Pass' : 'Fail'}</FlPill>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ) : (<>
                       <DetailRow label="Condition OK" value={d.conditionOk ? '✓ Good' : '✗ Damaged'} />
                       <DetailRow label="Packaging Intact" value={d.packagingIntact ? '✓ Yes' : '✗ No'} />
                       <DetailRow label="Use-By Date OK" value={d.useByDateOk ? '✓ Yes' : '✗ Expired/Missing'} />
@@ -473,6 +659,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                           <DetailRow label="Temp Acceptable" value={d.tempOk ? '✓ Yes' : '✗ No'} />
                         </>
                       )}
+                      </>)}
                       {d.correctiveAction && <DetailRow label="Corrective Action" value={d.correctiveAction} />}
                       <DetailRow label="Recorded By" value={d.recordedBy} />
                       <div className="flex justify-end mt-3 pt-2" style={{ borderTop: '1px solid var(--border)' }}>
@@ -490,7 +677,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
       )}
 
       {activeTab !== 'orders' && <button type="button" onClick={activeTab === 'suppliers' ? openAddSupplier : openAddDelivery}
-        className="fab" aria-label={activeTab === 'suppliers' ? 'Add supplier' : 'Record delivery'}>
+        className="fab" style={isNew ? { background: FL.lime, color: FL.ink } : undefined} aria-label={activeTab === 'suppliers' ? 'Add supplier' : 'Record delivery'}>
         <Plus className="w-7 h-7" />
       </button>}
 
@@ -537,8 +724,8 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                   <Trash2 size={14} /> Delete
                 </button>
               )}
-              <button type="button" onClick={() => setShowSheet(false)} className="btn-outline min-h-[44px] px-4 rounded-xl text-sm">Cancel</button>
-              <button type="button" onClick={saveSupplier} className="btn-primary min-h-[44px] px-4 rounded-xl text-sm">{editingSupplier ? 'Save' : 'Add'}</button>
+              <button type="button" onClick={() => setShowSheet(false)} className={`${isNew ? '' : 'btn-outline'} min-h-[48px] px-5 rounded-full text-sm font-semibold`} style={isNew ? { background: FL.surface, border: `1px solid ${FL.border}`, color: FL.ink } : undefined}>Cancel</button>
+              <button type="button" onClick={saveSupplier} className={`${isNew ? 'flex-1' : 'btn-primary'} min-h-[44px] px-4 rounded-xl text-sm`} style={isNew ? limeCta : undefined}>{editingSupplier ? 'Save' : 'Add'}</button>
             </div>
           </div>
         </>
@@ -549,7 +736,14 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
           <div className="sheet p-6" {...sheetProps} aria-label="Record delivery">
             <div className="sheet-handle" />
-            <h3 className="text-lg font-semibold mb-4" style={{ color: 'var(--text)' }}>Record Delivery</h3>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h3 className={`${isNew ? 'text-[22px] font-bold' : 'text-lg font-semibold'}`} style={{ color: isNew ? FL.ink : 'var(--text)' }}>Record Delivery</h3>
+              {isNew && deliveryForm.supplierId && (
+                <span className="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ background: FL.pale, color: FL.limeDeep }}>
+                  <Truck size={15} /> {getSupplierName(deliveryForm.supplierId)} Delivery
+                </span>
+              )}
+            </div>
             <div className="space-y-3">
               <InputField label="Date" value={deliveryForm.date} onChange={v => setDeliveryForm({ ...deliveryForm, date: v })} type="date" />
               <div>
@@ -565,14 +759,14 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
               </div>
               <AreaField label="Items Received *" value={deliveryForm.itemsReceived} onChange={v => setDeliveryForm({ ...deliveryForm, itemsReceived: v })} placeholder="List items received..." />
 
-              <div className="card rounded-xl p-3 space-y-1">
-                <p className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--navy)' }}>MPI Receiving Checks</p>
+              <div className={`${isNew ? 'fl-card' : 'card'} rounded-2xl p-3 space-y-2`} style={isNew ? flCard : undefined}>
+                <p className={`${isNew ? 'fl-label' : ''} text-xs font-bold uppercase tracking-wider mb-2`} style={{ color: isNew ? FL.limeDeep : 'var(--navy)' }}>MPI Receiving Checks</p>
                 <CheckItem label="Condition OK (not damaged)" checked={deliveryForm.conditionOk} onChange={v => setDeliveryForm({ ...deliveryForm, conditionOk: v })} />
                 <CheckItem label="Packaging intact" checked={deliveryForm.packagingIntact} onChange={v => setDeliveryForm({ ...deliveryForm, packagingIntact: v })} />
                 <CheckItem label="Use-by date acceptable" checked={deliveryForm.useByDateOk} onChange={v => setDeliveryForm({ ...deliveryForm, useByDateOk: v })} />
               </div>
 
-              <div className="card rounded-xl p-3 space-y-3">
+              <div className={`${isNew ? 'fl-card' : 'card'} rounded-2xl p-3 space-y-3`} style={isNew ? flCard : undefined}>
                 <CheckItem label="Temperature check required (chilled/frozen)" checked={deliveryForm.tempRequired} onChange={v => setDeliveryForm({ ...deliveryForm, tempRequired: v })} />
                 {deliveryForm.tempRequired && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -580,6 +774,16 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                     <div className="flex items-end">
                       <CheckItem label="Temperature acceptable" checked={deliveryForm.tempOk} onChange={v => setDeliveryForm({ ...deliveryForm, tempOk: v })} />
                     </div>
+                  </div>
+                )}
+                {isNew && deliveryForm.tempRequired && (
+                  <div className="fl-card rounded-2xl p-4" style={{ background: FL.paper, border: `1px solid ${FL.border}` }}>
+                    <p className="fl-label flex items-center gap-1.5" style={{ color: FL.muted, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}><Thermometer size={14} style={{ color: FL.limeDeep }} /> Chilled / frozen temperature</p>
+                    <div className="mt-1.5 flex items-end justify-between gap-2">
+                      <span className="fl-num text-[32px] leading-none font-bold" style={{ color: FL.ink }}>{deliveryForm.temperature ? `${deliveryForm.temperature}°C` : '—'}</span>
+                      <FlPill tone={deliveryForm.tempOk ? 'pass' : 'fail'}>{deliveryForm.tempOk ? 'Pass' : 'Fail'}</FlPill>
+                    </div>
+                    <p className="mt-1 text-xs" style={{ color: FL.muted }}>Chilled ≤5°C · Frozen firm</p>
                   </div>
                 )}
               </div>
@@ -592,10 +796,17 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                   placeholder="e.g. Returned to supplier, adjusted storage, discarded..." />
               )}
             </div>
-            <div className="flex gap-2 justify-end mt-6">
-              <button type="button" onClick={() => setShowSheet(false)} className="btn-outline min-h-[44px] px-4 rounded-xl text-sm">Cancel</button>
-              <button type="button" onClick={saveDelivery} disabled={!deliveryForm.supplierId || !deliveryForm.itemsReceived.trim()}
-                className="btn-primary min-h-[44px] px-4 rounded-xl text-sm disabled:opacity-40">Save Record</button>
+            <div className={`${isNew ? 'space-y-2' : 'flex gap-2 justify-end'} mt-6`}>
+              {isNew ? (<>
+                <button type="button" onClick={saveDelivery} disabled={!deliveryForm.supplierId || !deliveryForm.itemsReceived.trim()}
+                  className="flex w-full items-center justify-center gap-2 text-[15px] disabled:opacity-40" style={limeCta}>Confirm Delivery <ArrowRight size={18} /></button>
+                <button type="button" onClick={() => setShowSheet(false)} className="w-full min-h-[48px] px-5 rounded-full text-sm font-semibold" style={{ background: FL.surface, border: `1px solid ${FL.border}`, color: FL.ink }}>Cancel</button>
+                <p className="text-center text-xs" style={{ color: FL.muted }}>Photos optional unless there is a problem</p>
+              </>) : (<>
+                <button type="button" onClick={() => setShowSheet(false)} className="btn-outline min-h-[44px] px-4 rounded-xl text-sm">Cancel</button>
+                <button type="button" onClick={saveDelivery} disabled={!deliveryForm.supplierId || !deliveryForm.itemsReceived.trim()}
+                  className="btn-primary min-h-[44px] px-4 rounded-xl text-sm disabled:opacity-40">Save Record</button>
+              </>)}
             </div>
           </div>
         </>

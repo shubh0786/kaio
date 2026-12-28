@@ -85,7 +85,9 @@ function App() {
     // first load — navigating back to Today never re-hijacks, and the
     // header Back arrow is the one-tap escape for managers.
     const setUp = loadStr(STORAGE_KEYS.setupComplete) === '1' || hasExistingKaioData();
-    if (setUp && loadGuidedQueue().queue.items.length > 0) return 'guided';
+    let enterToday = false;
+    try { enterToday = sessionStorage.getItem('kaio-enter-today') === '1'; sessionStorage.removeItem('kaio-enter-today'); } catch { /* private mode */ }
+    if (!enterToday && setUp && loadGuidedQueue().queue.items.length > 0) return 'guided';
     return routeView || 'today';
   });
   const [recorder, setRecorder] = useState(() => loadStr(STORAGE_KEYS.recorder));
@@ -396,10 +398,12 @@ function App() {
     <div className="min-h-screen flex w-full max-w-full overflow-x-clip" style={{ background: 'var(--bg)' }}>
       <SkipLink />
       <RouteAnnouncer label={viewLabel} />
-      {/* Desktop sidebar */}
-      <aside className="hidden md:flex flex-col w-60 fixed top-0 left-0 bottom-0 z-40" style={{ background: 'var(--bg-sidebar)', borderRight: '1px solid var(--border)' }}>
-        <div className="px-5 py-5 flex items-center">
+      {/* Desktop sidebar (new design: hidden on tablet, bottom nav instead —
+          see design.css; kaio-* classes are shell hooks for that CSS) */}
+      <aside className="kaio-sidebar hidden md:flex flex-col w-60 fixed top-0 left-0 bottom-0 z-40" style={{ background: 'var(--bg-sidebar)', borderRight: '1px solid var(--border)' }}>
+        <div className="px-5 py-5 flex items-center gap-3">
           <KaioLogo dark={effDark} className="h-10 w-auto max-w-[150px]" />
+          <span className="kaio-brand-label hidden" aria-hidden="true">Food Safety<small>New Zealand Cafes</small></span>
         </div>
         <nav className="flex-1 overflow-y-auto py-2 px-2">
           {!isStaff && AREA_NAV.map((a) => {
@@ -432,7 +436,7 @@ function App() {
       </aside>
 
       {/* Main */}
-      <div className="flex-1 min-w-0 w-full md:ml-60 min-h-screen flex flex-col">
+      <div className="kaio-shell-main flex-1 min-w-0 w-full md:ml-60 min-h-screen flex flex-col">
         {betaBanner}
         {demoBanner}
         {storageBanner}
@@ -443,8 +447,8 @@ function App() {
             </AlertBanner>
           </div>
         )}
-        {/* Mobile top header */}
-        <div className="sticky top-0 z-30 md:hidden" style={{ background: 'var(--bg-bar)', borderBottom: '1px solid var(--border)', paddingTop: 'max(4px, env(safe-area-inset-top))', paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}>
+        {/* Mobile top header (new design: also the tablet header) */}
+        <div className="kaio-topbar sticky top-0 z-30 md:hidden" style={{ background: 'var(--bg-bar)', borderBottom: '1px solid var(--border)', paddingTop: 'max(4px, env(safe-area-inset-top))', paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}>
           <div className="px-2 min-[400px]:px-3 h-14 flex items-center justify-between gap-1.5 min-[400px]:gap-2 min-w-0 overflow-hidden">
             <div className="flex items-center gap-1.5 min-[400px]:gap-2 min-w-0 flex-1">
               {isDetail ? (
@@ -455,7 +459,10 @@ function App() {
               {isDetail ? (
                 <span className="text-sm font-semibold truncate min-w-0" style={{ color: 'var(--text)' }}>{detailTitle}</span>
               ) : (
-                <KaioLogo dark={effDark} className="h-9 w-auto max-w-[132px] min-w-0 object-contain" />
+                <>
+                  <KaioLogo dark={effDark} className="h-9 w-auto max-w-[132px] min-w-0 object-contain" />
+                  <span className="kaio-brand-label hidden" aria-hidden="true">Food Safety<small>New Zealand Cafes</small></span>
+                </>
               )}
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -473,7 +480,7 @@ function App() {
 
         {/* Desktop detail header */}
         {isDetail && detailTitle && (
-          <div className="hidden md:flex items-center px-6 lg:px-8 py-4" style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border)' }}>
+          <div className="kaio-detailbar hidden md:flex items-center px-6 lg:px-8 py-4" style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border)' }}>
             <button onClick={() => go(backTarget)} className="motion-tap flex items-center gap-1.5 min-h-11 text-sm font-medium mr-4 shrink-0 whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>
               <ArrowLeft size={16} /> Back
             </button>

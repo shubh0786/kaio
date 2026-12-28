@@ -16,6 +16,7 @@ import { load, loadStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { cafeHero, displayPhoto, freezerPhoto, fridgePhoto, type KaioPhoto } from '../lib/kaioPhotos';
 import { Reveal } from './motion';
+import ItemIcon, { FL, FlCheckbox, FlPill, useNewDesign } from './ItemIcon';
 
 const GROUP_ICONS: Record<StaffGroupId, typeof Thermometer> = {
   opening: Sunrise,
@@ -60,7 +61,7 @@ const EVENTS: { label: string; icon: typeof Truck; event: StaffEvent }[] = [
 ];
 
 /** Animated progress ring with a sun-yellow arc on ocean teal. */
-function SunRing({ pct, size = 76, stroke = 8, label, centre }: { pct: number; size?: number; stroke?: number; label: string; centre?: string }) {
+function SunRing({ pct, size = 76, stroke = 8, label, centre, flat = false }: { pct: number; size?: number; stroke?: number; label: string; centre?: string; flat?: boolean }) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
     const t = requestAnimationFrame(() => setShown(pct));
@@ -71,16 +72,16 @@ function SunRing({ pct, size = 76, stroke = 8, label, centre }: { pct: number; s
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }} role="img" aria-label={label}>
       <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={flat ? FL.border : 'rgba(255,255,255,0.25)'} strokeWidth={stroke} />
         <circle
           cx={size / 2} cy={size / 2} r={r} fill="none"
-          stroke="#fbbf24" strokeWidth={stroke} strokeLinecap="round"
+          stroke={flat ? FL.lime : '#fbbf24'} strokeWidth={stroke} strokeLinecap="round"
           strokeDasharray={c}
           strokeDashoffset={c - (shown / 100) * c}
           style={{ transition: 'stroke-dashoffset 1s cubic-bezier(0.22,1,0.36,1)' }}
         />
       </svg>
-      <span className="absolute inset-0 grid place-items-center text-white font-extrabold" style={{ fontSize: size * 0.26 }}>
+      <span className={`absolute inset-0 grid place-items-center font-extrabold ${flat ? 'fl-num' : 'text-white'}`} style={{ fontSize: size * 0.26, color: flat ? FL.ink : undefined }}>
         {centre ?? `${pct}%`}
       </span>
     </div>
@@ -135,6 +136,7 @@ export default function StaffHome({
   }, [loaded.date]);
   const dateLabel = now.toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long' });
   const [tab, setTab] = useState<StaffTab>('shift');
+  const isNew = useNewDesign();
   const hero = cards[0];
   const HeroIcon = hero ? GROUP_ICONS[hero.id] : Sunrise;
 
@@ -143,14 +145,14 @@ export default function StaffHome({
       {/* Greeting under the Kaio sun */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0">
         <span
-          className="grid place-items-center w-12 h-12 rounded-full text-lg font-extrabold text-white shrink-0 shadow-lg"
-          style={{ background: 'linear-gradient(135deg,#f59e0b,#0a5e5e)' }}
+          className={`grid place-items-center w-12 h-12 rounded-full text-lg font-extrabold shrink-0 ${isNew ? '' : 'text-white shadow-lg'}`}
+          style={isNew ? { background: FL.lime, color: FL.ink } : { background: 'linear-gradient(135deg,#f59e0b,#0a5e5e)' }}
           aria-hidden="true"
         >
           {(recorder.trim()[0] ?? 'K').toUpperCase()}
         </span>
         <div className="min-w-0 flex-1 basis-[170px]">
-          <h1 className="text-xl font-extrabold leading-tight line-clamp-2 [overflow-wrap:anywhere]" style={{ color: 'var(--text)' }}>
+          <h1 className={`${isNew ? 'text-[28px] font-bold' : 'text-xl font-extrabold'} leading-tight line-clamp-2 [overflow-wrap:anywhere]`} style={{ color: isNew ? FL.ink : 'var(--text)' }}>
             {shiftGreeting(now.getHours(), recorder)}
           </h1>
           <p className="text-sm leading-snug line-clamp-2 [overflow-wrap:anywhere]" style={{ color: 'var(--text-muted)' }}>
@@ -160,14 +162,14 @@ export default function StaffHome({
         {streak >= 2 && (
           <span
             className="ml-auto flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold shrink-0 whitespace-nowrap"
-            style={{ background: 'rgba(245,158,11,0.16)', color: '#d97706' }}
+            style={isNew ? { background: FL.pale, color: FL.limeDeep } : { background: 'rgba(245,158,11,0.16)', color: '#d97706' }}
             title={`${streak} days in a row with checks logged`}
           >
             <StreakFlame size={14} /> {streak}-day streak
           </span>
         )}
       </div>
-      <div className="mt-1 px-2"><SunArc t={sunArcT(now.getHours(), now.getMinutes())} /></div>
+      {!isNew && <div className="mt-1 px-2"><SunArc t={sunArcT(now.getHours(), now.getMinutes())} /></div>}
       <p className="text-sm font-medium leading-snug break-words" style={{ color: 'var(--text-muted)' }}>
         {loaded.closed ? 'Closed today — enjoy the break.' : shiftSubline(phase, totalDue)}
       </p>
@@ -175,7 +177,7 @@ export default function StaffHome({
       {/* Two-tab staff nav: Shift (start only) | More checks */}
       <nav
         className="mt-4 flex gap-1 rounded-full p-1"
-        style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}
+        style={isNew ? { background: FL.surface, border: `1px solid ${FL.border}` } : { background: 'var(--bg-card)', border: '1px solid var(--border)' }}
         aria-label="Staff"
       >
         {STAFF_TABS.map((t) => {
@@ -189,16 +191,18 @@ export default function StaffHome({
               aria-pressed={active}
               className="motion-tap flex items-center justify-center gap-1.5 min-w-0 min-h-12 rounded-full px-2 py-2.5 font-extrabold text-[13px] leading-tight whitespace-nowrap"
               style={{ flex: t.id === 'more' ? '1.45 1 0%' : '1 1 0%', ...(active
-                ? { background: 'linear-gradient(135deg,#0a5e5e,#14b8a6)', color: '#fff', boxShadow: '0 6px 16px rgba(10,94,94,0.35)' }
-                : { color: 'var(--text-muted)' }) }}
+                ? isNew
+                  ? { background: FL.lime, color: FL.ink }
+                  : { background: 'linear-gradient(135deg,#0a5e5e,#14b8a6)', color: '#fff', boxShadow: '0 6px 16px rgba(10,94,94,0.35)' }
+                : { color: isNew ? FL.muted : 'var(--text-muted)' }) }}
             >
               <Icon size={17} className="shrink-0 hidden min-[360px]:block" /> <span className="whitespace-nowrap">{t.label}</span>
               {t.id === 'more' && totalDue > 0 && (
                 <span
                   className="rounded-full px-2 py-0.5 text-[11px] font-extrabold shrink-0 whitespace-nowrap"
                   style={active
-                    ? { background: 'rgba(255,255,255,0.25)', color: '#fff' }
-                    : { background: 'rgba(245,158,11,0.18)', color: '#d97706' }}
+                    ? isNew ? { background: 'rgba(16,20,16,0.12)', color: FL.ink } : { background: 'rgba(255,255,255,0.25)', color: '#fff' }
+                    : isNew ? { background: FL.pale, color: FL.limeDeep } : { background: 'rgba(245,158,11,0.18)', color: '#d97706' }}
                 >
                   {totalDue} due
                 </span>
@@ -209,19 +213,20 @@ export default function StaffHome({
       </nav>
 
       {tab === 'shift' && (loaded.closed ? (
-        <div className="mt-6 rounded-[28px] p-5 sm:p-8 text-center min-w-0" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-          <CalendarOff size={36} className="mx-auto" style={{ color: 'var(--text-muted)' }} />
+        <div className={`${isNew ? 'fl-card' : ''} mt-6 rounded-[28px] p-5 sm:p-8 text-center min-w-0`} style={isNew ? { background: FL.surface, border: `1px solid ${FL.border}`, borderRadius: 18 } : { background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+          <CalendarOff size={36} className="mx-auto" style={{ color: isNew ? FL.limeDeep : 'var(--text-muted)' }} />
           <p className="mt-3 font-semibold" style={{ color: 'var(--text)' }}>Closed today</p>
           <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>No checks due while the venue is closed.</p>
         </div>
       ) : !hero ? (
         <div
-          className="mt-6 rounded-[28px] p-5 sm:p-8 text-center text-white shadow-xl overflow-hidden relative min-w-0"
-          style={{ background: 'linear-gradient(150deg,#0a5e5e,#0e7490 55%,#f59e0b 130%)' }}
+          className={`${isNew ? 'fl-card' : 'text-white shadow-xl'} mt-6 rounded-[28px] p-5 sm:p-8 text-center overflow-hidden relative min-w-0`}
+          style={isNew ? { background: FL.surface, border: `1px solid ${FL.border}`, borderRadius: 18, color: FL.ink } : { background: 'linear-gradient(150deg,#0a5e5e,#0e7490 55%,#f59e0b 130%)' }}
         >
-          <PartyPopper size={44} className="mx-auto" />
+          {isNew ? <div className="flex justify-center"><ItemIcon icon={PartyPopper} size={24} /></div> : <PartyPopper size={44} className="mx-auto" />}
           <p className="mt-3 text-2xl font-extrabold leading-tight break-words">Shift sorted 🎉</p>
-          <p className="text-sm opacity-90 mt-1 leading-snug break-words">
+          {isNew && <div className="mt-2 flex justify-center"><FlPill tone="pass">All checks done</FlPill></div>}
+          <p className="text-sm opacity-90 mt-1 leading-snug break-words" style={isNew ? { color: FL.muted, opacity: 1 } : undefined}>
             Every check due right now is done{streak >= 2 ? ` — ${streak} days in a row` : ''}. Ka pai, team.
           </p>
           {loaded.queue.nextDueLabel && (
@@ -233,35 +238,44 @@ export default function StaffHome({
           {/* Hero: next up + one-tap whole shift */}
           <Reveal index={0}>
             <section
-              className="mt-5 rounded-[28px] overflow-hidden shadow-xl relative text-white"
+              className={`${isNew ? 'fl-card' : 'shadow-xl text-white'} mt-5 rounded-[28px] overflow-hidden relative`}
+              style={isNew ? { background: FL.surface, border: `1px solid ${FL.border}`, borderRadius: 18, color: FL.ink } : undefined}
               aria-label={`Next up: ${hero.label}`}
             >
+              {!isNew && (<>
               <img
                 src={GROUP_PHOTOS[hero.id].src} alt="" loading="lazy"
                 className="absolute inset-0 w-full h-full object-cover"
               />
               <div className="absolute inset-0" style={{ background: 'linear-gradient(120deg,rgba(4,47,46,0.92) 30%,rgba(10,94,94,0.72) 65%,rgba(245,158,11,0.45))' }} />
+              </>)}
               <div className="relative p-4 min-[400px]:p-5 sm:p-6 min-w-0">
                 <div className="flex items-start justify-between gap-3 min-w-0">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-amber-300">Next up</p>
+                    <p className={`${isNew ? 'fl-label' : ''} text-[11px] font-extrabold uppercase tracking-[0.18em] ${isNew ? '' : 'text-amber-300'}`} style={isNew ? { color: FL.limeDeep } : undefined}>Next up</p>
                     <h2 className="text-[22px] min-[430px]:text-2xl font-extrabold leading-tight mt-1 flex items-center gap-2 [overflow-wrap:anywhere]">
-                      <HeroIcon size={26} className="shrink-0" /> <span className="min-w-0">{hero.label}</span>
+                      {isNew ? <ItemIcon icon={HeroIcon} /> : <HeroIcon size={26} className="shrink-0" />} <span className="min-w-0">{hero.label}</span>
                     </h2>
-                    <p className="text-sm opacity-90 mt-0.5 leading-snug break-words">{hero.sub} · {hero.due} due</p>
+                    <p className="text-sm opacity-90 mt-0.5 leading-snug break-words" style={isNew ? { color: FL.muted, opacity: 1 } : undefined}>{hero.sub} · {hero.due} due</p>
                   </div>
-                  <SunRing pct={pct} label={`Shift ${pct}% complete`} />
+                  <SunRing pct={pct} flat={isNew} label={`Shift ${pct}% complete`} />
                 </div>
+                {isNew && (
+                  <div className="fl-progress mt-4 h-2 overflow-hidden rounded-full" style={{ background: FL.border }} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Shift progress">
+                    <div className="h-full rounded-full" style={{ width: `${pct}%`, background: FL.lime, transition: 'width 600ms ease' }} />
+                  </div>
+                )}
                 <div className="mt-5 flex flex-wrap gap-2.5">
                   <button
                     type="button"
                     onClick={onStartShift}
-                    className="motion-tap flex items-center justify-center gap-2 w-full min-[400px]:w-auto min-h-[52px] rounded-full bg-amber-400 text-teal-950 font-extrabold px-5 py-3 shadow-lg text-center leading-snug"
+                    className={`motion-tap flex items-center justify-center gap-2 w-full ${isNew ? 'min-h-[56px]' : 'min-[400px]:w-auto min-h-[52px] bg-amber-400 text-teal-950 shadow-lg'} rounded-full font-extrabold px-5 py-3 text-center leading-snug`}
+                    style={isNew ? { background: FL.lime, color: FL.ink } : undefined}
                   >
                     <Play size={18} fill="currentColor" /> Start my shift
                   </button>
                 </div>
-                <p className="text-xs opacity-80 mt-3 leading-snug break-words">
+                <p className="text-xs opacity-80 mt-3 leading-snug break-words" style={isNew ? { color: FL.muted, opacity: 1 } : undefined}>
                   Start my shift walks you through all {totalDue} checks, one tap at a time.
                 </p>
               </div>
@@ -290,24 +304,38 @@ export default function StaffHome({
                     <button
                       type="button"
                       onClick={() => onGroup(card.id)}
-                      className="motion-tap relative w-full min-w-0 text-left rounded-[24px] overflow-hidden min-h-[140px] min-[430px]:min-h-[150px] flex shadow-lg text-white"
+                      className={`motion-tap relative w-full min-w-0 text-left rounded-[24px] overflow-hidden min-h-[140px] min-[430px]:min-h-[150px] flex ${isNew ? 'fl-card' : 'shadow-lg text-white'}`}
+                      style={isNew ? { background: FL.surface, border: `1px solid ${FL.border}`, borderRadius: 18, color: FL.ink } : undefined}
                       aria-label={`${card.label}, ${card.due} due`}
                     >
+                      {!isNew && (<>
                       <img
                         src={GROUP_PHOTOS[card.id].src} alt="" loading="lazy"
                         className="absolute inset-0 w-full h-full object-cover"
                       />
                       <span className="absolute inset-0" style={{ background: 'linear-gradient(165deg,rgba(4,47,46,0.25),rgba(4,47,46,0.88) 78%)' }} />
+                      </>)}
                       <span className="relative flex flex-col justify-between gap-3 w-full min-w-0 p-3 min-[400px]:p-4">
                         <span className="flex items-start justify-between gap-2">
-                          <span className="grid place-items-center w-9 h-9 min-[400px]:w-10 min-[400px]:h-10 shrink-0 rounded-2xl" style={{ background: 'rgba(255,255,255,0.18)', backdropFilter: 'blur(6px)' }}>
-                            <Icon size={20} />
-                          </span>
-                          <SunRing pct={share} size={44} stroke={5} centre={String(card.due)} label={`${card.due} of ${totalDue} checks`} />
+                          {isNew ? (
+                            <span className="flex items-center gap-2"><FlCheckbox checked={card.due === 0} /><ItemIcon icon={Icon} /></span>
+                          ) : (
+                            <span className="grid place-items-center w-9 h-9 min-[400px]:w-10 min-[400px]:h-10 shrink-0 rounded-2xl" style={{ background: 'rgba(255,255,255,0.18)', backdropFilter: 'blur(6px)' }}>
+                              <Icon size={20} />
+                            </span>
+                          )}
+                          {isNew
+                            ? <span className="text-right"><span className="fl-num block text-[28px] leading-none font-bold" style={{ color: FL.ink }}>{card.due}</span><FlPill tone={card.due > 0 ? 'warn' : 'pass'}>{card.due > 0 ? 'Due' : 'Done'}</FlPill></span>
+                            : <SunRing pct={share} size={44} stroke={5} centre={String(card.due)} label={`${card.due} of ${totalDue} checks`} />}
                         </span>
                         <span>
                           <span className="block text-[15px] min-[430px]:text-base font-extrabold leading-tight [overflow-wrap:anywhere]">{card.label}</span>
-                          <span className="block text-xs opacity-90 mt-0.5 leading-snug break-words">{card.due} due · {card.sub}</span>
+                          <span className="block text-xs opacity-90 mt-0.5 leading-snug break-words" style={isNew ? { color: FL.muted, opacity: 1 } : undefined}>{card.due} due · {card.sub}</span>
+                          {isNew && (
+                            <span className="fl-progress mt-2 block h-1.5 overflow-hidden rounded-full" style={{ background: FL.border }}>
+                              <span className="block h-full rounded-full" style={{ width: `${share}%`, background: FL.lime }} />
+                            </span>
+                          )}
                         </span>
                       </span>
                     </button>
@@ -328,10 +356,10 @@ export default function StaffHome({
               key={e.label}
               type="button"
               onClick={() => onEvent(e.event)}
-              className="motion-tap shrink-0 flex items-center gap-2 min-h-12 rounded-full pl-2.5 pr-4 py-2 font-bold text-sm shadow whitespace-nowrap"
-              style={{ background: 'var(--bg-card)', color: 'var(--text)', border: '1px solid var(--border)' }}
+              className={`motion-tap shrink-0 flex items-center gap-2 min-h-12 rounded-full pl-2.5 pr-4 py-2 font-bold text-sm whitespace-nowrap ${isNew ? '' : 'shadow'}`}
+              style={isNew ? { background: FL.surface, color: FL.ink, border: `1px solid ${FL.border}` } : { background: 'var(--bg-card)', color: 'var(--text)', border: '1px solid var(--border)' }}
             >
-              <span className="grid place-items-center w-8 h-8 shrink-0 rounded-full text-white" style={{ background: 'linear-gradient(135deg,#0a5e5e,#14b8a6)' }}>
+              <span className={`grid place-items-center w-8 h-8 shrink-0 rounded-full ${isNew ? 'fl-icon-tile' : 'text-white'}`} style={isNew ? { background: FL.pale, color: FL.limeDeep } : { background: 'linear-gradient(135deg,#0a5e5e,#14b8a6)' }}>
                 <Icon size={16} />
               </span>
               {e.label}

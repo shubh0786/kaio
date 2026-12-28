@@ -1,8 +1,10 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import {
-  AlertTriangle, Camera, CheckCircle2, ClipboardList, Plus, Trash2, X,
+  AlertTriangle, Camera, CheckCircle2, ClipboardList, Flame, Plus, Snowflake,
+  Thermometer, Trash2, X,
 } from 'lucide-react';
+import ItemIcon, { FlCheckbox, FlPill, useNewDesign } from './ItemIcon';
 import { load, save } from '../lib/storage';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
@@ -36,9 +38,10 @@ const num = (s: string): number | null => (s.trim() === '' || Number.isNaN(Numbe
 interface StoredSupplier { id: string; name: string }
 
 function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
+  const isNew = useNewDesign();
   return (
     <label className="block min-w-0">
-      <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>{label}</span>
+      <span className={`block mb-1 ${isNew ? 'fl-label' : 'text-sm font-medium'}`} style={{ color: isNew ? 'var(--fl-muted)' : 'var(--text)' }}>{label}</span>
       {children}
       {hint && <span className="block text-xs mt-1" style={{ color: 'var(--text-muted)' }}>{hint}</span>}
     </label>
@@ -49,9 +52,10 @@ const inputCls = 'glass-input w-full min-w-0 max-w-full min-h-[44px] px-3 sm:px-
 const inputStyle = { color: 'var(--text)' } as const;
 
 function YesNo({ label, value, onChange }: { label: string; value: boolean | null; onChange: (v: boolean) => void }) {
+  const isNew = useNewDesign();
   return (
     <div>
-      <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>{label}</span>
+      <span className={`block mb-1 ${isNew ? 'fl-label' : 'text-sm font-medium'}`} style={{ color: isNew ? 'var(--fl-muted)' : 'var(--text)' }}>{label}</span>
       <div className="flex gap-2" role="group" aria-label={label}>
         {([true, false] as const).map((v) => (
           <button
@@ -59,10 +63,16 @@ function YesNo({ label, value, onChange }: { label: string; value: boolean | nul
             type="button"
             aria-pressed={value === v}
             onClick={() => onChange(v)}
-            className="flex-1 min-h-[44px] rounded-xl text-sm font-semibold transition-all active:scale-95"
-            style={value === v
-              ? { background: v ? '#b45309' : 'var(--navy)', color: 'var(--btn-primary-text)' }
-              : { background: 'var(--bg-alt)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}
+            className={`flex-1 min-h-[44px] text-sm font-semibold transition-all active:scale-95 ${isNew ? 'rounded-full' : 'rounded-xl'}`}
+            style={isNew
+              ? (value === v
+                ? (v
+                  ? { background: 'var(--fl-warn-bg)', color: 'var(--fl-warn-text)', border: '1px solid var(--fl-warn-text)' }
+                  : { background: 'var(--fl-lime)', color: '#101410', border: '1px solid var(--fl-lime)' })
+                : { background: 'var(--fl-surface)', color: 'var(--fl-muted)', border: '1px solid var(--fl-border)' })
+              : (value === v
+                ? { background: v ? '#b45309' : 'var(--navy)', color: 'var(--btn-primary-text)' }
+                : { background: 'var(--bg-alt)', color: 'var(--text-muted)', border: '1px solid var(--border)' })}
           >
             {v ? 'Yes' : 'No'}
           </button>
@@ -73,8 +83,17 @@ function YesNo({ label, value, onChange }: { label: string; value: boolean | nul
 }
 
 function Verdict({ state, passText, failText }: { state: 'pass' | 'fail' | 'na'; passText: string; failText: string }) {
+  const isNew = useNewDesign();
   if (state === 'na') return null;
   const pass = state === 'pass';
+  if (isNew) {
+    return (
+      <p className="flex flex-wrap items-center gap-2 text-sm font-medium" style={{ color: pass ? 'var(--fl-lime-deep)' : 'var(--fl-fail-text)' }}>
+        <FlPill tone={pass ? 'pass' : 'fail'}>{pass ? 'Pass' : 'Fail'}</FlPill>
+        <span className="min-w-0">{pass ? passText : failText}</span>
+      </p>
+    );
+  }
   return (
     <p className="flex items-center gap-1.5 text-sm font-medium" style={{ color: pass ? 'var(--navy)' : '#dc2626' }}>
       {pass ? <CheckCircle2 size={16} className="shrink-0" /> : <AlertTriangle size={16} className="shrink-0" />}
@@ -92,6 +111,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
   recorder: string;
   initialKind?: ChompKind;
 }) {
+  const isNew = useNewDesign();
   const [kind, setKind] = useState<ChompKind>(initialKind);
   const [records, setRecords] = useState<ChompRecord[]>(() => listChompRecords(initialKind));
   const [errors, setErrors] = useState<string[]>([]);
@@ -313,18 +333,59 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
     setItems(next);
     if (receivingIssues(next).length) setProblems(true);
   };
+  // Flat-design result cards for the receiving form (display only — the
+  // same assessReceivingItem verdicts drive issues/corrective/photo logic).
+  const resultCards = (() => {
+    if (!isNew || kind !== 'receivingSending') return [];
+    const named = items.filter((i) => i.name.trim() && i.condition !== 'missing');
+    const cards: { key: string; label: string; icon: typeof Thermometer; value: string; detail: string; tone: 'pass' | 'fail' | 'warn'; pill: string }[] = [];
+    const chilled = named.filter((i) => i.storageClass === 'chilled');
+    if (chilled.length) {
+      const temps = chilled.map((i) => i.tempC).filter((t): t is number => t != null);
+      cards.push({
+        key: 'chilled', label: 'Chilled temperature', icon: Thermometer,
+        value: temps.length ? `${Math.max(...temps).toFixed(1)}°C` : '—', detail: 'Safe range ≤5°C',
+        tone: temps.length ? (Math.max(...temps) <= 5 ? 'pass' : 'fail') : 'warn',
+        pill: temps.length ? (Math.max(...temps) <= 5 ? 'Pass' : 'Fail') : 'No temp',
+      });
+    }
+    const frozen = named.filter((i) => i.storageClass === 'frozen');
+    if (frozen.length) {
+      const verdicts = frozen.map((i) => assessReceivingItem(i));
+      const firm = verdicts.includes('fail') ? false : verdicts.every((v) => v === 'pass') ? true : null;
+      cards.push({
+        key: 'frozen', label: 'Frozen state', icon: Snowflake,
+        value: firm == null ? '—' : firm ? 'Firm' : 'Not firm', detail: 'Frozen firm / solid',
+        tone: firm == null ? 'warn' : firm ? 'pass' : 'fail',
+        pill: firm == null ? 'Not checked' : firm ? 'Pass' : 'Fail',
+      });
+    }
+    const hot = named.filter((i) => i.storageClass === 'hot');
+    if (hot.length) {
+      const temps = hot.map((i) => i.tempC).filter((t): t is number => t != null);
+      cards.push({
+        key: 'hot', label: 'Hot temperature', icon: Flame,
+        value: temps.length ? `${Math.min(...temps).toFixed(1)}°C` : '—', detail: 'Safe range ≥60°C',
+        tone: temps.length ? (Math.min(...temps) >= 60 ? 'pass' : 'fail') : 'warn',
+        pill: temps.length ? (Math.min(...temps) >= 60 ? 'Pass' : 'Fail') : 'No temp',
+      });
+    }
+    return cards;
+  })();
   const calibrationPreview = kind === 'calibration'
     ? assessCalibration((val('method') || 'ice-point') as CalibrationMethod, num(val('readingC')), num(val('altitudeM')))
     : null;
 
   return (
-    <div className="space-y-4 content-area px-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] min-w-0">
+    <div className="space-y-4 content-area px-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] min-w-0"
+      style={isNew ? { background: 'var(--fl-paper)' } : undefined}>
       <Reveal>
-        <div className="card rounded-2xl p-4" style={{ background: 'linear-gradient(135deg, var(--navy), var(--navy-bright))' }}>
-          <h2 className="flex items-center gap-2 text-lg font-bold" style={{ color: 'var(--btn-primary-text)' }}>
-            <ClipboardList size={20} /> Kaio Records
+        <div className={`${isNew ? 'fl-card' : 'card'} rounded-2xl p-4`}
+          style={isNew ? { background: 'var(--fl-surface)', border: '1px solid var(--fl-border)' } : { background: 'linear-gradient(135deg, var(--navy), var(--navy-bright))' }}>
+          <h2 className="flex items-center gap-2.5 text-lg font-bold" style={{ color: isNew ? 'var(--fl-ink)' : 'var(--btn-primary-text)' }}>
+            {isNew ? <ItemIcon icon={ClipboardList} /> : <ClipboardList size={20} />} Kaio Records
           </h2>
-          <p className="text-sm mt-1" style={{ color: 'var(--btn-primary-text)', opacity: 0.85 }}>
+          <p className="text-sm mt-1" style={isNew ? { color: 'var(--fl-muted)' } : { color: 'var(--btn-primary-text)', opacity: 0.85 }}>
             Receiving &amp; sending, recalls, hot holding, reheating, cooling and more.
           </p>
         </div>
@@ -335,10 +396,14 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
           <button
             key={k} type="button" role="tab" aria-selected={kind === k}
             onClick={() => switchKind(k)}
-            className="shrink-0 whitespace-nowrap min-h-[44px] px-4 rounded-xl text-sm font-semibold transition-all active:scale-95"
-            style={kind === k
-              ? { background: 'var(--navy)', color: 'var(--btn-primary-text)' }
-              : { background: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}
+            className={`shrink-0 whitespace-nowrap min-h-[44px] px-4 text-sm font-semibold transition-all active:scale-95 ${isNew ? 'rounded-full' : 'rounded-xl'}`}
+            style={isNew
+              ? (kind === k
+                ? { background: 'var(--fl-lime)', color: '#101410', border: '1px solid var(--fl-lime)' }
+                : { background: 'var(--fl-surface)', color: 'var(--fl-muted)', border: '1px solid var(--fl-border)' })
+              : (kind === k
+                ? { background: 'var(--navy)', color: 'var(--btn-primary-text)' }
+                : { background: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border)' })}
           >
             {CHOMP_KIND_LABELS[k]}
           </button>
@@ -346,8 +411,9 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
       </div>
 
       <Reveal key={kind}>
-        <div className="card rounded-2xl p-4 space-y-4">
-          <h3 className="text-base font-bold" style={{ color: 'var(--text)' }}>
+        <div className={`${isNew ? 'fl-card' : 'card'} rounded-2xl p-4 space-y-4`}
+          style={isNew ? { background: 'var(--fl-surface)', border: '1px solid var(--fl-border)' } : undefined}>
+          <h3 className="text-base font-bold" style={{ color: isNew ? 'var(--fl-ink)' : 'var(--text)' }}>
             New {CHOMP_KIND_LABELS[kind]} Record
           </h3>
           {text('date', 'Date', { type: 'date' })}
@@ -387,13 +453,25 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                 </>
               ) : text('supplierName', 'Supplier *', { placeholder: 'e.g. Bidfood, Gilmours', hint: 'Add suppliers in Suppliers & Deliveries to get a dropdown next time.' })}
               <div className="space-y-3">
-                <span className="block text-sm font-medium" style={{ color: 'var(--text)' }}>Items</span>
+                <span className={`flex items-center gap-2 ${isNew ? 'fl-label' : 'block text-sm font-medium'}`} style={{ color: isNew ? 'var(--fl-muted)' : 'var(--text)' }}>
+                  Items{isNew && <FlPill tone="neutral">{items.length}</FlPill>}
+                </span>
                 {items.map((item, i) => {
                   const verdict = assessReceivingItem(item);
                   const cat = RECEIVING_CATEGORIES.find((c) => c.value === item.storageClass);
+                  // Display only: lime tick once the item is named, counted,
+                  // condition OK/full and within its temperature limit.
+                  const itemOk = !!item.name.trim() && !!item.quantity.trim()
+                    && (item.condition ?? 'ok') === 'ok' && verdict !== 'fail'
+                    && (verdict === 'pass' || item.storageClass === 'dry' || item.storageClass === 'ambient')
+                    && !(item.expectedQuantity && Number(item.quantity || 0) < Number(item.expectedQuantity));
                   return (
-                  <div key={item.id} className="rounded-xl p-3 space-y-3" style={{ background: 'var(--bg-alt)', border: verdict === 'fail' ? '2px solid #dc2626' : undefined }}>
-                    <div className="flex gap-2">
+                  <div key={item.id} className={`${isNew ? 'fl-card rounded-[18px]' : 'rounded-xl'} p-3 space-y-3`}
+                    style={isNew
+                      ? { background: itemOk ? 'var(--fl-pale-soft)' : 'var(--fl-paper)', border: verdict === 'fail' ? '1.5px solid #dc2626' : '1px solid var(--fl-border)' }
+                      : { background: 'var(--bg-alt)', border: verdict === 'fail' ? '2px solid #dc2626' : undefined }}>
+                    <div className={`flex gap-2 ${isNew ? 'items-center gap-2.5' : ''}`}>
+                      {isNew && <><FlCheckbox checked={itemOk} /><ItemIcon name={item.name} category={item.storageClass} /></>}
                       <input value={item.name} placeholder="Item name *" aria-label={`Item ${i + 1} name`}
                         onChange={(e) => updateItem(item.id, { name: e.target.value })}
                         className={`${inputCls} flex-1 min-w-0`} style={inputStyle} />
@@ -406,32 +484,45 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                       )}
                     </div>
                     <div>
-                      <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>Category</span>
+                      <span className={`block mb-1 ${isNew ? 'fl-label' : 'text-sm font-medium'}`} style={{ color: isNew ? 'var(--fl-muted)' : 'var(--text)' }}>Category</span>
                       <div className="flex flex-wrap gap-2" role="group" aria-label={`Item ${i + 1} category`}>
                         {RECEIVING_CATEGORIES.map((c) => (
                           <button key={c.value} type="button" aria-pressed={item.storageClass === c.value}
                             onClick={() => updateItem(item.id, { storageClass: c.value, tempC: c.value === 'dry' ? null : item.tempC, frozenFirm: c.value === 'frozen' ? item.frozenFirm ?? null : null })}
-                            className="min-h-[44px] px-3 rounded-xl text-sm font-semibold active:scale-95"
-                            style={item.storageClass === c.value
-                              ? { background: 'var(--navy)', color: 'var(--btn-primary-text)' }
-                              : { background: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
+                            className={`min-h-[44px] px-3 text-sm font-semibold active:scale-95 ${isNew ? 'rounded-full' : 'rounded-xl'}`}
+                            style={isNew
+                              ? (item.storageClass === c.value
+                                ? { background: 'var(--fl-lime)', color: '#101410', border: '1px solid var(--fl-lime)' }
+                                : { background: 'var(--fl-surface)', color: 'var(--fl-muted)', border: '1px solid var(--fl-border)' })
+                              : (item.storageClass === c.value
+                                ? { background: 'var(--navy)', color: 'var(--btn-primary-text)' }
+                                : { background: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border)' })}>
                             {c.label} <span style={{ opacity: 0.75 }}>{c.limit}</span>
                           </button>
                         ))}
                       </div>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      <input value={item.batch ?? ''} placeholder="Batch / lot" aria-label={`Item ${i + 1} batch`}
-                        onChange={(e) => updateItem(item.id, { batch: e.target.value })}
-                        className={`${inputCls} col-span-2`} style={inputStyle} />
-                      <input value={item.quantity} placeholder={item.expectedQuantity ? "Received *" : "Qty *"} inputMode="decimal" aria-label={`Item ${i + 1} quantity`}
-                        onChange={(e) => updateItem(item.id, { quantity: e.target.value })}
-                        className={inputCls} style={inputStyle} />
-                      <select value={item.unit ?? 'packs'} aria-label={`Item ${i + 1} unit`}
-                        onChange={(e) => updateItem(item.id, { unit: e.target.value })}
-                        className={inputCls} style={inputStyle}>
-                        {RECEIVING_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-                      </select>
+                      <div className="col-span-2 min-w-0">
+                        {isNew && <span className="fl-label block mb-1" style={{ color: 'var(--fl-muted)' }}>Batch / lot</span>}
+                        <input value={item.batch ?? ''} placeholder="Batch / lot" aria-label={`Item ${i + 1} batch`}
+                          onChange={(e) => updateItem(item.id, { batch: e.target.value })}
+                          className={inputCls} style={inputStyle} />
+                      </div>
+                      <div className="min-w-0">
+                        {isNew && <span className="fl-label block mb-1" style={{ color: 'var(--fl-muted)' }}>{item.expectedQuantity ? 'Received *' : 'Qty *'}</span>}
+                        <input value={item.quantity} placeholder={item.expectedQuantity ? "Received *" : "Qty *"} inputMode="decimal" aria-label={`Item ${i + 1} quantity`}
+                          onChange={(e) => updateItem(item.id, { quantity: e.target.value })}
+                          className={inputCls} style={inputStyle} />
+                      </div>
+                      <div className="min-w-0">
+                        {isNew && <span className="fl-label block mb-1" style={{ color: 'var(--fl-muted)' }}>Unit</span>}
+                        <select value={item.unit ?? 'packs'} aria-label={`Item ${i + 1} unit`}
+                          onChange={(e) => updateItem(item.id, { unit: e.target.value })}
+                          className={inputCls} style={inputStyle}>
+                          {RECEIVING_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                        </select>
+                      </div>
                     </div>
                     {item.expectedQuantity && (
                       <div className="space-y-2">
@@ -440,10 +531,18 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                           {(['ok','short','damaged','missing'] as const).map((c) => (
                             <button key={c} type="button" aria-pressed={(item.condition ?? 'ok') === c}
                               onClick={() => updateItem(item.id, { condition: c, quantity: c === 'missing' ? '0' : item.quantity === '0' ? item.expectedQuantity ?? '' : item.quantity, tempC: c === 'missing' ? null : item.tempC })}
-                              className="min-h-[44px] px-3 rounded-xl text-sm font-semibold capitalize active:scale-95"
-                              style={(item.condition ?? 'ok') === c
-                                ? { background: c === 'ok' ? '#22c55e' : '#b45309', color: '#fff' }
-                                : { background: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
+                              className={`min-h-[44px] px-3 text-sm font-semibold capitalize active:scale-95 ${isNew ? 'rounded-full' : 'rounded-xl'}`}
+                              style={isNew
+                                ? ((item.condition ?? 'ok') === c
+                                  ? (c === 'ok'
+                                    ? { background: 'var(--fl-lime)', color: '#101410', border: '1px solid var(--fl-lime)' }
+                                    : c === 'short'
+                                      ? { background: 'var(--fl-warn-bg)', color: 'var(--fl-warn-text)', border: '1px solid var(--fl-warn-text)' }
+                                      : { background: 'var(--fl-fail-bg)', color: 'var(--fl-fail-text)', border: '1px solid var(--fl-fail-text)' })
+                                  : { background: 'var(--fl-surface)', color: 'var(--fl-muted)', border: '1px solid var(--fl-border)' })
+                                : ((item.condition ?? 'ok') === c
+                                  ? { background: c === 'ok' ? '#22c55e' : '#b45309', color: '#fff' }
+                                  : { background: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border)' })}>
                               {c === 'ok' ? 'OK / full' : c}
                             </button>
                           ))}
@@ -456,7 +555,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                     )}
                     {item.condition !== 'missing' && item.storageClass !== 'dry' && item.storageClass !== 'ambient' && (
                       <div>
-                        <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>
+                        <span className={`block mb-1 ${isNew ? 'fl-label' : 'text-sm font-medium'}`} style={{ color: isNew ? 'var(--fl-muted)' : 'var(--text)' }}>
                           Temperature °C {item.storageClass === 'frozen' ? '(optional)' : '*'} — limit {cat?.limit}
                         </span>
                         <div className="flex flex-wrap gap-2" role="group" aria-label={`Item ${i + 1} temperature picker`}>
@@ -468,10 +567,16 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                               <button key={n} type="button" aria-pressed={selected}
                                 aria-label={`${n} degrees`}
                                 onClick={() => updateItem(item.id, { tempC: n })}
-                                className="min-h-[44px] min-w-[52px] px-2 rounded-xl text-sm font-bold active:scale-95"
-                                style={selected
-                                  ? { background: ok ? '#22c55e' : '#ef4444', color: '#fff' }
-                                  : { background: 'var(--bg-card)', color: ok ? 'var(--navy)' : '#dc2626', border: `1px solid ${ok ? 'var(--border)' : '#fca5a5'}` }}>
+                                className={`min-h-[44px] min-w-[52px] px-2 text-sm font-bold active:scale-95 ${isNew ? 'rounded-full' : 'rounded-xl'}`}
+                                style={isNew
+                                  ? (selected
+                                    ? (ok
+                                      ? { background: 'var(--fl-lime)', color: '#101410', border: '1px solid var(--fl-lime)' }
+                                      : { background: 'var(--fl-fail-bg)', color: 'var(--fl-fail-text)', border: '1px solid var(--fl-fail-text)' })
+                                    : { background: 'var(--fl-surface)', color: ok ? 'var(--fl-lime-deep)' : '#dc2626', border: `1px solid ${ok ? 'var(--fl-border)' : '#fca5a5'}` })
+                                  : (selected
+                                    ? { background: ok ? '#22c55e' : '#ef4444', color: '#fff' }
+                                    : { background: 'var(--bg-card)', color: ok ? 'var(--navy)' : '#dc2626', border: `1px solid ${ok ? 'var(--border)' : '#fca5a5'}` })}>
                                 {n}°
                               </button>
                             );
@@ -490,13 +595,30 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                   );
                 })}
                 <button type="button" onClick={() => setItems([...items, emptyItem()])}
-                  className="btn-outline w-full min-h-[44px] rounded-xl text-sm font-semibold flex items-center justify-center gap-2">
+                  className={`btn-outline w-full min-h-[44px] text-sm font-semibold flex items-center justify-center gap-2 ${isNew ? 'rounded-full' : 'rounded-xl'}`}>
                   <Plus size={16} /> Add item
                 </button>
               </div>
+              {resultCards.length > 0 && (
+                <div className="grid grid-cols-1 min-[430px]:grid-cols-2 sm:grid-cols-3 gap-3" aria-label="Delivery temperature results">
+                  {resultCards.map((card) => (
+                    <div key={card.key} className="fl-card rounded-2xl p-4" style={{ background: 'var(--fl-paper)', border: '1px solid var(--fl-border)' }}>
+                      <p className="fl-label flex items-center gap-1.5" style={{ color: 'var(--fl-muted)' }}>
+                        <card.icon size={14} style={{ color: 'var(--fl-lime-deep)' }} /> {card.label}
+                      </p>
+                      <div className="mt-1.5 flex items-end justify-between gap-2">
+                        <span style={{ color: 'var(--fl-ink)', fontSize: 32, fontWeight: 700, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{card.value}</span>
+                        <FlPill tone={card.tone}>{card.pill}</FlPill>
+                      </div>
+                      <p className="mt-1 text-xs" style={{ color: 'var(--fl-muted)' }}>{card.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
               {deliveryIssues.length > 0 && (
-                <div className="rounded-xl p-3" role="alert" style={{ background: 'rgba(220,38,38,0.08)', border: '1px solid #fca5a5' }}>
-                  <p className="text-sm font-bold flex items-center gap-1.5" style={{ color: '#dc2626' }}>
+                <div className={`${isNew ? 'fl-card rounded-2xl' : 'rounded-xl'} p-3`} role="alert"
+                  style={isNew ? { background: 'var(--fl-fail-bg)', border: '1px solid #fca5a5' } : { background: 'rgba(220,38,38,0.08)', border: '1px solid #fca5a5' }}>
+                  <p className="text-sm font-bold flex items-center gap-1.5" style={{ color: isNew ? 'var(--fl-fail-text)' : '#dc2626' }}>
                     <AlertTriangle size={16} /> Out of limit — {deliveryIssues.join('; ')}
                   </p>
                   <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
@@ -509,15 +631,19 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                 <>
                   {area('problemDetail', 'What was wrong?', deliveryIssues.join('; ') || 'What was wrong?')}
                   <div>
-                    <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>Corrective action * — tap one</span>
+                    <span className={`block mb-1 ${isNew ? 'fl-label' : 'text-sm font-medium'}`} style={{ color: isNew ? 'var(--fl-muted)' : 'var(--text)' }}>Corrective action * — tap one</span>
                     <div className="flex flex-wrap gap-2">
                       {RECEIVING_CORRECTIVE_ACTIONS.map((a) => (
                         <button key={a} type="button" aria-pressed={val('correctiveAction') === a}
                           onClick={() => set('correctiveAction', a)}
-                          className="min-h-[44px] px-3 rounded-xl text-sm font-semibold active:scale-95"
-                          style={val('correctiveAction') === a
-                            ? { background: '#b45309', color: '#fff' }
-                            : { background: 'var(--bg-alt)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
+                          className={`min-h-[44px] px-3 text-sm font-semibold active:scale-95 ${isNew ? 'rounded-full' : 'rounded-xl'}`}
+                          style={isNew
+                            ? (val('correctiveAction') === a
+                              ? { background: 'var(--fl-warn-bg)', color: 'var(--fl-warn-text)', border: '1px solid var(--fl-warn-text)' }
+                              : { background: 'var(--fl-surface)', color: 'var(--fl-muted)', border: '1px solid var(--fl-border)' })
+                            : (val('correctiveAction') === a
+                              ? { background: '#b45309', color: '#fff' }
+                              : { background: 'var(--bg-alt)', color: 'var(--text-muted)', border: '1px solid var(--border)' })}>
                           {a}
                         </button>
                       ))}
@@ -527,7 +653,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                 </>
               )}
               <div>
-                <span className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>
+                <span className={`block mb-1 ${isNew ? 'fl-label' : 'text-sm font-medium'}`} style={{ color: isNew ? 'var(--fl-muted)' : 'var(--text)' }}>
                   Photo evidence {anythingWrong ? '* (required — anything wrong / out of limit)' : '(optional)'}
                 </span>
                 {photo ? (
@@ -542,7 +668,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                   </div>
                 ) : (
                   <button type="button" onClick={() => photoRef.current?.click()}
-                    className="btn-outline w-full min-h-[44px] rounded-xl text-sm font-semibold flex items-center justify-center gap-2">
+                    className={`btn-outline w-full min-h-[44px] text-sm font-semibold flex items-center justify-center gap-2 ${isNew ? 'rounded-full' : 'rounded-xl'}`}>
                     <Camera size={16} /> Take / choose photo
                   </button>
                 )}
@@ -688,7 +814,8 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
           )}
 
           {errors.length > 0 && (
-            <div className="rounded-xl p-3 space-y-1" role="alert" style={{ background: 'var(--bg-alt)' }}>
+            <div className={`${isNew ? 'fl-card rounded-2xl' : 'rounded-xl'} p-3 space-y-1`} role="alert"
+              style={isNew ? { background: 'var(--fl-fail-bg)', border: '1px solid #fca5a5' } : { background: 'var(--bg-alt)' }}>
               {errors.map((e) => (
                 <p key={e} className="flex items-center gap-1.5 text-sm" style={{ color: '#dc2626' }}>
                   <AlertTriangle size={14} className="shrink-0" /> <span className="min-w-0 break-words">{e}</span>
@@ -697,28 +824,31 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
             </div>
           )}
           {savedMsg && (
-            <p className="flex items-center gap-1.5 text-sm font-medium" role="status" style={{ color: 'var(--navy)' }}>
-              <CheckCircle2 size={16} /> {savedMsg}
+            <p className="flex items-center gap-1.5 text-sm font-medium" role="status" style={{ color: isNew ? 'var(--fl-lime-deep)' : 'var(--navy)' }}>
+              {isNew ? <FlPill tone="pass">Saved</FlPill> : <CheckCircle2 size={16} />} {savedMsg}
             </p>
           )}
           <button type="button" onClick={handleSave}
-            className="btn-primary w-full min-h-[44px] rounded-xl text-sm font-semibold">
+            className={`btn-primary w-full ${isNew ? 'min-h-[56px] rounded-full text-[15px] font-bold' : 'min-h-[44px] rounded-xl text-sm font-semibold'}`}
+            style={isNew ? { background: 'var(--fl-lime)', color: '#101410', border: 'none' } : undefined}>
             Save {CHOMP_KIND_LABELS[kind]} record
           </button>
         </div>
       </Reveal>
 
       <div className="space-y-3">
-        <h3 className="text-base font-bold" style={{ color: 'var(--text)' }}>
+        <h3 className="text-base font-bold" style={{ color: isNew ? 'var(--fl-ink)' : 'var(--text)' }}>
           {CHOMP_KIND_LABELS[kind]} history ({records.length})
         </h3>
         {records.length === 0 && (
-          <div className="card rounded-2xl p-8 text-center">
+          <div className={`${isNew ? 'fl-card' : 'card'} rounded-2xl p-8 text-center`}
+            style={isNew ? { background: 'var(--fl-surface)', border: '1px solid var(--fl-border)' } : undefined}>
             <p className="text-sm" style={{ color: 'var(--text-faint)' }}>No records yet</p>
           </div>
         )}
         {records.map((r) => (
-          <div key={r.id} className="card rounded-2xl p-4 flex items-start justify-between gap-3">
+          <div key={r.id} className={`${isNew ? 'fl-card' : 'card'} rounded-2xl p-4 flex items-start justify-between gap-3`}
+            style={isNew ? { background: 'var(--fl-surface)', border: '1px solid var(--fl-border)' } : undefined}>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold break-words" style={{ color: 'var(--text)' }}>{summariseRecord(kind, r)}</p>
               <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>

@@ -9,6 +9,7 @@ import { toast } from '../lib/toast';
 import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 import { STORAGE_KEYS } from '../lib/storageKeys';
+import { useNewDesign } from './ItemIcon';
 import {
   DOCUMENT_FOLDERS, PHOTO_REQUIREMENT_LABELS, PHOTO_REQUIREMENTS,
   TASK_CATEGORIES, TASK_SEGMENTS, WEEKDAY_LABELS,
@@ -120,6 +121,7 @@ function deleteAdminItem<T extends { id: string }>(recorder: string, opts: {
 }
 
 export default function AdminRecords({ recorder = 'Manager' }: { recorder?: string }) {
+  const isNew = useNewDesign();
   const [section, setSection] = useState<Section>('suppliers');
 
   const suppliers = useMemo(() => load<ExistingSupplier[]>(STORAGE_KEYS.suppliers, []), []);
@@ -144,7 +146,7 @@ export default function AdminRecords({ recorder = 'Manager' }: { recorder?: stri
   ];
 
   return (
-    <div className="space-y-4 content-area px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] min-h-dvh min-w-0" style={{ background: 'var(--bg-alt)' }}>
+    <div className="space-y-4 content-area px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] min-h-dvh min-w-0" style={{ background: isNew ? 'var(--fl-paper)' : 'var(--bg-alt)' }}>
       <div className="section-header flex items-center gap-2">
         <Building2 className="w-5 h-5" style={{ color: 'var(--navy)' }} />
         Admin
@@ -154,7 +156,7 @@ export default function AdminRecords({ recorder = 'Manager' }: { recorder?: stri
         {sections.map((s) => (
           <button key={s.key} type="button" role="tab" aria-selected={section === s.key}
             onClick={() => setSection(s.key)}
-            className={`min-h-[44px] max-w-full px-3 rounded-xl font-medium text-sm flex items-center gap-1.5 ${section === s.key ? 'btn-primary' : 'btn-outline'}`}>
+            className={`min-h-[44px] max-w-full px-3 ${isNew ? 'rounded-full' : 'rounded-xl'} font-medium text-sm flex items-center gap-1.5 ${section === s.key ? 'btn-primary' : 'btn-outline'}`}>
             {s.icon} {s.label}
           </button>
         ))}
