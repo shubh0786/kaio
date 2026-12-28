@@ -112,6 +112,26 @@ export function seedDemoVenue(now = new Date()): void {
     { id: 'demo-s-2', name: 'Alex Demo', position: 'Barista', startDate: '', email: '', phone: '' },
     { id: 'demo-s-3', name: 'Sam Demo', position: 'Chef', startDate: '', email: '', phone: '' },
   ]);
+  // Demo training assignments + equipment register so those screens and
+  // the weekly summary have something real to show (snapshot/restore
+  // covers every kaio- key, including these two stores).
+  const day = (offset: number) => format(new Date(now.getTime() + offset * 86400000), 'yyyy-MM-dd');
+  save('kaio-chomp-training-assignments', [
+    { id: 'demo-assign-1', staffId: 'demo-s-2', topic: 'Food allergen management', assignedBy: 'Demo Staff', assignedAt: now.toISOString(), dueDate: day(-2), status: 'pending', sourceTrainingId: '', completedAt: '', completedBy: '', trainingId: '' },
+    { id: 'demo-assign-2', staffId: 'demo-s-3', topic: 'Cooling and freezing', assignedBy: 'Demo Staff', assignedAt: now.toISOString(), dueDate: day(3), status: 'pending', sourceTrainingId: '', completedAt: '', completedBy: '', trainingId: '' },
+    { id: 'demo-assign-3', staffId: 'demo-s-2', topic: 'Personal hygiene', assignedBy: 'Demo Staff', assignedAt: now.toISOString(), dueDate: day(-1), status: 'done', sourceTrainingId: '', completedAt: now.toISOString(), completedBy: 'Demo Staff', trainingId: 'demo-training-1' },
+  ]);
+  save(STORAGE_KEYS.trainingRecords, [
+    { id: 'demo-training-1', staffId: 'demo-s-2', staffName: 'Alex Demo', topic: 'Personal hygiene', employeeSigned: 'Alex Demo', supervisorSigned: '', date: yesterday, competent: true },
+  ]);
+  save('kaio-chomp-training-reviews', [
+    { trainingId: 'demo-training-1', status: 'pending', verifiedBy: '', verifiedAt: '', reassignedToStaffId: '', note: '' },
+  ]);
+  save(STORAGE_KEYS.equipment, [
+    { id: 'demo-equip-1', name: 'Walk-in chiller', kind: 'Fridge', location: 'Kitchen', status: 'In use', serviceDueDate: day(-5), notes: '', serviceLog: [] },
+    { id: 'demo-equip-2', name: 'Probe thermometer', kind: 'Thermometer', location: 'Pass', status: 'In use', serviceDueDate: day(12), notes: 'Calibration due', serviceLog: [{ id: 'demo-svc-1', date: day(-80), by: 'Demo Staff', notes: 'Calibrated against ice water', nextDueDate: day(12) }] },
+    { id: 'demo-equip-3', name: 'Deck oven', kind: 'Oven', location: 'Bakery corner', status: 'In use', serviceDueDate: day(90), notes: '', serviceLog: [] },
+  ]);
   saveStr(STORAGE_KEYS.venueTitle, DEMO_VENUE_NAME);
   saveStr(STORAGE_KEYS.recorder, 'Demo Staff');
   saveStr(STORAGE_KEYS.setupComplete, '1');

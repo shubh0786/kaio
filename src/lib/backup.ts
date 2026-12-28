@@ -185,6 +185,7 @@ const RECORD_LIST_KEYS: ReadonlySet<string> = new Set([
   'kaio-chomp-training-assignments',
   'kaio-chomp-task-templates',
   'kaio-ask-unanswered',
+  STORAGE_KEYS.equipment,
 ]);
 
 // Known keys that must hold a JSON object.
@@ -572,7 +573,7 @@ export function validateBackup(data: unknown): ValidatedBackup {
 
 const CATEGORY_BY_KEY: [string, ReadonlySet<string> | ((key: string) => boolean)][] = [
   ['Temperatures', new Set([STORAGE_KEYS.tempUnits, STORAGE_KEYS.tempRecords, STORAGE_KEYS.tempNotes, STORAGE_KEYS.tempScreen, STORAGE_KEYS.unitWalkOrder])],
-  ['Diary, cleaning & maintenance', new Set([STORAGE_KEYS.diaryChecks, STORAGE_KEYS.cleaningLog, STORAGE_KEYS.maintenanceLog, STORAGE_KEYS.diaryMoves, STORAGE_KEYS.kitchenTasks, STORAGE_KEYS.missedTasks, STORAGE_KEYS.taskConfig, STORAGE_KEYS.guidedSnooze, 'kaio-cleaning-map', 'kaio-escalation-acks'])],
+  ['Diary, cleaning & maintenance', new Set([STORAGE_KEYS.diaryChecks, STORAGE_KEYS.cleaningLog, STORAGE_KEYS.maintenanceLog, STORAGE_KEYS.equipment, STORAGE_KEYS.diaryMoves, STORAGE_KEYS.kitchenTasks, STORAGE_KEYS.missedTasks, STORAGE_KEYS.taskConfig, STORAGE_KEYS.guidedSnooze, 'kaio-cleaning-map', 'kaio-escalation-acks'])],
   ['Staff, training & sickness', new Set([STORAGE_KEYS.staffList, STORAGE_KEYS.trainingRecords, STORAGE_KEYS.quizRecords, STORAGE_KEYS.sicknessLog, 'kaio-chomp-team-access', 'kaio-chomp-training-reviews', 'kaio-chomp-training-assignments'])],
   ['Suppliers, deliveries & customers', new Set([STORAGE_KEYS.suppliers, STORAGE_KEYS.deliveries, STORAGE_KEYS.complaints, STORAGE_KEYS.incidents, 'kaio-chomp-supplier-extras', 'kaio-chomp-receivers', 'kaio-supplier-orders-v1'])],
   ['Menu, allergens & cooking', new Set([STORAGE_KEYS.menuItems, STORAGE_KEYS.allergens, STORAGE_KEYS.outsourcedProducts, STORAGE_KEYS.cookingMethods, STORAGE_KEYS.weeklyCookingChecks, STORAGE_KEYS.coolingMethods, STORAGE_KEYS.weeklyCoolingChecks, 'kaio-ask-unanswered', ASK_LANGUAGE_KEY])],

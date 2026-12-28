@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { load, save } from '../lib/storage';
-import { Plus, Trash2, Users, BookOpen, Thermometer, ChevronRight, Grid, FileDown, Check, X, Star, GraduationCap } from 'lucide-react';
+import { Plus, Trash2, Users, BookOpen, Thermometer, ChevronRight, Grid, FileDown, Check, X, Star, GraduationCap, ClipboardList } from 'lucide-react';
 import { format } from 'date-fns';
 import { loadPdfTools, addPdfTitle, TABLE_HEAD_STYLE, lastAutoTableY } from '../lib/exportPdf';
 import { STORAGE_KEYS } from '../lib/storageKeys';
@@ -9,6 +9,7 @@ import { appendAudit } from '../lib/auditTrail';
 import { hasPinFor, pinSessionSignOff, removeStaffPin, unsignedSignOff } from '../lib/pinAuth';
 import { toast } from '../lib/toast';
 import TrainingQuizzes, { WorkReadyCard } from './TrainingQuizzes';
+import TrainingAssignments from './TrainingAssignments';
 import type { QuizAttempt } from '../lib/trainingQuizzes';
 import { useSheetA11y } from './useSheetA11y';
 
@@ -57,7 +58,7 @@ interface SicknessRecord {
   actionTaken: string;
 }
 
-type Tab = 'staff' | 'training' | 'quizzes' | 'sickness' | 'matrix';
+type Tab = 'staff' | 'assignments' | 'training' | 'quizzes' | 'sickness' | 'matrix';
 
 const STAFF_KEY = STORAGE_KEYS.staffList;
 const TRAINING_KEY = STORAGE_KEYS.trainingRecords;
@@ -74,7 +75,15 @@ export default function StaffTraining({
   onLeaveAudit?: () => void;
   venueTitle?: string;
 }) {
-  const [tab, setTab] = useState<Tab>('staff');
+  const [tab, setTab] = useState<Tab>(() => {
+    // Today cards deep-link here via a one-shot session flag.
+    try {
+      if (sessionStorage.getItem('kaio-open-staff-tab') === 'assignments') {
+        return 'assignments';
+      }
+    } catch { /* session storage unavailable */ }
+    return 'staff';
+  });
   const [staff, setStaff] = useState<StaffMember[]>(() => load(STAFF_KEY, []));
   const [training, setTraining] = useState<TrainingRecord[]>(() => {
     const raw = load<TrainingRecord[]>(TRAINING_KEY, []);
@@ -272,6 +281,7 @@ export default function StaffTraining({
 
   const tabs: { key: Tab; label: string; icon: React.ReactNode }[] = [
     { key: 'staff', label: 'Staff', icon: <Users size={16} /> },
+    { key: 'assignments', label: 'Assignments', icon: <ClipboardList size={16} /> },
     { key: 'training', label: 'Training', icon: <BookOpen size={16} /> },
     { key: 'quizzes', label: 'Quizzes', icon: <GraduationCap size={16} /> },
     { key: 'sickness', label: 'Sickness', icon: <Thermometer size={16} /> },
@@ -401,7 +411,7 @@ export default function StaffTraining({
         {tabs.map((t) => (
           <button
             key={t.key}
-            onClick={() => setTab(t.key)}
+            onClick={() => { try { sessionStorage.removeItem('kaio-open-staff-tab'); } catch { /* ignore */ } setTab(t.key); }}
             className={`flex-1 min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-1 py-2.5 sm:py-3 rounded-xl text-[11px] sm:text-sm font-semibold transition-all ${
               tab === t.key ? 'shadow-md' : ''
             }`}
@@ -436,6 +446,13 @@ export default function StaffTraining({
             </div>
           ))}
         </div>
+      )}
+
+      {tab === 'assignments' && (
+        <TrainingAssignments
+          staff={staff} training={training} recorder={recorder}
+          onTrainingChange={(next) => { setTraining(next); save(TRAINING_KEY, next); }}
+        />
       )}
 
       {tab === 'training' && (
@@ -549,7 +566,7 @@ export default function StaffTraining({
         </div>
       )}
 
-      {tab !== 'matrix' && tab !== 'quizzes' && (
+      {tab !== 'matrix' && tab !== 'quizzes' && tab !== 'assignments' && (
         <button onClick={openSheet} className="fab" aria-label="Add new record">
           <Plus size={26} />
         </button>
@@ -615,7 +632,14 @@ export default function StaffTraining({
                 </>
               )}
 
-              {tab === 'training' && (
+              {tab === 'assignments' && (
+        <TrainingAssignments
+          staff={staff} training={training} recorder={recorder}
+          onTrainingChange={(next) => { setTraining(next); save(TRAINING_KEY, next); }}
+        />
+      )}
+
+      {tab === 'training' && (
                 <>
                   <div>
                     <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>Staff Member</label>

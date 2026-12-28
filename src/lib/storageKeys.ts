@@ -64,6 +64,7 @@ export const STORAGE_KEYS = {
   opsStock: 'kaio-ops-stock-v1',
   opsLabels: 'kaio-ops-labels-v1',
   opsWaste: 'kaio-ops-waste-v1',
+  equipment: 'kaio-equipment-v1',
 } as const;
 
 export function isKaioStorageKey(key: string): boolean {

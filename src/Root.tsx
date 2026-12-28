@@ -15,8 +15,7 @@ import { setDefaultUndoNotifier, toastNotifier } from './lib/undoDelete';
 // notifier (e.g. HMR) is harmless.
 setDefaultUndoNotifier(toastNotifier(toast.info));
 
-const LandingPage = lazy(() => import('./components/LandingPage'));
-const BetaLanding = __KAIO_BETA__ ? lazy(() => import('./components/BetaLanding')) : null;
+const BetaLanding = lazy(() => import('./components/BetaLanding'));
 const App = lazy(() => import('./App'));
 const CustomerAskView = lazy(() => import('./components/AskKaio').then((m) => ({ default: m.CustomerAskView })));
 const VerifierView = lazy(() => import('./components/VerifierShare').then((m) => ({ default: m.VerifierView })));
@@ -100,7 +99,7 @@ export default function Root() {
   return (
     <>
       <Suspense fallback={<RouteLoader />}>
-        {__KAIO_BETA__ && compareView && DesignCompare ? <DesignCompare /> : verifierView ? <VerifierView /> : customerAsk ? <CustomerAskView /> : route === 'app' ? <App /> : __KAIO_BETA__ && BetaLanding ? <BetaLanding onEnterApp={enterApp} /> : <LandingPage onEnterApp={enterApp} />}
+        {__KAIO_BETA__ && compareView && DesignCompare ? <DesignCompare /> : verifierView ? <VerifierView /> : customerAsk ? <CustomerAskView /> : route === 'app' ? <App /> : <BetaLanding onEnterApp={enterApp} />}
       </Suspense>
       {/* Siblings of the route Suspense so they show over every route and
           full-screen overlay. BetaBadge renders nothing in live builds. */}

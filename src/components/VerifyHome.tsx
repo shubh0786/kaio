@@ -9,6 +9,7 @@ import { gatherPack, exportVerificationPdf, type VerificationPack } from '../lib
 import { CertificatesCard } from './Phase2Alerts';
 import { AuditTrailCard, VerifierScoreCard } from './Phase3Cards';
 import { VerifierShareCard } from './VerifierShare';
+import WeeklyDigestCard from './WeeklyDigestCard';
 import type { Tab } from '../lib/nav';
 import { Reveal, AnimatedNumber } from './motion';
 import ItemIcon, { FL, FlPill, useNewDesign } from './ItemIcon';
@@ -51,6 +52,8 @@ export default function VerifyHome({ onOpen }: { onOpen?: (tab: Tab) => void }) 
       <p className="text-sm mb-5 break-words" style={{ color: isNew ? FL.muted : 'var(--text-muted)' }}>Audit-ready export for an MPI or council verifier visit.</p>
 
       <Reveal index={0}><VerifierScoreCard onOpen={onOpen} /></Reveal>
+
+      <Reveal index={1}><WeeklyDigestCard /></Reveal>
 
       <Reveal index={1}><CertificatesCard /></Reveal>
 

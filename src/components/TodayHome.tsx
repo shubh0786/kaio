@@ -3,7 +3,7 @@ import { format } from 'date-fns';
 import {
   ListChecks, Thermometer, ArrowRight, CloudUpload, CalendarOff, Play,
   Bell, MapPin, CalendarDays, Check, Clock, ShieldCheck, ShieldAlert,
-  TrendingUp, ChevronRight, CalendarClock, Truck,
+  TrendingUp, ChevronRight, CalendarClock, Truck, GraduationCap, Wrench,
 } from 'lucide-react';
 import { buildTodayTasks, computeCompliance } from '../lib/todayTasks';
 import type { Tab } from '../lib/nav';
@@ -26,6 +26,8 @@ import { expiryAlerts, loadCertificates } from '../lib/expiry';
 import { listCorrectiveActions } from '../lib/correctiveActions';
 import ExceptionBoard from './ExceptionBoard';
 import EscalationCard from './EscalationCard';
+import { assignmentCounts, loadTrainingAssignments } from '../lib/chompAdmin';
+import { equipmentCounts, loadEquipment } from '../lib/equipment';
 import { BetaOdometer } from './BetaTransitions';
 
 /**
@@ -147,6 +149,8 @@ export default function TodayHome({
   const verifier = gatherVerifierScore(today);
   const expiry = expiryAlerts(loadCertificates(), today);
   const bellCount = c.overdue + expiry.length;
+  const trainingDue = assignmentCounts(loadTrainingAssignments(), today);
+  const equipmentDue = equipmentCounts(loadEquipment(), today);
   const staff = load<{ id: string; name: string }[]>(STORAGE_KEYS.staffList, [])
     .filter((s) => s?.name?.trim());
   const training = load<{ staffId?: string; staffName?: string; competent?: boolean }[]>(
@@ -212,6 +216,48 @@ export default function TodayHome({
    * deleted or reordered by the flat-lime layout — it sits below the fold. */
   const belowFold = (
     <>
+      {/* Training assignments + equipment service: due/overdue at a glance */}
+      <div className="grid grid-cols-1 min-[560px]:grid-cols-2 gap-3 mb-4">
+        <button type="button"
+          onClick={() => { try { sessionStorage.setItem('kaio-open-staff-tab', 'assignments'); } catch { /* ignore */ } onOpen('staff'); }}
+          className="fl-card w-full min-h-[72px] p-4 flex items-center gap-3.5 text-left focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+          style={flCard} aria-label={`Training assignments: ${trainingDue.pending} pending, ${trainingDue.overdue} overdue, ${trainingDue.dueSoon} due within 7 days`}>
+          <span className="grid shrink-0 place-items-center" aria-hidden="true"
+            style={{ width: 48, height: 48, borderRadius: 14, background: trainingDue.overdue > 0 ? FL.failBg : FL.lime, color: trainingDue.overdue > 0 ? FL.failText : '#101410' }}>
+            <GraduationCap size={24} strokeWidth={2} />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-[17px] font-extrabold leading-tight" style={{ color: FL.ink }}>Training assignments</span>
+            <span className="block text-[13px] leading-snug mt-0.5" style={{ color: FL.muted }}>
+              {trainingDue.pending === 0
+                ? 'Nothing pending — assign a topic'
+                : `${trainingDue.pending} pending${trainingDue.overdue ? ` · ${trainingDue.overdue} overdue` : ''}${trainingDue.dueSoon ? ` · ${trainingDue.dueSoon} due within 7 days` : ''}`}
+            </span>
+          </span>
+          <ChevronRight size={18} className="shrink-0" style={{ color: FL.deep }} />
+        </button>
+        <button type="button"
+          onClick={() => { try { sessionStorage.setItem('kaio-open-admin-section', 'equipment'); } catch { /* ignore */ } onOpen('admin'); }}
+          className="fl-card w-full min-h-[72px] p-4 flex items-center gap-3.5 text-left focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+          style={flCard} aria-label={`Equipment service: ${equipmentDue.overdue} overdue, ${equipmentDue.dueSoon} due within 30 days`}>
+          <span className="grid shrink-0 place-items-center" aria-hidden="true"
+            style={{ width: 48, height: 48, borderRadius: 14, background: equipmentDue.overdue > 0 ? FL.failBg : FL.lime, color: equipmentDue.overdue > 0 ? FL.failText : '#101410' }}>
+            <Wrench size={24} strokeWidth={2} />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-[17px] font-extrabold leading-tight" style={{ color: FL.ink }}>Equipment service</span>
+            <span className="block text-[13px] leading-snug mt-0.5" style={{ color: FL.muted }}>
+              {equipmentDue.total === 0
+                ? 'No equipment registered yet'
+                : equipmentDue.overdue === 0 && equipmentDue.dueSoon === 0
+                  ? 'All service dates in date'
+                  : `${equipmentDue.overdue} overdue · ${equipmentDue.dueSoon} due within 30 days`}
+            </span>
+          </span>
+          <ChevronRight size={18} className="shrink-0" style={{ color: FL.deep }} />
+        </button>
+      </div>
+
       <div className="mb-4 min-w-0 max-w-full"><ExceptionBoard /></div>
       <div className="mb-4 min-w-0 max-w-full"><EscalationCard onOpen={onOpen} /></div>
 

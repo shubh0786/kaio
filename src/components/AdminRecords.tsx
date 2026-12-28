@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle, Building2, CalendarOff, CheckCircle2, ClipboardList,
-  FolderOpen, Plus, Trash2, Truck, Users,
+  FolderOpen, Plus, Trash2, Truck, Users, Wrench,
 } from 'lucide-react';
 import { load } from '../lib/storage';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
@@ -10,6 +10,7 @@ import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { useNewDesign } from './ItemIcon';
+import EquipmentRegister from './EquipmentRegister';
 import {
   DOCUMENT_FOLDERS, PHOTO_REQUIREMENT_LABELS, PHOTO_REQUIREMENTS,
   TASK_CATEGORIES, TASK_SEGMENTS, WEEKDAY_LABELS,
@@ -41,7 +42,7 @@ interface ExistingSupplier { id: string; name: string; [key: string]: unknown }
 interface ExistingStaff { id: string; name: string; position?: string }
 interface ExistingTraining { id: string; staffId: string; staffName: string; topic: string; date: string; competent?: boolean }
 
-type Section = 'suppliers' | 'documents' | 'closed' | 'team' | 'tasks';
+type Section = 'suppliers' | 'documents' | 'closed' | 'team' | 'tasks' | 'equipment';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const uid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `id-${Date.now()}-${Math.random()}`);
@@ -122,7 +123,15 @@ function deleteAdminItem<T extends { id: string }>(recorder: string, opts: {
 
 export default function AdminRecords({ recorder = 'Manager' }: { recorder?: string }) {
   const isNew = useNewDesign();
-  const [section, setSection] = useState<Section>('suppliers');
+  const [section, setSection] = useState<Section>(() => {
+    // Today cards deep-link here via a one-shot session flag.
+    try {
+      if (sessionStorage.getItem('kaio-open-admin-section') === 'equipment') {
+        return 'equipment';
+      }
+    } catch { /* session storage unavailable */ }
+    return 'suppliers';
+  });
 
   const suppliers = useMemo(() => load<ExistingSupplier[]>(STORAGE_KEYS.suppliers, []), []);
   const staff = useMemo(() => load<ExistingStaff[]>(STORAGE_KEYS.staffList, []), []);
@@ -143,6 +152,7 @@ export default function AdminRecords({ recorder = 'Manager' }: { recorder?: stri
     { key: 'closed', label: 'Closed days', icon: <CalendarOff size={15} /> },
     { key: 'team', label: 'Team', icon: <Users size={15} /> },
     { key: 'tasks', label: 'Tasks', icon: <ClipboardList size={15} /> },
+    { key: 'equipment', label: 'Equipment', icon: <Wrench size={15} /> },
   ];
 
   return (
@@ -155,7 +165,7 @@ export default function AdminRecords({ recorder = 'Manager' }: { recorder?: stri
       <div className="flex gap-2 flex-wrap" role="tablist" aria-label="Admin sections">
         {sections.map((s) => (
           <button key={s.key} type="button" role="tab" aria-selected={section === s.key}
-            onClick={() => setSection(s.key)}
+            onClick={() => { try { sessionStorage.removeItem('kaio-open-admin-section'); } catch { /* ignore */ } setSection(s.key); }}
             className={`min-h-[44px] max-w-full px-3 ${isNew ? 'rounded-full' : 'rounded-xl'} font-medium text-sm flex items-center gap-1.5 ${section === s.key ? 'btn-primary' : 'btn-outline'}`}>
             {s.icon} {s.label}
           </button>
@@ -187,6 +197,7 @@ export default function AdminRecords({ recorder = 'Manager' }: { recorder?: stri
           onAssignments={(next) => { setAssignments(next); saveTrainingAssignments(next); }}
         />
       )}
+      {section === 'equipment' && <EquipmentRegister recorder={recorder} />}
       {section === 'tasks' && (
         <TasksSection recorder={recorder} templates={templates}
           onChange={(next) => { setTemplates(next); saveTaskTemplates(next); }} />

@@ -390,6 +390,11 @@ export interface TrainingAssignment {
   status: 'pending' | 'done';
   /** Training record this assignment came from, when created by reassign. */
   sourceTrainingId: string;
+  /** ISO timestamp when marked complete ('' while pending). */
+  completedAt: string;
+  completedBy: string;
+  /** Training record created/updated on completion (pending verification). */
+  trainingId: string;
 }
 
 export function sanitizeTrainingReviews(raw: unknown): TrainingReview[] {
@@ -416,6 +421,8 @@ export function sanitizeTrainingAssignments(raw: unknown): TrainingAssignment[] 
       dueDate: isDateString(r.dueDate) ? (r.dueDate as string) : '',
       status: r.status === 'done' ? 'done' : 'pending',
       sourceTrainingId: str(r.sourceTrainingId),
+      completedAt: str(r.completedAt), completedBy: str(r.completedBy),
+      trainingId: str(r.trainingId),
     }));
 }
 
@@ -465,6 +472,7 @@ export function reassignTraining(
     assignedBy: input.assignedBy.trim(), assignedAt: input.nowIso,
     dueDate: input.dueDate && isDateString(input.dueDate) ? input.dueDate : '',
     status: 'pending', sourceTrainingId: input.trainingId,
+    completedAt: '', completedBy: '', trainingId: '',
   };
   return {
     reviews: [...reviews.filter((r) => r.trainingId !== input.trainingId), review],
@@ -474,6 +482,77 @@ export function reassignTraining(
 
 export function pendingAssignmentsFor(list: TrainingAssignment[], staffId: string): TrainingAssignment[] {
   return list.filter((a) => a.staffId === staffId && a.status === 'pending');
+}
+
+/** Due-soon window for training assignments (days, inclusive). */
+export const ASSIGNMENT_DUE_SOON_DAYS = 7;
+
+export type AssignmentState = 'overdue' | 'due-soon' | 'pending' | 'done';
+
+export function assignmentState(a: TrainingAssignment, today: string): AssignmentState {
+  if (a.status === 'done') return 'done';
+  if (!a.dueDate) return 'pending';
+  const days = daysUntil(a.dueDate, today);
+  if (days < 0) return 'overdue';
+  if (days <= ASSIGNMENT_DUE_SOON_DAYS) return 'due-soon';
+  return 'pending';
+}
+
+export interface AssignmentCounts { pending: number; overdue: number; dueSoon: number; done: number }
+
+export function assignmentCounts(list: TrainingAssignment[], today: string): AssignmentCounts {
+  const counts: AssignmentCounts = { pending: 0, overdue: 0, dueSoon: 0, done: 0 };
+  for (const a of list) {
+    const state = assignmentState(a, today);
+    if (state === 'done') counts.done++;
+    else {
+      counts.pending++;
+      if (state === 'overdue') counts.overdue++;
+      if (state === 'due-soon') counts.dueSoon++;
+    }
+  }
+  return counts;
+}
+
+/** Pending assignments, most urgent first (overdue, then due date, no-date last). */
+export function sortedPendingAssignments(list: TrainingAssignment[], today: string): TrainingAssignment[] {
+  const rank = (a: TrainingAssignment) => {
+    const state = assignmentState(a, today);
+    return state === 'overdue' ? 0 : state === 'due-soon' ? 1 : 2;
+  };
+  return list
+    .filter((a) => a.status === 'pending')
+    .sort((x, y) => rank(x) - rank(y)
+      || (x.dueDate || '9999-12-31').localeCompare(y.dueDate || '9999-12-31')
+      || x.topic.localeCompare(y.topic));
+}
+
+/** Create a direct assignment. Pure; throws a user-ready message on bad input. */
+export function createAssignment(input: {
+  id: string; staffId: string; topic: string; assignedBy: string;
+  nowIso: string; dueDate?: string;
+}): TrainingAssignment {
+  if (!input.staffId) throw new Error('Choose a staff member first.');
+  if (!input.topic.trim()) throw new Error('Choose a training topic first.');
+  if (input.dueDate && !isDateString(input.dueDate)) {
+    throw new Error('Due date must be a real date in dd/mm/yyyy format.');
+  }
+  return {
+    id: input.id, staffId: input.staffId, topic: input.topic.trim(),
+    assignedBy: input.assignedBy.trim(), assignedAt: input.nowIso,
+    dueDate: input.dueDate ?? '', status: 'pending', sourceTrainingId: '',
+    completedAt: '', completedBy: '', trainingId: '',
+  };
+}
+
+/** Mark an assignment complete and link its training record. Pure. */
+export function completeAssignment(
+  list: TrainingAssignment[], id: string,
+  input: { completedBy: string; nowIso: string; trainingId: string },
+): TrainingAssignment[] {
+  return list.map((a) => (a.id === id && a.status === 'pending'
+    ? { ...a, status: 'done' as const, completedAt: input.nowIso, completedBy: input.completedBy.trim(), trainingId: input.trainingId }
+    : a));
 }
 
 /* ------------------------------------------------------------------ */
