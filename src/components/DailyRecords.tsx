@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import {
-  AlertTriangle, Camera, CheckCircle2, ClipboardList, Flame, Plus, Snowflake,
-  Thermometer, Trash2, X,
+  AlertTriangle, ArrowRight, Camera, CheckCircle2, ChevronDown, ClipboardList, Flame, Plus,
+  ShieldCheck, Snowflake, Thermometer, Trash2, Truck, X,
 } from 'lucide-react';
-import ItemIcon, { FlCheckbox, FlPill, useNewDesign } from './ItemIcon';
+import ItemIcon, { FlCheckbox, FlPill, itemIconFor, useNewDesign } from './ItemIcon';
 import { load, save } from '../lib/storage';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
@@ -51,7 +51,7 @@ function Field({ label, children, hint }: { label: string; children: React.React
 const inputCls = 'glass-input w-full min-w-0 max-w-full min-h-[44px] px-3 sm:px-4 rounded-xl text-base sm:text-sm';
 const inputStyle = { color: 'var(--text)' } as const;
 
-function YesNo({ label, value, onChange }: { label: string; value: boolean | null; onChange: (v: boolean) => void }) {
+function YesNo({ label, value, onChange, yesIsGood = false }: { label: string; value: boolean | null; onChange: (v: boolean) => void; yesIsGood?: boolean }) {
   const isNew = useNewDesign();
   return (
     <div>
@@ -66,9 +66,9 @@ function YesNo({ label, value, onChange }: { label: string; value: boolean | nul
             className={`flex-1 min-h-[44px] text-sm font-semibold transition-all active:scale-95 ${isNew ? 'rounded-full' : 'rounded-xl'}`}
             style={isNew
               ? (value === v
-                ? (v
-                  ? { background: 'var(--fl-warn-bg)', color: 'var(--fl-warn-text)', border: '1px solid var(--fl-warn-text)' }
-                  : { background: 'var(--fl-lime)', color: '#101410', border: '1px solid var(--fl-lime)' })
+                ? (v === yesIsGood
+                  ? { background: 'var(--fl-lime)', color: '#101410', border: '1px solid var(--fl-lime)' }
+                  : { background: 'var(--fl-warn-bg)', color: 'var(--fl-warn-text)', border: '1px solid var(--fl-warn-text)' })
                 : { background: 'var(--fl-surface)', color: 'var(--fl-muted)', border: '1px solid var(--fl-border)' })
               : (value === v
                 ? { background: v ? '#b45309' : 'var(--navy)', color: 'var(--btn-primary-text)' }
@@ -133,6 +133,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
   const [photo, setPhoto] = useState('');
   const photoRef = useRef<HTMLInputElement>(null);
 
+  const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const [orders, setOrders] = useState(() => openSupplierOrders());
   const [selectedOrderId, setSelectedOrderId] = useState('');
   const suppliers = useMemo<StoredSupplier[]>(() => {
@@ -150,6 +151,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
     setPestSigns(null);
     setPhoto('');
     setSelectedOrderId('');
+    setExpandedItemId(null);
     setOrders(openSupplierOrders());
     setErrors([]);
     setSavedMsg('');
@@ -240,6 +242,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
     setSavedMsg(`${CHOMP_KIND_LABELS[kind]} record saved${signOff.signed ? ` (signed by ${signOff.staffName})` : ''}.`);
     setF({ date: today() });
     setItems([emptyItem()]);
+    setExpandedItemId(null);
     setProblems(null);
     setPestSigns(null);
     setPhoto('');
@@ -333,43 +336,69 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
     setItems(next);
     if (receivingIssues(next).length) setProblems(true);
   };
-  // Flat-design result cards for the receiving form (display only — the
-  // same assessReceivingItem verdicts drive issues/corrective/photo logic).
+  // Video-checklist state (display only — the same assessReceivingItem
+  // verdicts drive issues/corrective/photo logic): an item is "checked"
+  // once named, counted, condition OK/full and within its limit.
+  const itemChecked = (item: ReceivingItem) => {
+    const verdict = assessReceivingItem(item);
+    return !!item.name.trim() && !!item.quantity.trim()
+      && (item.condition ?? 'ok') === 'ok' && verdict !== 'fail'
+      && (verdict === 'pass' || item.storageClass === 'dry' || item.storageClass === 'ambient')
+      && !(item.expectedQuantity && Number(item.quantity || 0) < Number(item.expectedQuantity));
+  };
+  const videoReceiving = isNew && kind === 'receivingSending';
+  const selectedOrder = orders.find((o) => o.id === selectedOrderId);
+  const pickedSupplier = suppliers.find((s) => s.id === val('supplierId'));
+  const supplierDisplay = selectedOrder?.supplierName ?? pickedSupplier?.name ?? val('supplierName').trim();
+  const sending = val('direction') === 'sending';
+  const checkedCount = items.filter(itemChecked).length;
+  const categorySummary = [...new Set(items.filter((i) => i.name.trim()).map((i) =>
+    RECEIVING_CATEGORIES.find((c) => c.value === i.storageClass)?.label ?? i.storageClass))]
+    .map((label, i) => (i === 0 ? label : label.toLowerCase())).join(' & ');
+  const headerChip = selectedOrder
+    ? `${selectedOrder.supplierName} Delivery · Due ${format(new Date(`${selectedOrder.expectedDate}T00:00:00`), 'EEE d MMM')}`
+    : supplierDisplay
+      ? `${supplierDisplay} ${sending ? 'dispatch' : 'Delivery'}`
+      : orders[0]
+        ? `${orders[0].supplierName} Delivery · Due ${format(new Date(`${orders[0].expectedDate}T00:00:00`), 'EEE d MMM')}`
+        : 'No delivery selected';
+  // Flat-design result cards for the receiving form (display only).
   const resultCards = (() => {
     if (!isNew || kind !== 'receivingSending') return [];
     const named = items.filter((i) => i.name.trim() && i.condition !== 'missing');
-    const cards: { key: string; label: string; icon: typeof Thermometer; value: string; detail: string; tone: 'pass' | 'fail' | 'warn'; pill: string }[] = [];
-    const chilled = named.filter((i) => i.storageClass === 'chilled');
-    if (chilled.length) {
-      const temps = chilled.map((i) => i.tempC).filter((t): t is number => t != null);
+    const cards: { key: string; label: string; icon: typeof Thermometer; value: string; detail: string; tone: 'pass' | 'fail' | 'warn'; pill: string; pct: number | null }[] = [];
+    const tempCard = (key: string, label: string, icon: typeof Thermometer, temps: number[], limit: number, detail: string, pass: (t: number) => boolean, pick: (t: number[]) => number) => {
+      const t = temps.length ? pick(temps) : null;
       cards.push({
-        key: 'chilled', label: 'Chilled temperature', icon: Thermometer,
-        value: temps.length ? `${Math.max(...temps).toFixed(1)}°C` : '—', detail: 'Safe range ≤5°C',
-        tone: temps.length ? (Math.max(...temps) <= 5 ? 'pass' : 'fail') : 'warn',
-        pill: temps.length ? (Math.max(...temps) <= 5 ? 'Pass' : 'Fail') : 'No temp',
+        key, label, icon,
+        value: t == null ? '—' : `${t.toFixed(1)} °C`, detail,
+        tone: t == null ? 'warn' : pass(t) ? 'pass' : 'fail',
+        pill: t == null ? 'No temp' : pass(t) ? '✓ Pass' : '✗ Fail',
+        pct: t == null ? null : Math.max(0, Math.min(100, (t / limit) * 100)),
       });
-    }
+    };
+    const chilled = named.filter((i) => i.storageClass === 'chilled');
+    if (chilled.length) tempCard('chilled', 'Chilled Temperature', Thermometer,
+      chilled.map((i) => i.tempC).filter((t): t is number => t != null), 5, 'Safe limit ≤ 5°C', (t) => t <= 5, (t) => Math.max(...t));
+    const shellfish = named.filter((i) => i.storageClass === 'live-shellfish');
+    if (shellfish.length) tempCard('shellfish', 'Live Shellfish Temperature', Thermometer,
+      shellfish.map((i) => i.tempC).filter((t): t is number => t != null), 10, 'Safe limit ≤ 10°C', (t) => t <= 10, (t) => Math.max(...t));
     const frozen = named.filter((i) => i.storageClass === 'frozen');
     if (frozen.length) {
       const verdicts = frozen.map((i) => assessReceivingItem(i));
       const firm = verdicts.includes('fail') ? false : verdicts.every((v) => v === 'pass') ? true : null;
       cards.push({
-        key: 'frozen', label: 'Frozen state', icon: Snowflake,
-        value: firm == null ? '—' : firm ? 'Firm' : 'Not firm', detail: 'Frozen firm / solid',
+        key: 'frozen', label: 'Frozen State Firm', icon: Snowflake,
+        value: firm == null ? '—' : firm ? 'Yes' : 'No',
+        detail: firm == null ? 'Check frozen items are solid' : firm ? 'Yes — solidly frozen. No thawing or refreezing' : 'No — thawing or refreezing signs',
         tone: firm == null ? 'warn' : firm ? 'pass' : 'fail',
-        pill: firm == null ? 'Not checked' : firm ? 'Pass' : 'Fail',
+        pill: firm == null ? 'Not checked' : firm ? '✓ Pass' : '✗ Fail',
+        pct: null,
       });
     }
     const hot = named.filter((i) => i.storageClass === 'hot');
-    if (hot.length) {
-      const temps = hot.map((i) => i.tempC).filter((t): t is number => t != null);
-      cards.push({
-        key: 'hot', label: 'Hot temperature', icon: Flame,
-        value: temps.length ? `${Math.min(...temps).toFixed(1)}°C` : '—', detail: 'Safe range ≥60°C',
-        tone: temps.length ? (Math.min(...temps) >= 60 ? 'pass' : 'fail') : 'warn',
-        pill: temps.length ? (Math.min(...temps) >= 60 ? 'Pass' : 'Fail') : 'No temp',
-      });
-    }
+    if (hot.length) tempCard('hot', 'Hot Temperature', Flame,
+      hot.map((i) => i.tempC).filter((t): t is number => t != null), 60, 'Safe limit ≥ 60°C', (t) => t >= 60, (t) => Math.min(...t));
     return cards;
   })();
   const calibrationPreview = kind === 'calibration'
@@ -380,6 +409,19 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
     <div className="space-y-4 content-area px-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] min-w-0"
       style={isNew ? { background: 'var(--fl-paper)' } : undefined}>
       <Reveal>
+        {videoReceiving ? (
+          <div className="flex flex-wrap items-start justify-between gap-3 pt-2">
+            <div className="min-w-0">
+              <p className="fl-label" style={{ color: 'var(--fl-lime-deep)' }}>Delivery receiving</p>
+              <h1 className="text-[32px] leading-tight font-bold" style={{ color: 'var(--fl-ink)' }}>Delivery Receiving</h1>
+            </div>
+            <span className="inline-flex max-w-full items-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-semibold"
+              style={{ background: 'var(--fl-surface)', border: '1px solid var(--fl-border)', color: 'var(--fl-ink)' }}>
+              <Truck size={16} className="shrink-0" style={{ color: 'var(--fl-lime-deep)' }} />
+              <span className="truncate">{headerChip}</span>
+            </span>
+          </div>
+        ) : (
         <div className={`${isNew ? 'fl-card' : 'card'} rounded-2xl p-4`}
           style={isNew ? { background: 'var(--fl-surface)', border: '1px solid var(--fl-border)' } : { background: 'linear-gradient(135deg, var(--navy), var(--navy-bright))' }}>
           <h2 className="flex items-center gap-2.5 text-lg font-bold" style={{ color: isNew ? 'var(--fl-ink)' : 'var(--btn-primary-text)' }}>
@@ -389,6 +431,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
             Receiving &amp; sending, recalls, hot holding, reheating, cooling and more.
           </p>
         </div>
+        )}
       </Reveal>
 
       <div className="flex gap-2 scroll-row-x pb-1 -mx-4 px-4" role="tablist" aria-label="Record type">
@@ -411,15 +454,84 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
       </div>
 
       <Reveal key={kind}>
-        <div className={`${isNew ? 'fl-card' : 'card'} rounded-2xl p-4 space-y-4`}
-          style={isNew ? { background: 'var(--fl-surface)', border: '1px solid var(--fl-border)' } : undefined}>
+        <div className={videoReceiving ? 'space-y-4' : `${isNew ? 'fl-card' : 'card'} rounded-2xl p-4 space-y-4`}
+          style={!videoReceiving && isNew ? { background: 'var(--fl-surface)', border: '1px solid var(--fl-border)' } : undefined}>
+          {!videoReceiving && (<>
           <h3 className="text-base font-bold" style={{ color: isNew ? 'var(--fl-ink)' : 'var(--text)' }}>
             New {CHOMP_KIND_LABELS[kind]} Record
           </h3>
           {text('date', 'Date', { type: 'date' })}
+          </>)}
 
           {kind === 'receivingSending' && (
             <>
+              {videoReceiving ? (
+                <section className="fl-card rounded-[18px] p-4" aria-label="Delivery summary"
+                  style={{ background: 'var(--fl-surface)', border: '1px solid var(--fl-border)', boxShadow: 'var(--fl-shadow)' }}>
+                  <div className="flex items-center gap-3">
+                    <ItemIcon icon={Truck} />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[17px] font-bold leading-snug truncate" style={{ color: 'var(--fl-ink)' }}>
+                        {supplierDisplay ? `${supplierDisplay} ${sending ? 'dispatch' : 'delivery'}` : 'Select supplier'}
+                      </p>
+                      <p className="text-[13px] leading-snug truncate" style={{ color: 'var(--fl-muted)' }}>
+                        {[selectedOrder?.reference ? `Invoice / order ${selectedOrder.reference}` : null,
+                          `${items.length} item${items.length === 1 ? '' : 's'}`,
+                          categorySummary || null].filter(Boolean).join(' • ')}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-[15px] font-bold" style={{ color: 'var(--fl-ink)', fontVariantNumeric: 'tabular-nums' }}>{format(new Date(), 'h:mm a')}</p>
+                      <p className="text-xs" style={{ color: 'var(--fl-muted)' }}>{sending ? 'Sending' : 'Received'} {format(new Date(`${val('date') || today()}T00:00:00`), 'EEE d MMM')}</p>
+                    </div>
+                  </div>
+                  <div className="mt-3.5 space-y-2.5 pt-3.5" style={{ borderTop: '1px solid var(--fl-border)' }}>
+                    {!sending && orders.length > 0 && (
+                      <select value={selectedOrderId} aria-label="Expected supplier order" className={inputCls} style={inputStyle}
+                        onChange={(e) => {
+                          const id = e.target.value; setSelectedOrderId(id); setExpandedItemId(null);
+                          const order = orders.find((o) => o.id === id);
+                          if (order) { setItems(receivingItemsFromOrder(order)); set('supplierId', order.supplierId); setProblems(null); }
+                          else setItems([emptyItem()]);
+                        }}>
+                        <option value="">No expected order — enter manually</option>
+                        {orders.map((o) => <option key={o.id} value={o.id}>{o.supplierName} · expected {o.expectedDate}{o.reference ? ` · ${o.reference}` : ''} · {o.items.length} items</option>)}
+                      </select>
+                    )}
+                    <div className="grid grid-cols-1 min-[430px]:grid-cols-2 gap-2.5">
+                      {suppliers.length > 0 ? (
+                        <select value={val('supplierId')} aria-label="Supplier" className={inputCls} style={inputStyle}
+                          onChange={(e) => set('supplierId', e.target.value)}>
+                          <option value="">Select supplier… *</option>
+                          {suppliers.map((sup) => <option key={sup.id} value={sup.id}>{sup.name}</option>)}
+                          <option value="__other">Other / not listed…</option>
+                        </select>
+                      ) : (
+                        <input value={val('supplierName')} placeholder="Supplier *" aria-label="Supplier"
+                          onChange={(e) => set('supplierName', e.target.value)} className={inputCls} style={inputStyle} />
+                      )}
+                      <input type="date" value={val('date')} aria-label="Date"
+                        onChange={(e) => set('date', e.target.value)} className={inputCls} style={inputStyle} />
+                    </div>
+                    {suppliers.length > 0 && val('supplierId') === '__other' && (
+                      <input value={val('supplierName')} placeholder="Supplier name *" aria-label="Supplier name"
+                        onChange={(e) => set('supplierName', e.target.value)} className={inputCls} style={inputStyle} />
+                    )}
+                    <div className="flex gap-2" role="group" aria-label="Direction">
+                      {([['receiving', 'Receiving (delivery in)'], ['sending', 'Sending (goods out)']] as const).map(([v, label]) => (
+                        <button key={v} type="button" aria-pressed={(val('direction') || 'receiving') === v}
+                          onClick={() => set('direction', v)}
+                          className="flex-1 min-h-[44px] rounded-full px-3 text-sm font-semibold active:scale-95"
+                          style={(val('direction') || 'receiving') === v
+                            ? { background: 'var(--fl-lime)', color: '#101410', border: '1px solid var(--fl-lime)' }
+                            : { background: 'var(--fl-surface)', color: 'var(--fl-muted)', border: '1px solid var(--fl-border)' }}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+              ) : (<>
               <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
                 Delivery arrived? Pick supplier, add each item, tap its temperature — Kaio checks the limit for you.
               </p>
@@ -431,7 +543,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                 <Field label="Expected supplier order" hint="Pick the order that arrived — items, quantities and categories fill in for item-by-item checking.">
                   <select value={selectedOrderId} aria-label="Expected supplier order" className={inputCls} style={inputStyle}
                     onChange={(e) => {
-                      const id = e.target.value; setSelectedOrderId(id);
+                      const id = e.target.value; setSelectedOrderId(id); setExpandedItemId(null);
                       const order = orders.find((o) => o.id === id);
                       if (order) { setItems(receivingItemsFromOrder(order)); set('supplierId', order.supplierId); setProblems(null); }
                       else setItems([emptyItem()]);
@@ -445,33 +557,76 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                 <>
                   {select('supplierId', 'Supplier *', [
                     { value: '', label: 'Select supplier…' },
-                    ...suppliers.map((s) => ({ value: s.id, label: s.name })),
+                    ...suppliers.map((sup) => ({ value: sup.id, label: sup.name })),
                     { value: '__other', label: 'Other / not listed…' },
                   ])}
                   {val('supplierId') === '__other' &&
                     text('supplierName', 'Supplier name *', { placeholder: 'e.g. Bidfood, Gilmours' })}
                 </>
               ) : text('supplierName', 'Supplier *', { placeholder: 'e.g. Bidfood, Gilmours', hint: 'Add suppliers in Suppliers & Deliveries to get a dropdown next time.' })}
-              <div className="space-y-3">
-                <span className={`flex items-center gap-2 ${isNew ? 'fl-label' : 'block text-sm font-medium'}`} style={{ color: isNew ? 'var(--fl-muted)' : 'var(--text)' }}>
-                  Items{isNew && <FlPill tone="neutral">{items.length}</FlPill>}
-                </span>
+              </>)}
+              <div className={videoReceiving ? 'fl-card rounded-[18px] px-4 pt-4 pb-2' : 'space-y-3'}
+                style={videoReceiving ? { background: 'var(--fl-surface)', border: '1px solid var(--fl-border)', boxShadow: 'var(--fl-shadow)' } : undefined}>
+                {videoReceiving ? (
+                  <div className="flex items-center justify-between gap-3 pb-1">
+                    <h2 className="text-[17px] font-bold" style={{ color: 'var(--fl-ink)' }}>Items</h2>
+                    <span className="text-sm font-bold" style={{ color: 'var(--fl-lime-deep)' }}>{checkedCount} of {items.length} checked</span>
+                  </div>
+                ) : (
+                <span className="block text-sm font-medium" style={{ color: 'var(--text)' }}>Items</span>
+                )}
                 {items.map((item, i) => {
                   const verdict = assessReceivingItem(item);
                   const cat = RECEIVING_CATEGORIES.find((c) => c.value === item.storageClass);
-                  // Display only: lime tick once the item is named, counted,
-                  // condition OK/full and within its temperature limit.
-                  const itemOk = !!item.name.trim() && !!item.quantity.trim()
-                    && (item.condition ?? 'ok') === 'ok' && verdict !== 'fail'
-                    && (verdict === 'pass' || item.storageClass === 'dry' || item.storageClass === 'ambient')
-                    && !(item.expectedQuantity && Number(item.quantity || 0) < Number(item.expectedQuantity));
+                  const itemOk = itemChecked(item);
+                  const expanded = !videoReceiving || expandedItemId === item.id || !item.name.trim();
+                  const FoodIcon = itemIconFor(item.name, item.storageClass);
+                  const rowPill = itemOk
+                    ? { tone: 'pass' as const, text: '✓ Checked' }
+                    : verdict === 'fail' || item.condition === 'damaged' || item.condition === 'missing'
+                      ? { tone: 'fail' as const, text: item.condition && item.condition !== 'ok' ? item.condition : '✗ Fail' }
+                      : item.condition === 'short' || (item.expectedQuantity && Number(item.quantity || 0) < Number(item.expectedQuantity))
+                        ? { tone: 'warn' as const, text: 'Short' }
+                        : { tone: 'neutral' as const, text: 'Check' };
                   return (
-                  <div key={item.id} className={`${isNew ? 'fl-card rounded-[18px]' : 'rounded-xl'} p-3 space-y-3`}
-                    style={isNew
-                      ? { background: itemOk ? 'var(--fl-pale-soft)' : 'var(--fl-paper)', border: verdict === 'fail' ? '1.5px solid #dc2626' : '1px solid var(--fl-border)' }
+                  <div key={item.id}
+                    className={videoReceiving ? '' : 'rounded-xl p-3 space-y-3'}
+                    style={videoReceiving
+                      ? { borderTop: i === 0 ? undefined : '1px solid var(--fl-border)' }
                       : { background: 'var(--bg-alt)', border: verdict === 'fail' ? '2px solid #dc2626' : undefined }}>
-                    <div className={`flex gap-2 ${isNew ? 'items-center gap-2.5' : ''}`}>
-                      {isNew && <><FlCheckbox checked={itemOk} /><ItemIcon name={item.name} category={item.storageClass} /></>}
+                    {videoReceiving && (
+                      <button type="button" aria-expanded={expanded}
+                        aria-label={`${item.name.trim() || `Item ${i + 1}`} — ${rowPill.text}. Tap to ${expanded ? 'collapse' : 'edit'}`}
+                        onClick={() => setExpandedItemId(expanded && item.name.trim() ? null : item.id)}
+                        className="flex w-full items-center gap-3 py-3 text-left min-h-[56px]">
+                        <FlCheckbox checked={itemOk} />
+                        <span className="grid w-8 shrink-0 place-items-center" aria-hidden="true">
+                          <FoodIcon size={22} strokeWidth={2} style={{ color: 'var(--fl-lime-deep)' }} />
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-[15px] font-semibold leading-snug break-words" style={{ color: 'var(--fl-ink)' }}>
+                            {item.name.trim() || 'New item'}
+                            {item.quantity.trim() && <span className="font-medium" style={{ color: 'var(--fl-muted)' }}> x{item.quantity}{item.unit ? ` ${item.unit}` : ''}</span>}
+                          </span>
+                          <span className="block text-xs leading-snug" style={{ color: 'var(--fl-muted)' }}>
+                            {[cat?.label, cat?.limit, item.batch ? `Batch ${item.batch}` : null,
+                              item.tempC != null ? `${item.tempC}°C` : null,
+                              item.storageClass === 'frozen' && item.frozenFirm != null ? (item.frozenFirm ? 'Frozen firm' : 'Not firm') : null,
+                            ].filter(Boolean).join(' · ')}
+                          </span>
+                        </span>
+                        {item.quantity.trim() && (
+                          <span className="shrink-0 text-[15px] font-medium" style={{ color: 'var(--fl-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                            x{item.quantity}{item.unit && item.unit !== 'packs' && item.unit !== 'each' ? ` ${item.unit}` : ''}
+                          </span>
+                        )}
+                        <FlPill tone={rowPill.tone}>{rowPill.text}</FlPill>
+                        <ChevronDown size={18} className="shrink-0 transition-transform" style={{ color: 'var(--fl-muted)', transform: expanded ? 'rotate(180deg)' : undefined }} />
+                      </button>
+                    )}
+                    {expanded && (
+                    <div className={videoReceiving ? 'space-y-3 pb-4 pl-1' : 'space-y-3'}>
+                    <div className="flex gap-2">
                       <input value={item.name} placeholder="Item name *" aria-label={`Item ${i + 1} name`}
                         onChange={(e) => updateItem(item.id, { name: e.target.value })}
                         className={`${inputCls} flex-1 min-w-0`} style={inputStyle} />
@@ -550,7 +705,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                       </div>
                     )}
                     {item.storageClass === 'frozen' && item.condition !== 'missing' && (
-                      <YesNo label="Frozen firm / solid?" value={item.frozenFirm ?? null}
+                      <YesNo yesIsGood label="Frozen firm / solid?" value={item.frozenFirm ?? null}
                         onChange={(v) => updateItem(item.id, { frozenFirm: v })} />
                     )}
                     {item.condition !== 'missing' && item.storageClass !== 'dry' && item.storageClass !== 'ambient' && (
@@ -591,26 +746,34 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                     <Verdict state={verdict}
                       passText={item.storageClass === 'frozen' ? 'Frozen firm — OK' : `Within limit (${cat?.limit})`}
                       failText={item.storageClass === 'frozen' ? 'Not frozen firm — corrective action + photo required below' : `Out of limit (${cat?.limit}) — corrective action + photo required below`} />
+                    </div>
+                    )}
                   </div>
                   );
                 })}
-                <button type="button" onClick={() => setItems([...items, emptyItem()])}
-                  className={`btn-outline w-full min-h-[44px] text-sm font-semibold flex items-center justify-center gap-2 ${isNew ? 'rounded-full' : 'rounded-xl'}`}>
+                <button type="button" onClick={() => { const it = emptyItem(); setItems([...items, it]); setExpandedItemId(it.id); }}
+                  className={`w-full min-h-[48px] text-sm font-semibold flex items-center justify-center gap-2 ${videoReceiving ? 'rounded-full my-3' : 'btn-outline rounded-xl'}`}
+                  style={videoReceiving ? { background: 'var(--fl-surface)', border: '1px solid var(--fl-border)', color: 'var(--fl-lime-deep)' } : undefined}>
                   <Plus size={16} /> Add item
                 </button>
               </div>
               {resultCards.length > 0 && (
-                <div className="grid grid-cols-1 min-[430px]:grid-cols-2 sm:grid-cols-3 gap-3" aria-label="Delivery temperature results">
+                <div className="grid grid-cols-1 min-[430px]:grid-cols-2 gap-3" aria-label="Delivery temperature results">
                   {resultCards.map((card) => (
-                    <div key={card.key} className="fl-card rounded-2xl p-4" style={{ background: 'var(--fl-paper)', border: '1px solid var(--fl-border)' }}>
-                      <p className="fl-label flex items-center gap-1.5" style={{ color: 'var(--fl-muted)' }}>
-                        <card.icon size={14} style={{ color: 'var(--fl-lime-deep)' }} /> {card.label}
+                    <div key={card.key} className="fl-card rounded-[18px] p-4" style={{ background: 'var(--fl-surface)', border: '1px solid var(--fl-border)', boxShadow: 'var(--fl-shadow)' }}>
+                      <p className="flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: 'var(--fl-muted)' }}>
+                        <card.icon size={15} style={{ color: 'var(--fl-lime-deep)' }} /> {card.label}
                       </p>
-                      <div className="mt-1.5 flex items-end justify-between gap-2">
-                        <span style={{ color: 'var(--fl-ink)', fontSize: 32, fontWeight: 700, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{card.value}</span>
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <span style={{ color: 'var(--fl-ink)', fontSize: 34, fontWeight: 700, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{card.value}</span>
                         <FlPill tone={card.tone}>{card.pill}</FlPill>
                       </div>
-                      <p className="mt-1 text-xs" style={{ color: 'var(--fl-muted)' }}>{card.detail}</p>
+                      <p className="mt-1.5 text-[13px] leading-snug" style={{ color: 'var(--fl-muted)' }}>{card.detail}</p>
+                      {card.pct != null && (
+                        <div className="mt-2.5 h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--fl-border)' }} aria-hidden="true">
+                          <div className="h-full rounded-full" style={{ width: `${card.pct}%`, background: card.tone === 'fail' ? '#dc2626' : 'var(--fl-lime)' }} />
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -626,6 +789,8 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                   </p>
                 </div>
               )}
+              <div className={videoReceiving ? 'fl-card rounded-[18px] p-4 space-y-4' : 'space-y-4'}
+                style={videoReceiving ? { background: 'var(--fl-surface)', border: '1px solid var(--fl-border)', boxShadow: 'var(--fl-shadow)' } : undefined}>
               <YesNo label="Anything wrong? (damaged, packaging, use-by, smell, short delivery…)" value={anythingWrong ? true : problems} onChange={setProblems} />
               {anythingWrong && (
                 <>
@@ -675,9 +840,12 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                 <input ref={photoRef} type="file" accept="image/*" capture="environment" hidden
                   onChange={handlePhoto} aria-label="Upload photo" />
               </div>
+              </div>
+              {!videoReceiving && (
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
                 Saving asks for PIN sign-off (when PINs are on), writes the audit trail, and this delivery is included in the Verification Pack.
               </p>
+              )}
             </>
           )}
 
@@ -829,10 +997,29 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
             </p>
           )}
           <button type="button" onClick={handleSave}
-            className={`btn-primary w-full ${isNew ? 'min-h-[56px] rounded-full text-[15px] font-bold' : 'min-h-[44px] rounded-xl text-sm font-semibold'}`}
+            className={`btn-primary w-full ${isNew ? 'min-h-[56px] rounded-full text-[16px] font-bold flex items-center justify-center gap-2' : 'min-h-[44px] rounded-xl text-sm font-semibold'}`}
             style={isNew ? { background: 'var(--fl-lime)', color: '#101410', border: 'none' } : undefined}>
-            Save {CHOMP_KIND_LABELS[kind]} record
+            {videoReceiving ? <>{sending ? 'Confirm Sending' : 'Confirm Delivery'} <ArrowRight size={19} /></> : <>Save {CHOMP_KIND_LABELS[kind]} record</>}
           </button>
+          {videoReceiving && (
+            <div className="space-y-1.5 pt-1 text-center">
+              {anythingWrong ? (
+                <p className="flex items-center justify-center gap-1.5 text-[13px] font-semibold" style={{ color: 'var(--fl-fail-text)' }}>
+                  <Camera size={15} /> Photo required — add evidence above before confirming
+                </p>
+              ) : (
+                <p className="flex items-center justify-center gap-1.5 text-[13px]" style={{ color: 'var(--fl-muted)' }}>
+                  <Camera size={15} /> Photos optional unless there is a problem
+                </p>
+              )}
+              <p className="flex items-center justify-center gap-1.5 text-[13px]" style={{ color: 'var(--fl-muted)' }}>
+                <ShieldCheck size={15} /> Food safety record saved automatically
+              </p>
+              <p className="text-xs" style={{ color: 'var(--fl-muted)' }}>
+                PIN sign-off (when PINs are on) and audit trail on save · Included in the Verification Pack
+              </p>
+            </div>
+          )}
         </div>
       </Reveal>
 

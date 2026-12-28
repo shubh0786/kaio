@@ -6,7 +6,7 @@ import StatusBadge from './StatusBadge';
 import EmptyState from './EmptyState';
 import { format, parseISO, isValid } from 'date-fns';
 import SearchBox from './SearchBox';
-import { FL, FlCheckbox, FlPill, useNewDesign } from './ItemIcon';
+import { FL, FlPill, useNewDesign } from './ItemIcon';
 
 function relativeDate(d?: string): string | null {
   if (!d) return null;
@@ -39,7 +39,6 @@ export default function RecordsHome({ onOpen, onChillerGrid }: { onOpen: (tab: T
               return (
                 <button key={id} onClick={() => onOpen(id)} className={`${isNew ? 'fl-card' : 'record-card'} w-full min-w-0 flex-wrap motion-tap motion-tap--lg ${isNew ? 'flex items-center gap-3 p-4 text-left' : ''}`}
                   style={isNew ? { background: st.status === 'completed' ? '#f7fee7' : FL.surface, border: `1px solid ${FL.border}`, borderRadius: 18, boxShadow: '0 1px 2px rgba(16,20,16,0.04)' } : undefined}>
-                  {isNew && st.status && <FlCheckbox checked={st.status === 'completed'} />}
                   <span className={isNew ? 'fl-icon-tile grid shrink-0 place-items-center' : 'record-card-icon shrink-0'}
                     style={isNew ? { width: 44, height: 44, borderRadius: 14, background: FL.pale, color: FL.limeDeep, border: `1px solid ${FL.border}` } : undefined}>
                     <Icon size={20} strokeWidth={2} />

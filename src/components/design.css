@@ -210,6 +210,9 @@ html[data-design="new"] .btn-outline:hover {
   border-color: var(--fl-lime-border);
 }
 html[data-design="new"] .fab {
+  /* Stack above the Ask Kaio pill (same corner) so + is never covered. */
+  bottom: calc(148px + env(safe-area-inset-bottom, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
   background: var(--fl-lime);
   color: #101410;
   border-radius: 999px;
@@ -333,7 +336,7 @@ html[data-design="new"] .nd-hero .text-white { color: var(--fl-ink) !important; 
 html[data-design="new"] .kv-page > div:first-child [class*="text-white/"],
 html[data-design="new"] .nd-hero [class*="text-white/"] { color: var(--fl-muted) !important; }
 
-/* ---------- Shell: sidebar (>=1280), top bar, bottom nav ---------- */
+/* ---------- Shell: top bar + bottom nav (no sidebar) ---------- */
 html[data-design="new"] aside {
   background: var(--fl-surface) !important;
   backdrop-filter: none;
@@ -392,24 +395,55 @@ html[data-design="new"] .kaio-brand-label small {
   color: var(--fl-muted);
 }
 
-/* Tablet (768-1279): bottom nav instead of sidebar, top header returns,
-   content clears the nav. Sidebar only >=1280 (desktop). */
-@media (min-width: 768px) and (max-width: 1279.98px) {
-  html[data-design="new"] .kaio-sidebar { display: none !important; }
-  html[data-design="new"] .kaio-shell-main { margin-left: 0 !important; }
-  html[data-design="new"] .kaio-topbar { display: block !important; }
-  html[data-design="new"] .kaio-detailbar { display: none !important; }
-  html[data-design="new"] .bottom-bar { display: block !important; }
-  html[data-design="new"] .content-area-mobile {
-    padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
-  }
-  /* Ask fab floats above the tablet bottom nav, not on top of it. */
+/* Video shell (all widths, new design): top header + bottom nav,
+   NO sidebar ever. Content capped ~1180px and centred; main gets
+   enough bottom padding that the last card scrolls clear of both
+   the bottom nav and the Ask Kaio fab floating above it.
+   Old design (?design=old) is untouched: every rule is gated. */
+html[data-design="new"] .kaio-sidebar { display: none !important; }
+html[data-design="new"] .kaio-shell-main { margin-left: 0 !important; }
+html[data-design="new"] .kaio-topbar { display: block !important; }
+html[data-design="new"] .kaio-topbar > div { max-width: 1180px; margin-inline: auto; }
+html[data-design="new"] .kaio-detailbar { display: none !important; }
+html[data-design="new"] .bottom-bar { display: block !important; }
+html[data-design="new"] .bottom-bar .motion-tabbar {
+  max-width: 560px;
+  margin-inline: auto;
+}
+html[data-design="new"] #kaio-main > .motion-page-enter {
+  max-width: 1180px;
+  margin-inline: auto;
+  width: 100%;
+}
+/* Bottom nav (~64px) + fab (52px) + breathing room. */
+html[data-design="new"] .content-area-mobile {
+  padding-bottom: calc(152px + env(safe-area-inset-bottom, 0px));
+}
+/* Ask fab sits above the bottom nav at every width, never on it.
+   Staff mode has no bottom nav, so its fab stays at the edge. */
+html[data-design="new"] .ask-chat-fab:not(.ask-chat-fab--staff) {
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+}
+html[data-design="new"] .design-toggle {
+  left: 12px;
+  bottom: calc(148px + env(safe-area-inset-bottom, 0px));
+}
+/* Phone: smaller icon+label pill so it covers less of the cards. */
+@media (max-width: 767.98px) {
   html[data-design="new"] .ask-chat-fab:not(.ask-chat-fab--staff) {
-    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    min-height: 44px;
+    padding: 0 14px 0 10px;
+    font-size: 13.5px;
+    gap: 6px;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
-  html[data-design="new"] .design-toggle {
-    left: 12px;
-    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  html[data-design="new"] .ask-chat-fab:not(.ask-chat-fab--staff) .ask-chat-fab-icon {
+    width: 26px;
+    height: 26px;
+  }
+  html[data-design="new"] .content-area-mobile {
+    padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px));
   }
 }
 

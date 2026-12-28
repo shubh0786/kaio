@@ -11,7 +11,7 @@ import { AuditTrailCard, VerifierScoreCard } from './Phase3Cards';
 import { VerifierShareCard } from './VerifierShare';
 import type { Tab } from '../lib/nav';
 import { Reveal, AnimatedNumber } from './motion';
-import ItemIcon, { FL, FlCheckbox, FlPill, useNewDesign } from './ItemIcon';
+import ItemIcon, { FL, FlPill, useNewDesign } from './ItemIcon';
 
 function SummaryStat({ value, label, color }: { value: number; label: string; color: string }) {
   const isNew = useNewDesign();
@@ -48,7 +48,7 @@ export default function VerifyHome({ onOpen }: { onOpen?: (tab: Tab) => void }) 
     <div className="w-full min-w-0 max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-8 md:pb-10">
       {isNew && <p className="fl-label mb-1" style={{ color: FL.limeDeep, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Verifier readiness</p>}
       <h1 className={`${isNew ? 'text-[32px] font-bold' : 'text-xl font-semibold'} tracking-tight mb-1 break-words`} style={{ color: isNew ? FL.ink : 'var(--text)' }}>Verification pack</h1>
-      <p className="text-sm mb-5 break-words" style={{ color: isNew ? FL.muted : 'var(--text-muted)' }}>'Audit-ready export for an MPI or council verifier visit.'</p>
+      <p className="text-sm mb-5 break-words" style={{ color: isNew ? FL.muted : 'var(--text-muted)' }}>Audit-ready export for an MPI or council verifier visit.</p>
 
       <Reveal index={0}><VerifierScoreCard onOpen={onOpen} /></Reveal>
 
@@ -102,7 +102,7 @@ export default function VerifyHome({ onOpen }: { onOpen?: (tab: Tab) => void }) 
               {pack.sections.map((s) => (
                 <div key={s.id} className={`${isNew ? 'fl-check-row flex items-center gap-3 px-3 py-2.5' : 'verify-row'} flex-wrap min-w-0`}
                   style={isNew ? { background: s.count > 0 ? '#f7fee7' : FL.surface, border: `1px solid ${s.count > 0 ? FL.lime : FL.border}`, borderRadius: 16 } : undefined}>
-                  {isNew ? <><FlCheckbox checked={s.count > 0} /><ItemIcon icon={FileCheck2} /></> : <FileCheck2 size={18} className="shrink-0" style={{ color: 'var(--text-faint)' }} />}
+                  {isNew ? <ItemIcon icon={FileCheck2} /> : <FileCheck2 size={18} className="shrink-0" style={{ color: 'var(--text-faint)' }} />}
                   <span className={`${isNew ? 'flex-1 text-[15px] font-medium' : 'verify-row-label'} min-w-[7rem] break-words leading-snug`} style={isNew ? { color: FL.ink } : undefined}>{s.label}</span>
                   {s.detail && <span className={`${isNew ? 'text-[13px]' : 'verify-row-detail'} min-w-0 break-words leading-snug`} style={isNew ? { color: FL.muted } : undefined}>{s.detail}</span>}
                   <span className={`${isNew ? 'fl-num text-[24px] leading-none font-bold' : 'verify-row-count'} shrink-0`} style={isNew ? { color: FL.ink } : undefined}>{s.count}</span>

@@ -85,10 +85,6 @@ const flCard: CSSProperties = {
   background: FL.white, border: `1px solid ${FL.border}`, borderRadius: 18,
   boxShadow: '0 1px 2px rgba(16,20,16,0.04)',
 };
-const flLabel: CSSProperties = {
-  fontSize: 11, fontWeight: 700, letterSpacing: '0.08em',
-  textTransform: 'uppercase', color: FL.muted,
-};
 
 const initials = (name: string) =>
   name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?';
@@ -293,15 +289,9 @@ export default function TodayHome({
    * Fridge Temperatures strip. Same computations/handlers as the old
    * dashboard; expiry + every existing section follows below the fold. */
   if (isNew) {
-    const ringR = 64;
+    const ringR = 88;
     const ringC = 2 * Math.PI * ringR;
     const ringPct = closedToday ? 100 : c.pct;
-    const flLegend = [
-      { label: `${c.completed} Done`, colour: FL.deep, count: c.completed },
-      { label: 'In Progress', colour: '#a8b39e', count: inProgress },
-      { label: `${dueCount} Due`, colour: '#d97706', count: dueCount },
-      { label: `${c.overdue} Overdue`, colour: '#dc2626', count: c.overdue },
-    ];
     const pill = (kind: 'pass' | 'fail' | 'warn'): CSSProperties => ({
       display: 'inline-flex', alignItems: 'center', gap: 4,
       fontSize: 11, fontWeight: 700, lineHeight: 1.2,
@@ -311,7 +301,7 @@ export default function TodayHome({
     });
     return (
       <div
-        className="w-full min-w-0 max-w-[1100px] mx-auto px-4 md:px-6 pt-5 md:pt-8 pb-10"
+        className="w-full min-w-0 max-w-[1180px] mx-auto px-4 md:px-6 pt-5 md:pt-7 pb-6"
         style={{ color: FL.ink }}
       >
         {/* ---- H1 + greeting/date, bell + avatar right ---- */}
@@ -319,7 +309,7 @@ export default function TodayHome({
           <div className="min-w-0 flex-1">
             <h1 className="text-[34px] md:text-[40px] font-extrabold tracking-tight leading-none">Today</h1>
             <p className="text-[15px] mt-2 leading-snug break-words" style={{ color: FL.muted }}>
-              {greeting} {recorder || venue || 'welcome to Kaio'} · {format(now, 'EEEE d MMMM')}
+              Kia ora{recorder ? `, ${recorder}` : ''} — here&rsquo;s your cafe at a glance.
             </p>
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm mt-2 min-w-0">
               <span className="flex items-center gap-1 min-w-0" style={{ color: FL.muted }}>
@@ -333,6 +323,12 @@ export default function TodayHome({
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0 pt-1">
+            <span className="hidden min-[480px]:flex flex-col items-center justify-center text-center px-3.5 py-1.5 rounded-2xl leading-tight"
+              style={{ background: FL.white, border: `1px solid ${FL.border}` }}
+              aria-label={format(now, 'EEEE d MMMM yyyy')}>
+              <span className="text-[11px] font-bold" style={{ color: FL.muted }}>Today</span>
+              <span className="text-[13px] font-bold whitespace-nowrap">{format(now, 'EEE d MMM')}</span>
+            </span>
             <button
               type="button"
               onClick={onChecks}
@@ -360,123 +356,79 @@ export default function TodayHome({
 
         {/* ---- Score cards ---- */}
         <div className="grid grid-cols-1 min-[600px]:grid-cols-2 gap-4 mt-6">
-          <section aria-label="Today's compliance" className="fl-card p-5 min-w-0" style={flCard}>
-            <p className="fl-label" style={flLabel}>Today&rsquo;s compliance</p>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-3 mt-3">
-              <div className="relative shrink-0" style={{ width: 148, height: 148 }}>
-                <svg width="148" height="148" viewBox="0 0 148 148" aria-hidden="true" style={{ transform: 'rotate(-90deg)' }}>
-                  <circle cx="74" cy="74" r={ringR} fill="none" stroke={FL.pale} strokeWidth="10" />
-                  <circle
-                    cx="74" cy="74" r={ringR} fill="none"
-                    stroke={c.overdue > 0 ? '#dc2626' : FL.lime} strokeWidth="10" strokeLinecap="round"
-                    strokeDasharray={ringC}
-                    strokeDashoffset={ringC - (Math.min(100, Math.max(0, ringPct)) / 100) * ringC}
-                    style={{ transition: 'stroke-dashoffset 0.8s cubic-bezier(0.22, 1, 0.36, 1)' }}
-                  />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
-                  <span className="fl-num text-[44px] font-extrabold leading-none tracking-tight">
-                    {closedToday ? '—' : `${c.pct}%`}
-                  </span>
-                  <span className="text-[11px] leading-tight mt-1" style={{ color: FL.muted }}>
-                    {closedToday ? 'Paused today' : `${c.completed} of ${c.total} checks done`}
-                  </span>
-                </div>
-              </div>
-              <div className="flex-1 min-w-[180px]">
-                <p className="flex flex-wrap items-center gap-1.5 text-xl font-bold leading-tight">
-                  {trackLabel}
-                  {trackLabel === 'On Track' && <TrendingUp size={18} style={{ color: FL.deep }} />}
-                </p>
-                <p className="text-sm leading-snug mt-0.5" style={{ color: FL.muted }}>{remainingText}</p>
-                <div className="grid grid-cols-2 gap-x-3 gap-y-1 mt-3 text-xs">
-                  {flLegend.map((l) => (
-                    <span key={l.label} className="flex items-center gap-1.5 min-w-0 leading-tight">
-                      <span className="w-2 h-2 rounded-full shrink-0" style={{ background: l.colour }} />
-                      {l.label}
-                    </span>
-                  ))}
-                </div>
-                <div className="flex h-2 rounded-full overflow-hidden mt-2" style={{ background: FL.paleSoft }}
-                  role="img" aria-label={`${c.completed} done, ${inProgress} in progress, ${dueCount} due, ${c.overdue} overdue`}>
-                  {flLegend.filter((l) => l.count > 0).map((l) => (
-                    <span key={l.label} style={{ width: `${(l.count / Math.max(1, c.total)) * 100}%`, background: l.colour }} />
-                  ))}
-                </div>
+          <section aria-label="Today's compliance" className="fl-card p-5 min-w-0 flex flex-col items-center justify-center text-center" style={flCard}>
+            <div className="relative shrink-0" style={{ width: 196, height: 196 }}
+              role="img"
+              aria-label={closedToday ? 'Compliance paused — closed today' : `${c.pct}% compliance today, ${c.completed} of ${c.total} checks done${c.overdue > 0 ? `, ${c.overdue} overdue` : ''}`}>
+              <svg width="196" height="196" viewBox="0 0 196 196" aria-hidden="true" style={{ transform: 'rotate(-90deg)' }}>
+                <circle cx="98" cy="98" r={ringR} fill="none" stroke="#eef2e2" strokeWidth="9" />
+                <circle
+                  cx="98" cy="98" r={ringR} fill="none"
+                  stroke={FL.lime} strokeWidth="9" strokeLinecap="round"
+                  strokeDasharray={ringC}
+                  strokeDashoffset={ringC - (Math.min(100, Math.max(0, ringPct)) / 100) * ringC}
+                  style={{ transition: 'stroke-dashoffset 0.8s cubic-bezier(0.22, 1, 0.36, 1)' }}
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
+                <span className="fl-num text-[54px] font-extrabold leading-none tracking-tight">
+                  {closedToday ? '—' : `${c.pct}%`}
+                </span>
+                <span className="text-[15px] font-medium leading-tight mt-1.5">
+                  Compliance<br />Today
+                </span>
               </div>
             </div>
-            <div className="grid grid-cols-3 mt-4 pt-3" style={{ borderTop: `1px solid ${FL.border}` }}>
-              {[
-                { icon: Check, value: c.completed, label: 'Completed' },
-                { icon: Clock, value: remaining, label: 'Remaining' },
-                { icon: ShieldAlert, value: critical, label: 'Critical Issues' },
-              ].map((s, i) => (
-                <div key={s.label} className={`min-w-0 ${i > 0 ? 'pl-3' : ''}`}
-                  style={i > 0 ? { borderLeft: `1px solid ${FL.border}` } : undefined}>
-                  <p className="flex items-center gap-1.5 text-base font-bold">
-                    <s.icon size={15} style={{ color: s.label === 'Critical Issues' && critical > 0 ? '#dc2626' : FL.deep }} />{s.value}
-                  </p>
-                  <p className="text-[11px] leading-tight" style={{ color: FL.muted }}>{s.label}</p>
-                </div>
-              ))}
-            </div>
-            {trend && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3">
-                <Sparkline points={trend} tone={c.statusTone} width={118} height={30}
-                  label={`Temperature checks completed over the last 7 days: ${trend.join('%, ')}%`} />
-                <span className="fl-label" style={flLabel}>Temp checks · 7 days</span>
-              </div>
+            <span className="fl-pill-pass inline-flex items-center gap-1.5 text-[13px] font-semibold px-3.5 py-1.5 rounded-full mt-4"
+              style={{ background: FL.pale, color: FL.deep }}>
+              <Check size={14} strokeWidth={3} />
+              {closedToday
+                ? 'Paused today'
+                : c.total === 0
+                  ? 'No checks set up yet'
+                  : `${c.completed} of ${c.total} checks done`}
+            </span>
+            {!closedToday && c.total > 0 && remaining > 0 && (
+              <span className="text-xs mt-2" style={{ color: c.overdue > 0 ? FL.failText : FL.muted }}>
+                {c.overdue > 0 ? `${c.overdue} overdue · ` : ''}{remainingText}
+              </span>
             )}
           </section>
 
-          <section aria-label="Verifier readiness" className="fl-card p-5 min-w-0" style={flCard}>
-            <p className="fl-label flex items-center gap-1.5" style={flLabel}>
-              <ShieldCheck size={14} style={{ color: FL.deep }} /> Verifier readiness
+          <section aria-label="Verifier readiness" className="fl-card p-5 md:p-6 min-w-0 flex flex-col justify-center" style={flCard}>
+            <p className="text-[17px] font-bold tracking-tight">Verifier Readiness</p>
+            <p className="mt-3">
+              <BetaOdometer value={verifier.score} className="fl-num text-[64px] font-extrabold tracking-tight leading-none" />
+              <span className="text-xl font-medium" style={{ color: FL.muted }}> /100</span>
             </p>
-            <p className="mt-2">
-              <BetaOdometer value={verifier.score} className="fl-num text-[56px] font-extrabold tracking-tight leading-none" />
-              <span className="text-lg font-medium" style={{ color: FL.muted }}> /100</span>
-            </p>
-            <div className="fl-progress h-1.5 rounded-full overflow-hidden mt-3" style={{ background: FL.pale }}
+            <div className="fl-progress h-[7px] rounded-full overflow-hidden mt-4" style={{ background: '#e8eae0' }}
               role="img" aria-label={`Verifier readiness ${verifier.score} out of 100`}>
               <div className="h-full rounded-full"
                 style={{ width: `${verifier.score}%`, background: FL.lime, transition: 'width 0.8s cubic-bezier(0.22, 1, 0.36, 1)' }} />
             </div>
-            <p className="text-[15px] font-bold mt-3">
+            <p className="flex items-center gap-2 text-[16px] font-bold mt-5">
+              <span aria-hidden="true" className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
+                style={{ border: `2px solid ${verifier.score >= 90 ? FL.lime : '#d6d3cd'}`, color: FL.deep }}>
+                <Check size={13} strokeWidth={3} />
+              </span>
               {verifier.score >= 90 ? 'Ready for verification' : verifier.label}
             </p>
-            <p className="flex items-start gap-1.5 text-[13px] mt-0.5 leading-snug" style={{ color: FL.muted }}>
-              <Check size={14} className="shrink-0 mt-0.5" style={{ color: FL.deep }} />
+            <p className="text-[13px] mt-1.5 leading-snug" style={{ color: FL.muted }}>
               {lastReview
-                ? `Last 4-week review ${format(new Date(`${lastReview.slice(0, 10)}T12:00:00`), 'MMM d, yyyy')}`
+                ? `Last verified ${format(new Date(`${lastReview.slice(0, 10)}T12:00:00`), 'd MMM')}`
                 : 'No verification review recorded yet'}
+              {' · '}
+              {critical === 0 ? 'No critical issues' : `${critical} critical issue${critical === 1 ? '' : 's'}`}
             </p>
             {staff.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-4">
-                <span className="flex -space-x-2 shrink-0">
-                  {staff.slice(0, 3).map((s, i) => (
-                    <span key={s.id || s.name} title={s.name}
-                      className="w-9 h-9 rounded-full flex items-center justify-center text-[11px] font-extrabold ring-2 ring-white"
-                      style={{ background: [FL.lime, '#bef264', FL.pale][i % 3], color: FL.ink }}>
-                      {initials(s.name)}
-                    </span>
-                  ))}
-                  {staff.length > 3 && (
-                    <span className="w-9 h-9 rounded-full flex items-center justify-center text-[11px] font-extrabold ring-2 ring-white"
-                      style={{ background: FL.paleSoft, color: FL.deep }}>
-                      +{staff.length - 3}
-                    </span>
-                  )}
-                </span>
-                <span className="text-sm flex-1 basis-[160px] leading-snug" style={{ color: FL.muted }}>
-                  {certifiedIds.size > 0
-                    ? `${certifiedIds.size} staff certified`
-                    : `${staff.length} staff on team · training not recorded yet`}
-                </span>
-              </div>
+              <p className="text-[13px] mt-1 leading-snug" style={{ color: FL.muted }}>
+                {certifiedIds.size > 0
+                  ? `${certifiedIds.size} staff certified`
+                  : `${staff.length} staff on team · training not recorded yet`}
+              </p>
             ) : (
               <button type="button" onClick={() => onOpen('staff')}
-                className="inline-flex min-h-11 items-center text-sm font-bold underline underline-offset-2 mt-2 text-left"
+                className="inline-flex min-h-11 items-center self-start text-sm font-bold underline underline-offset-2 mt-1 text-left"
                 style={{ color: FL.deep }}>
                 Add staff &amp; training records
               </button>
@@ -484,128 +436,130 @@ export default function TodayHome({
           </section>
         </div>
 
-        {/* ---- Due Checks grid ---- */}
-        <div className="flex items-center justify-between gap-2 mt-7 mb-3">
-          <h2 className="text-lg font-extrabold tracking-tight">Due Checks</h2>
-          <button type="button" onClick={onChecks}
-            className="flex items-center gap-0.5 min-h-11 px-2 -mr-2 shrink-0 text-sm font-bold"
-            style={{ color: FL.deep }}>
-            View all <ChevronRight size={15} />
-          </button>
-        </div>
-        {closedToday ? (
-          <p className="fl-card text-sm px-4 py-4" style={{ ...flCard, color: FL.muted }}>
-            Closed today — checks are paused, nothing is due.
-          </p>
-        ) : flDueTasks.length === 0 ? (
-          <p className="fl-card flex items-center gap-2 text-sm px-4 py-4" style={{ ...flCard, color: FL.muted }}>
-            <Check size={16} style={{ color: FL.deep }} />
-            No checks set up yet — add your equipment below.
-          </p>
-        ) : (
-          <div className="grid grid-cols-2 min-[768px]:grid-cols-4 gap-3 md:gap-4">
-            {flDueTasks.map((t) => {
-              const Icon = t.icon;
-              const done = t.status === 'completed';
-              const overdue = t.status === 'overdue';
-              return (
-                <button
-                  key={t.id} type="button" onClick={() => onOpen(t.tab)}
-                  className="fl-card relative min-w-0 min-h-[132px] p-4 text-left flex flex-col gap-2 focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
-                  style={{
-                    ...flCard,
-                    background: done ? FL.paleSoft : FL.white,
-                    borderColor: done ? FL.pale : FL.border,
-                  }}
-                >
-                  {done && (
-                    <span aria-hidden="true"
-                      className="absolute top-3 right-3 w-6 h-6 rounded-full flex items-center justify-center"
-                      style={{ background: FL.lime, color: FL.ink }}>
-                      <Check size={14} strokeWidth={3} />
-                    </span>
-                  )}
-                  <span className="fl-icon-tile w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+        {/* ---- Due Checks: one white panel, compact video cards ---- */}
+        <section aria-label="Due checks" className="fl-card mt-5 p-4 md:p-5" style={flCard}>
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h2 className="text-lg font-extrabold tracking-tight">Due Checks</h2>
+            <button type="button" onClick={onChecks}
+              className="flex items-center gap-0.5 min-h-11 px-2 -mr-2 shrink-0 text-sm font-bold"
+              style={{ color: FL.deep }}>
+              View all <ChevronRight size={15} />
+            </button>
+          </div>
+          {closedToday ? (
+            <p className="text-sm" style={{ color: FL.muted }}>
+              Closed today — checks are paused, nothing is due.
+            </p>
+          ) : flDueTasks.length === 0 ? (
+            <p className="flex items-center gap-2 text-sm" style={{ color: FL.muted }}>
+              <Check size={16} style={{ color: FL.deep }} />
+              No checks set up yet — add your equipment below.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 min-[480px]:grid-cols-2 min-[900px]:grid-cols-4 gap-3">
+              {flDueTasks.map((t) => {
+                const Icon = t.icon;
+                const done = t.status === 'completed';
+                const overdue = t.status === 'overdue';
+                const name = t.id.startsWith('temp-') ? (t.location || 'Temperature check') : t.label;
+                /* Single due line, never repeating the status word:
+                   review's location is "35 days overdue" and due is
+                   "Overdue" — show the location only. */
+                const dueLine = overdue
+                  ? (t.location || 'Overdue')
+                  : t.id.startsWith('temp-')
+                    ? `Temperature check · ${t.due}`
+                    : t.location && t.location !== t.due
+                      ? `${t.location} · ${t.due}`
+                      : t.due;
+                return (
+                  <button
+                    key={t.id} type="button" onClick={() => onOpen(t.tab)}
+                    className="relative min-w-0 min-h-[92px] px-3.5 py-3 text-left flex items-start gap-2.5 rounded-2xl focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
                     style={{
-                      background: overdue ? FL.failBg : done ? FL.pale : FL.paleSoft,
-                      color: overdue ? FL.failText : FL.deep,
-                    }}>
-                    <Icon size={21} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-bold leading-tight line-clamp-2 [overflow-wrap:anywhere]">
-                      {t.id.startsWith('temp-') ? (t.location || 'Temperature Log') : t.label}
-                    </span>
-                    <span className="block text-xs mt-0.5 truncate" style={{ color: FL.muted }}>
-                      {t.id.startsWith('temp-') ? 'Temperature check' : (t.location || t.due)}
-                    </span>
-                  </span>
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    <span
-                      className={done ? 'fl-pill-pass' : overdue ? 'fl-pill-fail' : 'fl-pill-warn'}
-                      style={pill(done ? 'pass' : overdue ? 'fail' : 'warn')}
-                    >
-                      {done ? 'Done' : overdue ? 'Overdue' : t.status === 'needs_action' ? 'Needs action' : 'Due'}
-                    </span>
-                    <span className="text-[11px] font-semibold" style={{ color: FL.muted }}>{t.due}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* ---- Fridge Temperatures strip ---- */}
-        <div className="flex items-center justify-between gap-2 mt-7 mb-3">
-          <h2 className="text-lg font-extrabold tracking-tight">Fridge Temperatures</h2>
-          <button type="button" onClick={onChillerGrid}
-            className="flex items-center gap-0.5 min-h-11 px-2 -mr-2 shrink-0 text-sm font-bold"
-            style={{ color: FL.deep }}>
-            Chiller grid <ChevronRight size={15} />
-          </button>
-        </div>
-        {fridgeTemps.length === 0 ? (
-          <p className="fl-card text-sm px-4 py-4" style={{ ...flCard, color: FL.muted }}>
-            No fridges or freezers set up yet.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 min-[768px]:grid-cols-3 gap-3 md:gap-4">
-            {fridgeTemps.map(({ unit, temp, inRange }) => (
-              <button
-                key={unit.id} type="button" onClick={onChillerGrid}
-                className="fl-card min-w-0 min-h-[76px] px-4 py-3 text-left flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
-                style={flCard}
-                aria-label={`${unit.name}: ${temp === null || isNaN(temp) ? 'no reading today' : `${temp.toFixed(1)} degrees, ${inRange ? 'in range' : 'out of range'}`}`}
-              >
-                <span className="fl-icon-tile w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
-                  style={{
-                    background: temp !== null && !inRange ? FL.failBg : FL.paleSoft,
-                    color: temp !== null && !inRange ? FL.failText : FL.deep,
-                  }}>
-                  <Thermometer size={21} />
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-sm font-bold leading-tight truncate">{unit.name}</span>
-                  <span className="block text-xs mt-0.5" style={{ color: FL.muted }}>
-                    Safe {unit.minTemp}–{unit.maxTemp}°C
-                  </span>
-                </span>
-                <span className="text-right shrink-0">
-                  <span className="fl-num block text-[26px] font-extrabold leading-none tracking-tight"
-                    style={{ color: temp !== null && !inRange ? FL.failText : FL.ink }}>
-                    {temp === null || isNaN(temp) ? '—' : `${temp.toFixed(1)}°`}
-                  </span>
-                  <span
-                    className={temp === null || isNaN(temp) ? 'fl-pill-warn' : inRange ? 'fl-pill-pass' : 'fl-pill-fail'}
-                    style={{ ...pill(temp === null || isNaN(temp) ? 'warn' : inRange ? 'pass' : 'fail'), marginTop: 6 }}
+                      background: done ? FL.paleSoft : FL.white,
+                      border: `1.5px solid ${done ? FL.lime : FL.border}`,
+                    }}
                   >
-                    {temp === null || isNaN(temp) ? 'Not logged' : inRange ? 'In range' : 'Out of range'}
-                  </span>
-                </span>
+                    <Icon size={22} strokeWidth={1.8} className="shrink-0 mt-0.5"
+                      style={{ color: overdue ? FL.failText : FL.ink }} />
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm font-bold leading-tight line-clamp-2 [overflow-wrap:anywhere]">
+                        {name}
+                      </span>
+                      <span className="block text-xs mt-0.5 leading-snug" style={{ color: FL.muted }}>
+                        {dueLine}
+                      </span>
+                      <span
+                        className={`${done ? 'fl-pill-pass' : overdue ? 'fl-pill-fail' : 'fl-pill-warn'} mt-2`}
+                        style={pill(done ? 'pass' : overdue ? 'fail' : 'warn')}
+                      >
+                        {done ? 'Completed' : overdue ? 'Overdue' : t.status === 'needs_action' ? 'In progress' : 'Due'}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* ---- Fridge Temperatures strip (video) ---- */}
+        <section aria-label="Fridge temperatures" className="fl-card mt-4 p-4 md:p-5" style={flCard}>
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h2 className="text-lg font-extrabold tracking-tight">Fridge Temperatures</h2>
+            {fridgeTemps.length > 0 && fridgeTemps.every((f) => f.temp !== null && !isNaN(f.temp) && f.inRange) ? (
+              <span className="flex items-center gap-1.5 text-sm font-bold shrink-0" style={{ color: FL.deep }}>
+                All in range
+                <span aria-hidden="true" className="w-2 h-2 rounded-full" style={{ background: FL.lime }} />
+              </span>
+            ) : (
+              <button type="button" onClick={onChillerGrid}
+                className="flex items-center gap-0.5 min-h-11 px-2 -mr-2 shrink-0 text-sm font-bold"
+                style={{ color: FL.deep }}>
+                Chiller grid <ChevronRight size={15} />
               </button>
-            ))}
+            )}
           </div>
-        )}
+          {fridgeTemps.length === 0 ? (
+            <p className="text-sm" style={{ color: FL.muted }}>
+              No fridges or freezers set up yet.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 min-[640px]:grid-cols-2 min-[900px]:grid-cols-3 gap-3">
+              {fridgeTemps.map(({ unit, temp, inRange }) => {
+                const logged = temp !== null && !isNaN(temp);
+                return (
+                  <button
+                    key={unit.id} type="button" onClick={onChillerGrid}
+                    className="min-w-0 min-h-[72px] px-3.5 py-3 text-left flex items-center gap-2.5 rounded-2xl focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+                    style={{
+                      background: logged && inRange ? FL.paleSoft : FL.white,
+                      border: `1px solid ${logged && !inRange ? '#fecaca' : FL.border}`,
+                    }}
+                    aria-label={`${unit.name}: ${!logged ? 'no reading today' : `${temp.toFixed(1)} degrees, ${inRange ? 'in range' : 'out of range'}`}. Safe ${unit.minTemp} to ${unit.maxTemp} degrees.`}
+                  >
+                    <Thermometer size={22} strokeWidth={1.8} className="shrink-0"
+                      style={{ color: logged && !inRange ? FL.failText : FL.ink }} />
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm font-bold leading-tight truncate">{unit.name}</span>
+                      <span className="fl-num block text-[20px] font-extrabold leading-tight tracking-tight"
+                        style={{ color: logged && !inRange ? FL.failText : FL.ink }}>
+                        {logged ? `${temp.toFixed(1)}°C` : '—'}
+                      </span>
+                    </span>
+                    <span
+                      className={!logged ? 'fl-pill-warn' : inRange ? 'fl-pill-pass' : 'fl-pill-fail'}
+                      style={pill(!logged ? 'warn' : inRange ? 'pass' : 'fail')}
+                    >
+                      {!logged ? 'Not logged' : inRange ? 'In range' : 'Out of range'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
 
         {/* ---- Expiry alerts (existing section, flat) ---- */}
         <div className="flex items-center justify-between gap-2 mt-7 mb-3">

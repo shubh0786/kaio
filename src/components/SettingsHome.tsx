@@ -36,7 +36,7 @@ export default function SettingsHome({
 
   return (
     <div className="w-full min-w-0 max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-8 md:pb-10">
-      {isNew && <p className="fl-label mb-1" style={{ color: FL.limeDeep, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Kaio</p>}
+      {isNew && <p className="fl-label mb-1" style={{ color: FL.limeDeep, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Business &amp; preferences</p>}
       <h1 className={`${isNew ? 'text-[32px] font-bold' : 'text-xl font-semibold'} tracking-tight mb-1 break-words`} style={{ color: isNew ? FL.ink : 'var(--text)' }}>Settings</h1>
       <p className="text-sm mb-6 break-words" style={{ color: isNew ? FL.muted : 'var(--text-muted)' }}>Business details, data safety, and preferences.</p>
 
@@ -93,7 +93,7 @@ export default function SettingsHome({
               <p className="text-sm font-semibold break-words leading-snug" style={{ color: isNew ? FL.ink : 'var(--text)' }}>{dark ? 'Light mode' : 'Dark mode'}</p>
               <p className="text-xs break-words leading-snug" style={{ color: isNew ? FL.muted : 'var(--text-muted)' }}>Switch theme</p>
             </div>
-            {isNew ? <FlPill tone="pass">{dark ? 'Dark' : 'Light'}</FlPill> : <span className="status-badge badge-neutral shrink-0">{dark ? 'Dark' : 'Light'}</span>}
+            {isNew ? <FlPill tone="neutral">{dark ? 'Dark' : 'Light'}</FlPill> : <span className="status-badge badge-neutral shrink-0">{dark ? 'Dark' : 'Light'}</span>}
           </button>
         </Card>
       </section>

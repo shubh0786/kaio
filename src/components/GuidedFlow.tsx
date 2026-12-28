@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check, ChevronLeft, ClipboardCheck, PartyPopper, RotateCcw,
+  ArrowLeft, ArrowRight, Check, ChevronDown, ChevronLeft, ClipboardCheck,
+  Info, Lock, PartyPopper, RotateCcw,
   SkipForward, SprayCan, Thermometer, CalendarCheck, CalendarOff,
   Flame, Snowflake, ShieldAlert, ArrowUp, ArrowDown,
 } from 'lucide-react';
@@ -9,7 +10,7 @@ import { STORAGE_KEYS } from '../lib/storageKeys';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
 import { saveGridEntries } from '../lib/chillerGrid';
 import { correctiveSummary } from '../lib/correctiveActions';
-import type { SignOff } from '../lib/pinAuth';
+import { clearPinSession, pinsEnabled, type SignOff } from '../lib/pinAuth';
 import { appendAuditChecked, revalidateSignOff } from '../lib/auditTrail';
 import { toast } from '../lib/toast';
 import { buildTodayTasks, computeCompliance } from '../lib/todayTasks';
@@ -30,7 +31,7 @@ import StaffLockBar from './StaffLockBar';
 import VoiceTempButton from './VoiceTempButton';
 import TempChips from './TempChips';
 import FridgeArt from './FridgeArt';
-import { formatTempChip, smartTempChips } from '../lib/tempChips';
+import { smartTempChips } from '../lib/tempChips';
 import { isInRange } from '../lib/chillerGrid';
 import EmptyState from './EmptyState';
 import { BetaDrawCheck } from './BetaTransitions';
@@ -70,6 +71,60 @@ const flLabel: React.CSSProperties = {
   fontSize: 11, fontWeight: 700, letterSpacing: '0.08em',
   textTransform: 'uppercase', color: FL.muted,
 };
+
+const GUIDED_STEPS = ['Start', 'Temperature', 'Visual check', 'Confirm'] as const;
+
+/**
+ * Video step footer, mapped to the real queue phases: Start = PIN/boot,
+ * Temperature = fridge temperature items, Visual check = diary / cleaning /
+ * due / review items, Confirm = the summary. Display only — staff still
+ * cannot navigate by tapping it (guided checks stay zero-nav).
+ */
+function StepFooter({ active }: { active: number }) {
+  return (
+    <ol className="flex items-center gap-1.5 sm:gap-3 mt-5 px-0.5" aria-label={`Guided checks progress: ${GUIDED_STEPS[active]}`}>
+      {GUIDED_STEPS.map((label, i) => {
+        const done = i < active;
+        const current = i === active;
+        return (
+          <li key={label} className="flex items-center gap-1.5 sm:gap-3 min-w-0" style={i < GUIDED_STEPS.length - 1 ? { flex: '1 1 auto' } : undefined}>
+            <span className="flex items-center gap-1.5 shrink-0">
+              <span
+                aria-hidden="true"
+                className="grid place-items-center w-5 h-5 rounded-full shrink-0"
+                style={{
+                  border: `2px solid ${done || current ? FL.lime : '#d6d3d1'}`,
+                  background: done ? FL.lime : FL.white,
+                  color: FL.ink,
+                }}
+              >
+                {done ? <Check size={12} strokeWidth={3.5} /> : current ? <span className="w-2 h-2 rounded-full" style={{ background: FL.lime }} /> : null}
+              </span>
+              <span
+                aria-current={current ? 'step' : undefined}
+                className="text-[11px] sm:text-[13px] whitespace-nowrap pb-0.5"
+                style={{
+                  color: current ? FL.ink : FL.muted,
+                  fontWeight: current ? 800 : 600,
+                  borderBottom: current ? `2px solid ${FL.lime}` : '2px solid transparent',
+                }}
+              >
+                {label}
+              </span>
+            </span>
+            {i < GUIDED_STEPS.length - 1 && (
+              <span aria-hidden="true" className="h-px flex-1 min-w-[8px]" style={{ background: done ? FL.lime : FL.border }} />
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function initialsOf(name: string): string {
+  return name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('');
+}
 
 type Phase = 'boot' | 'pin' | 'flow' | 'corrective' | 'summary';
 
@@ -166,8 +221,11 @@ export default function GuidedFlow({
   // Slide direction for the card animation only (advance = fwd, undo = back).
   const [dir, setDir] = useState<'fwd' | 'back'>('fwd');
   const [exact, setExact] = useState('');
-  // New-design chip selection (tick badge); tap still saves immediately.
+  // New-design chip selection: tap selects (tick badge), Continue saves.
   const [picked, setPicked] = useState<number | null>(null);
+  // Exact entry / other readings / voice live behind this toggle (video
+  // layout has no clutter grid under the 2x2 chips).
+  const [showExact, setShowExact] = useState(false);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -271,7 +329,14 @@ export default function GuidedFlow({
   useEffect(() => {
     if (phase !== 'flow') return;
     const item = items[index];
-    if (item?.kind === 'temp') { setExact(item.lastValue?.temperature ?? ''); setPicked(null); }
+    if (item?.kind === 'temp') {
+      // Old design pre-fills the last value for Save & next; the video
+      // layout starts with nothing selected so Continue stays disabled
+      // until staff actually pick a reading.
+      setExact(isNew ? '' : item.lastValue?.temperature ?? '');
+      setPicked(null);
+      setShowExact(false);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentId, phase]);
 
@@ -462,10 +527,37 @@ export default function GuidedFlow({
     advance({ itemId: 'cleaning', kind: 'cleaning', label: 'Cleaning', outcome: 'done' }, 'Cleaning saved');
   };
 
+  /* Single-header video layout: while guided checks are mounted in the
+   * new design, the shell's own "Back · Guided checks" detail/top bar is
+   * hidden (it duplicated the guided header); the guided header's chevron
+   * is the exit. Scoped to this screen's lifetime and to data-design=new,
+   * so the old design and every other screen keep their shell bars. */
+  const shellStyle = isNew ? (
+    <style>{`
+      html[data-design="new"] .kaio-detailbar,
+      html[data-design="new"] .kaio-topbar { display: none !important; }
+      .gf-temp-grid {
+        display: grid; align-items: start; column-gap: 1rem;
+        grid-template-columns: 104px minmax(0, 1fr);
+        grid-template-areas: "fridge question" "chips chips";
+      }
+      .gf-area-fridge { grid-area: fridge; }
+      .gf-area-question { grid-area: question; }
+      .gf-area-chips { grid-area: chips; }
+      @media (min-width: 768px) {
+        .gf-temp-grid {
+          column-gap: 2rem;
+          grid-template-columns: minmax(230px, 38%) minmax(0, 1fr);
+          grid-template-areas: "fridge question" "fridge chips";
+        }
+      }
+    `}</style>
+  ) : null;
+
   const wrap = (children: React.ReactNode) => (
     <div className={isNew
       ? 'w-full min-w-0 max-w-[1100px] mx-auto px-4 md:px-6 pt-5 md:pt-8 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] md:pb-10'
-      : 'w-full min-w-0 max-w-2xl mx-auto px-3 min-[400px]:px-4 sm:px-6 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] md:pb-10'}>{children}</div>
+      : 'w-full min-w-0 max-w-2xl mx-auto px-3 min-[400px]:px-4 sm:px-6 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] md:pb-10'}>{shellStyle}{children}</div>
   );
 
   // ---- Closed today: no queue ----
@@ -495,6 +587,7 @@ export default function GuidedFlow({
   // session that is expired/locked/over-cap must not auto-sign through.
   if (phase === 'pin') {
     return wrap(
+      <>
       <PinSignOff
         title={pinTitle}
         forcePrompt
@@ -510,7 +603,9 @@ export default function GuidedFlow({
           }
         }}
         onCancel={onDone}
-      />,
+      />
+      {isNew && <StepFooter active={0} />}
+      </>,
     );
   }
 
@@ -527,6 +622,8 @@ export default function GuidedFlow({
     const rec = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, [])
       .find((r) => r.unitId === current.unit.id && r.date === today);
     return (
+      <>
+      {shellStyle}
       <CorrectiveActionScreen
         title={`${current.unit.name} is outside safe range`}
         detail={`${rec?.temperature ?? ''}°C is outside ${current.unit.minTemp}°C – ${current.unit.maxTemp}°C for ${current.unit.name}. Finish this, then guided checks continue automatically.`}
@@ -539,6 +636,7 @@ export default function GuidedFlow({
         maxTemp={current.unit.maxTemp}
         onDone={handleCorrectiveDone}
       />
+      </>
     );
   }
 
@@ -675,6 +773,7 @@ export default function GuidedFlow({
           </details>
         )}
       </Card>
+      {isNew && <StepFooter active={3} />}
       </>,
     );
   }
@@ -682,52 +781,120 @@ export default function GuidedFlow({
   // ---- Flow: one item per screen ----
   if (!current) return wrap(<Button block size="lg" onClick={onDone} className="whitespace-normal text-center leading-snug">Back to Today</Button>);
 
+  /* Single guided header (video): eyebrow / H1 / sub for the current item,
+   * Step pill + avatar on the right. The shell bar is hidden above, so
+   * this is the only header on screen. */
+  const headerTitle =
+    current.kind === 'temp' ? current.unit.name
+    : current.kind === 'diary' ? 'Daily diary'
+    : current.kind === 'cleaning' ? 'Cleaning'
+    : current.kind === 'due' ? current.label
+    : '4-week review';
+  const headerSub =
+    current.kind === 'temp'
+      ? `Daily temperature check · ${current.unit.name}` +
+        (current.alreadyLogged ? ` · logged today ${current.alreadyLogged}°C` : '')
+      : current.kind === 'diary' ? `Visual check · ${current.phase} checks`
+      : current.kind === 'cleaning' ? 'Daily cleaning check'
+      : current.kind === 'due' ? GUIDED_PERIOD_LABELS[queue.period]
+      : `${current.daysOverdue} days since the last review`;
+  const recordLabel =
+    current.kind === 'temp' ? 'Record temperature'
+    : current.kind === 'diary' || current.kind === 'cleaning' ? 'Visual check'
+    : 'Also due';
+  const pct = items.length ? Math.round(((index + 1) / items.length) * 100) : 100;
+  /* Avatar (video "JM"): the signed-in staff member when PIN sign-off is
+   * live, else the recorder. Tapping it is the lock/switch control the
+   * StaffLockBar provided (M4) — clear the PIN session, re-prompt, queue
+   * and progress stay put. */
+  const avatarName = (!signOffConsumed && signOff?.signed ? signOff.staffName : '') || recorder.trim();
+  const pinsOn = pinsEnabled();
+
   return wrap(
     <div>
+      {isNew ? (
+        <header style={{ color: FL.ink }}>
+          <div className="flex items-start gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onDone}
+              aria-label="Exit guided checks"
+              className="grid place-items-center w-11 h-11 rounded-full shrink-0 mt-1 focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+              style={{ background: FL.white, border: `1px solid ${FL.border}`, color: FL.ink }}
+            >
+              <ChevronLeft size={20} />
+            </button>
+            <div className="flex-1 min-w-0">
+              <p className="text-[13px] font-semibold leading-snug" style={{ color: FL.muted }}>Guided Checks</p>
+              <h1 className="text-[28px] md:text-[36px] font-extrabold tracking-tight leading-tight [overflow-wrap:anywhere]">
+                {headerTitle}
+              </h1>
+              <p className="text-[14px] md:text-[15px] leading-snug mt-0.5 [overflow-wrap:anywhere]" style={{ color: FL.muted }}>
+                {headerSub}
+              </p>
+            </div>
+            <div className="flex items-start gap-2 shrink-0 mt-1">
+              <div
+                className="rounded-full px-3.5 py-1.5"
+                style={{ background: FL.white, border: `1px solid ${FL.border}` }}
+                aria-label={`Step ${index + 1} of ${items.length}`}
+              >
+                <span className="block text-[12px] md:text-[13px] font-bold whitespace-nowrap leading-tight">
+                  Step {index + 1} of {items.length}
+                </span>
+                <span aria-hidden="true" className="block h-1 rounded-full mt-1 overflow-hidden" style={{ background: FL.border }}>
+                  <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: FL.lime }} />
+                </span>
+              </div>
+              {pinsOn ? (
+                <button
+                  type="button"
+                  onClick={() => { clearPinSession(); lockMidFlow(); }}
+                  aria-label={avatarName ? `Signed in as ${avatarName} — lock / switch user` : 'Not signed in — sign in with PIN'}
+                  title={avatarName ? `Signed in as ${avatarName} — lock / switch` : 'Sign in with PIN'}
+                  className="grid place-items-center w-11 h-11 rounded-full shrink-0 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+                  style={{ background: FL.lime, color: FL.ink }}
+                >
+                  {avatarName ? initialsOf(avatarName) : <Lock size={18} />}
+                </button>
+              ) : avatarName ? (
+                <span
+                  aria-hidden="true"
+                  className="grid place-items-center w-11 h-11 rounded-full shrink-0 text-[14px] font-extrabold"
+                  style={{ background: FL.lime, color: FL.ink }}
+                >
+                  {initialsOf(avatarName)}
+                </span>
+              ) : null}
+            </div>
+          </div>
+          {/* Vivid lime progress (video): fill = current step, % right. */}
+          <div
+            className="h-2 rounded-full overflow-hidden mt-4"
+            style={{ background: FL.border }}
+            role="progressbar" aria-valuemin={0} aria-valuemax={items.length}
+            aria-valuenow={index + 1} aria-label={progress.label}
+          >
+            <div className="h-full rounded-full" style={{
+              width: `${pct}%`, background: '#84cc16',
+              transition: 'width 0.45s cubic-bezier(0.22, 1, 0.36, 1)',
+            }} />
+          </div>
+          <div className="flex items-baseline justify-between gap-3 mt-2 mb-4 min-w-0">
+            <p className="text-[13px] font-semibold min-w-0" style={{ color: FL.muted }}>
+              {index + 1} of {items.length} — {recordLabel}
+            </p>
+            <p className="text-[13px] font-extrabold shrink-0" style={{ color: '#65a30d' }}>{pct}%</p>
+          </div>
+        </header>
+      ) : (
+        <>
       {/* Signed-in identity + lock/switch always visible in the header (M4). */}
       <StaffLockBar
         className="mb-2"
         signOff={signOffConsumed ? null : signOff}
         onLock={lockMidFlow}
       />
-      {isNew ? (
-        <>
-          <div className="flex items-center justify-between gap-1 min-w-0 mb-1" style={{ color: FL.ink }}>
-            <button
-              type="button"
-              onClick={undoLast}
-              disabled={index === 0}
-              className="text-sm font-bold flex items-center gap-1 min-h-11 px-2 -ml-2 shrink-0 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
-              style={{ color: index === 0 ? '#a8b39e' : FL.deep }}
-            >
-              <ChevronLeft size={16} /> Back / undo
-            </button>
-            <p className="fl-label flex-1 min-w-0 text-center truncate px-1" style={flLabel}>
-              {GUIDED_PERIOD_LABELS[queue.period]}
-            </p>
-            <button type="button" onClick={skip}
-              className="text-sm font-bold flex items-center gap-1 min-h-11 px-2 -mr-2 shrink-0 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
-              style={{ color: FL.muted }}>
-              Skip <SkipForward size={16} />
-            </button>
-          </div>
-          {/* Thin lime progress + step x of y + % (video) */}
-          <div className="flex items-center gap-3 mb-4 min-w-0">
-            <div className="fl-progress flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: FL.pale }}
-              role="progressbar" aria-valuemin={0} aria-valuemax={items.length}
-              aria-valuenow={index + (flash ? 1 : 0)} aria-label={progress.label}>
-              <div className="h-full rounded-full" style={{
-                width: `${items.length ? Math.round(((index + (flash ? 1 : 0)) / items.length) * 100) : 100}%`,
-                background: FL.lime, transition: 'width 0.45s cubic-bezier(0.22, 1, 0.36, 1)',
-              }} />
-            </div>
-            <p className="text-[13px] font-bold shrink-0 whitespace-nowrap" style={{ color: FL.muted }}>
-              Step {progress.label} · {items.length ? Math.round(((index + 1) / items.length) * 100) : 100}%
-            </p>
-          </div>
-        </>
-      ) : (
-        <>
       <div className="flex items-center justify-between gap-1 min-w-0 mb-1">
         <button
           type="button"
@@ -767,14 +934,17 @@ export default function GuidedFlow({
 
       <div className="g-stage">
       {current.kind === 'temp' && isNew ? (
-        /* ---- Flat-lime temperature step (video) ----
-         * Eyebrow/H1/sub, fridge illustration left (keyed by unit so it
+        /* ---- Flat-lime temperature step (video f06) ----
+         * Header/progress live above the card (single header). Inside the
+         * white card: pale fridge illustration left (keyed by unit so it
          * slides/pops on every fridge change), question + 2x2 giant chips
-         * right. The 2x2 are the four readings closest to the last/normal
-         * value; the full smart-chip set (incl. out-of-range + safe limit)
-         * stays underneath as "More readings", and exact entry, voice,
-         * corrective, PIN and audit paths are the existing ones. Tap a
-         * chip = save + advance, exactly as before. */
+         * right, safety strip underneath. Tap a chip = select it only;
+         * Continue saves through the existing tapTemp path (corrective,
+         * PIN revalidation and audit unchanged) and advances. The full
+         * smart-chip set (incl. out-of-range + safe limit), exact entry
+         * and voice sit behind "Enter exact temperature" — no clutter
+         * grid under the 2x2. On phone the fridge shrinks to a small
+         * top-left tile beside the question, chips full-width below. */
         (() => {
           const unit = current.unit;
           const span = unit.maxTemp - unit.minTemp;
@@ -799,139 +969,176 @@ export default function GuidedFlow({
               <button
                 key={`${giant ? 'g' : 'm'}-${n}`}
                 type="button"
-                className="fl-temp-chip relative flex flex-col items-center justify-center focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+                className={`relative flex items-center justify-center focus-visible:outline-2 focus-visible:outline-[#4d7c0f] ${
+                  giant ? 'min-h-[76px] md:min-h-[96px] px-2 py-3' : 'min-h-[48px] px-3.5 py-2'
+                }`}
                 aria-pressed={isSelected}
-                aria-label={`${formatTempChip(n).replace('°', ' degrees')}, ${ok ? 'in' : 'out of'} safe range${isLast ? ', last recorded' : ''}${isLimit ? ', safe limit' : ''}`}
+                aria-label={`${n.toFixed(1)} degrees Celsius, ${ok ? 'in' : 'out of'} safe range${isLast ? ', last recorded' : ''}${isLimit ? ', safe limit' : ''}`}
                 style={{
-                  minHeight: giant ? 88 : 52,
-                  padding: giant ? '12px 8px' : '8px 14px',
                   borderRadius: 16,
-                  border: `2px solid ${isSelected ? FL.lime : !ok ? '#fca5a5' : isLast ? FL.deep : FL.border}`,
+                  border: `${isSelected ? 2 : 1.5}px solid ${isSelected ? FL.lime : !ok ? '#fca5a5' : FL.border}`,
                   background: isSelected ? FL.pale : !ok ? 'rgba(220,38,38,0.05)' : FL.white,
                   color: ok ? FL.ink : FL.failText,
                   fontWeight: 800,
                   lineHeight: 1.1,
+                  fontVariantNumeric: 'tabular-nums',
                   transition: 'background 0.15s ease, border-color 0.15s ease, transform 0.15s ease',
                 }}
-                onClick={() => { setPicked(n); tapTemp(unit, n); }}
+                onClick={() => { setPicked(n); setExact(''); }}
               >
                 {isSelected && (
                   <span aria-hidden="true"
-                    className="absolute -top-2.5 -right-2.5 w-7 h-7 rounded-full flex items-center justify-center"
+                    className="absolute -top-2.5 -right-2.5 w-7 h-7 rounded-full flex items-center justify-center z-10"
                     style={{ background: FL.lime, color: FL.ink, border: `2px solid ${FL.white}` }}>
                     <Check size={15} strokeWidth={3.5} />
                   </span>
                 )}
-                <span className="fl-num" style={{ fontSize: giant ? 32 : 17, letterSpacing: '-0.02em' }}>
-                  {formatTempChip(n)}<span style={{ fontSize: giant ? 18 : 12 }}>C</span>
+                <span style={{ fontSize: giant ? 'clamp(26px, 4vw, 34px)' : 16, letterSpacing: '-0.02em' }}>
+                  {n.toFixed(1)} °C
                 </span>
-                {(isLast || isLimit) && (
-                  <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: ok ? FL.deep : FL.failText }}>
-                    {isLast ? 'Last' : 'Limit'}
-                  </span>
-                )}
               </button>
             );
           };
           return (
+            <>
             <section
               key={current.id}
               aria-label={`${unit.name} temperature check`}
               className={`fl-card ${dir === 'back' ? 'g-slide-back' : 'g-slide-fwd'} p-4 min-[400px]:p-5 md:p-7 min-w-0`}
               style={flCard}
             >
-              <p className="fl-label" style={flLabel}>Guided Checks</p>
-              <h1 className="text-[30px] md:text-[40px] font-extrabold tracking-tight leading-tight mt-1 [overflow-wrap:anywhere]">
-                {unit.name}
-              </h1>
-              <p className="text-[15px] leading-snug mt-1" style={{ color: FL.muted }}>
-                Daily temperature check · Safe range {unit.minTemp}°C – {unit.maxTemp}°C
-                {current.alreadyLogged
-                  ? ` · logged today ${current.alreadyLogged}°C`
-                  : current.lastValue
-                    ? ` · last logged ${current.lastValue.temperature}°C (${current.lastValue.date})`
-                    : ''}
-              </p>
-
-              <div className="grid grid-cols-1 min-[768px]:grid-cols-[minmax(230px,40%)_1fr] gap-5 md:gap-8 mt-5 items-start">
+              <div className="gf-temp-grid">
                 {/* Fridge illustration — remounts per unit for the transition */}
-                <div className="rounded-3xl px-4 py-3 min-[768px]:py-6" style={{ background: FL.paleSoft }}>
+                <div className="gf-area-fridge rounded-3xl px-2 py-2 md:px-4 md:py-5 self-stretch flex items-center" style={{ background: FL.paleSoft }}>
                   <FridgeArt
                     key={unit.id}
                     name={unit.name}
                     freezer={unit.maxTemp < 0}
-                    tempLabel={selected !== null ? `${selected.toFixed(1)}°C` : `${unit.minTemp}–${unit.maxTemp}°C`}
+                    tempLabel={selected !== null ? `${selected.toFixed(1)} °C` : `${unit.minTemp}–${unit.maxTemp} °C`}
                     tone={selected === null ? 'neutral' : isInRange(selected, unit) ? 'pass' : 'fail'}
-                    className="w-full max-w-[190px] min-[768px]:max-w-[290px] mx-auto"
+                    className="w-full max-w-[104px] md:max-w-[250px] mx-auto"
                   />
                 </div>
 
-                <div className="min-w-0">
+                <div className="gf-area-question min-w-0 pt-1 md:pt-2">
                   <h2 className="text-xl md:text-2xl font-extrabold tracking-tight leading-tight">
                     What is the temperature?
                   </h2>
-                  <p className="text-sm leading-snug mt-1 mb-4" style={{ color: FL.muted }}>
-                    Tap the reading closest to the fridge display — it saves by itself and the next check comes up.
+                  <p className="text-sm leading-snug mt-1" style={{ color: FL.muted }}>
+                    Tap the reading closest to the fridge display.
                   </p>
+                </div>
 
-                  {/* 2x2 giant chips */}
-                  <div className="grid grid-cols-2 gap-3" role="group" aria-label={`${unit.name} temperature`}>
+                <div className="gf-area-chips min-w-0 mt-4 md:mt-1">
+                  {/* 2x2 giant chips: tap to select, Continue to save */}
+                  <div className="grid grid-cols-2 gap-3 max-w-[600px]" role="group" aria-label={`${unit.name} temperature`}>
                     {primary.map((n) => chip(n, true))}
                   </div>
 
-                  {/* Full smart-chip set: out-of-range, safe limit, last value */}
-                  <p className="fl-label mt-5 mb-2" style={flLabel}>More readings</p>
-                  <div className="flex flex-wrap gap-2" role="group" aria-label={`${unit.name} more temperature readings`}>
-                    {smartTempChips(unit).map((n) => chip(n, false))}
-                  </div>
-                  <p className="text-xs leading-snug mt-2" style={{ color: FL.muted }}>
-                    Ringed = last recorded · “Limit” = safe limit · red = out of range (corrective action opens).
-                  </p>
-
-                  {/* Exact entry — existing path, unchanged */}
-                  <div className="flex flex-col min-[400px]:flex-row min-[400px]:items-center gap-2 mt-4 min-w-0">
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      className="kinput min-w-0 w-full"
-                      style={{ flex: 1, minHeight: 56, fontSize: 18, borderRadius: 16 }}
-                      placeholder="Exact °C e.g. 3.2"
-                      aria-label={`${unit.name} exact temperature`}
-                      value={exact}
-                      onChange={(e) => { setExact(e.target.value); setPicked(null); }}
-                    />
-                    <Button
-                      size="lg"
-                      className="w-full min-[400px]:w-auto shrink-0 whitespace-nowrap"
-                      disabled={exact === '' || isNaN(parseFloat(exact))}
-                      onClick={() => tapTemp(unit, parseFloat(exact))}
+                  {/* Exact entry / other readings / voice / skip, tucked away */}
+                  <div className="flex items-center justify-between gap-2 mt-3 max-w-[600px]">
+                    <button
+                      type="button"
+                      aria-expanded={showExact}
+                      onClick={() => setShowExact((v) => !v)}
+                      className="flex items-center gap-1 min-h-11 px-1 -ml-1 text-sm font-bold focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+                      style={{ color: FL.deep }}
                     >
-                      Save &amp; next
-                    </Button>
+                      Enter exact temperature
+                      <ChevronDown size={16} aria-hidden="true" style={{ transform: showExact ? 'rotate(180deg)' : undefined, transition: 'transform 0.15s ease' }} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={skip}
+                      className="flex items-center gap-1 min-h-11 px-1 -mr-1 text-sm font-bold shrink-0 focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+                      style={{ color: FL.muted }}
+                    >
+                      Skip <SkipForward size={15} aria-hidden="true" />
+                    </button>
                   </div>
-                  {current.lastValue && exact === current.lastValue.temperature && picked === null && (
-                    <p className="text-xs leading-snug mt-2" style={{ color: FL.muted }}>
-                      Last value pre-filled — change it if today&rsquo;s reading is different, then Save &amp; next.
-                    </p>
-                  )}
 
-                  <div className="mt-4">
-                    <VoiceTempButton
-                      units={[unit]}
-                      confirmLabel="Save & next"
-                      onConfirm={(unitId, temp) => { if (unitId === unit.id) tapTemp(unit, temp); }}
-                    />
-                  </div>
+                  {showExact && (
+                    <div className="rounded-2xl p-4 mt-1 max-w-[600px]" style={{ background: FL.paleSoft }}>
+                      {/* Full smart-chip set: out-of-range, safe limit, last value */}
+                      <p className="fl-label mb-2" style={flLabel}>Other readings</p>
+                      <div className="flex flex-wrap gap-2" role="group" aria-label={`${unit.name} other temperature readings`}>
+                        {smartTempChips(unit).map((n) => chip(n, false))}
+                      </div>
+                      <p className="text-xs leading-snug mt-2" style={{ color: FL.muted }}>
+                        Red = out of range (corrective action opens after Continue).
+                        {current.alreadyLogged
+                          ? ` Logged today ${current.alreadyLogged} °C.`
+                          : current.lastValue
+                            ? ` Last logged ${current.lastValue.temperature} °C (${current.lastValue.date}).`
+                            : ''}
+                      </p>
+
+                      {/* Exact entry — Continue below saves it */}
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        className="kinput min-w-0 w-full mt-4"
+                        style={{ minHeight: 56, fontSize: 18, borderRadius: 16 }}
+                        placeholder="Exact °C e.g. 3.2"
+                        aria-label={`${unit.name} exact temperature`}
+                        value={exact}
+                        onChange={(e) => { setExact(e.target.value); setPicked(null); }}
+                        onKeyDown={(e) => { if (e.key === 'Enter' && exactNum !== null) tapTemp(unit, exactNum); }}
+                      />
+                      <p className="text-xs leading-snug mt-2" style={{ color: FL.muted }}>
+                        Type the exact reading, then tap Continue below.
+                      </p>
+
+                      <div className="mt-4">
+                        <VoiceTempButton
+                          units={[unit]}
+                          confirmLabel="Save & next"
+                          onConfirm={(unitId, temp) => { if (unitId === unit.id) tapTemp(unit, temp); }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
               {/* Safety strip */}
-              <p className="flex items-start gap-2 text-sm font-semibold leading-snug rounded-2xl px-4 py-3 mt-6"
-                style={{ background: FL.paleSoft, color: FL.deep }}>
-                <ShieldAlert size={18} className="shrink-0 mt-0.5" />
-                Safe range {unit.minTemp}–{unit.maxTemp}°C · If outside, stop and tell your manager — corrective action opens automatically.
+              <p className="flex items-start gap-2 text-sm font-semibold leading-snug rounded-2xl px-4 py-3 mt-5"
+                style={{ background: FL.pale, color: FL.ink }}>
+                <Info size={18} className="shrink-0 mt-0.5" style={{ color: FL.deep }} aria-hidden="true" />
+                <span>
+                  Safe range {unit.minTemp}–{unit.maxTemp}°C · If {unit.maxTemp < 0 ? `warmer than ${unit.maxTemp}` : `above ${unit.maxTemp}`}°C, stop and tell your manager.
+                </span>
               </p>
             </section>
+
+            {/* Back / Continue footer (video): Back undoes to the previous
+                check (or exits on the first), Continue saves the selected
+                reading and advances. Disabled until a reading is picked. */}
+            <div className="flex gap-3 mt-4">
+              <button
+                type="button"
+                onClick={index === 0 ? onDone : undoLast}
+                className="flex-[0.9] min-h-[56px] rounded-2xl flex items-center justify-center gap-2 text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+                style={{ background: FL.white, border: `1px solid ${FL.border}`, color: FL.ink }}
+              >
+                <ArrowLeft size={18} aria-hidden="true" /> Back
+              </button>
+              <button
+                type="button"
+                disabled={selected === null || flash !== null}
+                onClick={() => { if (selected !== null) tapTemp(unit, selected); }}
+                className="flex-[1.1] min-h-[56px] rounded-2xl flex items-center justify-center gap-2 text-[15px] font-extrabold focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+                style={{
+                  background: selected === null ? FL.border : FL.lime,
+                  color: selected === null ? FL.muted : FL.ink,
+                  cursor: selected === null ? 'not-allowed' : 'pointer',
+                }}
+              >
+                Continue <ArrowRight size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <StepFooter active={1} />
+            </>
           );
         })()
       ) : current.kind === 'temp' ? (
@@ -1098,6 +1305,7 @@ export default function GuidedFlow({
         </>
       )}
       </div>
+      {isNew && current.kind !== 'temp' && <StepFooter active={2} />}
     </div>,
   );
 }
