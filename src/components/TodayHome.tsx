@@ -178,6 +178,8 @@ export default function TodayHome({
       inRange: temp !== null && !isNaN(temp) && temp >= unit.minTemp && temp <= unit.maxTemp,
     };
   });
+  const tempsDone = fridgeTemps.filter(f=>f.temp!==null).length;
+  const tempsPct = fridgeTemps.length? Math.round(tempsDone/fridgeTemps.length*100):0;
   /* Due-check cards (new design): attention first, completed last. */
   const statusRank = { overdue: 0, needs_action: 1, due: 2, completed: 3 } as const;
   const flDueTasks = [...tasks]
@@ -335,9 +337,6 @@ export default function TodayHome({
    * Fridge Temperatures strip. Same computations/handlers as the old
    * dashboard; expiry + every existing section follows below the fold. */
   if (isNew) {
-    const ringR = 88;
-    const ringC = 2 * Math.PI * ringR;
-    const ringPct = closedToday ? 100 : c.pct;
     const pill = (kind: 'pass' | 'fail' | 'warn'): CSSProperties => ({
       display: 'inline-flex', alignItems: 'center', gap: 4,
       fontSize: 11, fontWeight: 700, lineHeight: 1.2,
@@ -400,87 +399,25 @@ export default function TodayHome({
           </div>
         </div>
 
-        {/* ---- Score cards ---- */}
-        <div className="grid grid-cols-1 min-[600px]:grid-cols-2 gap-4 mt-6">
-          <section aria-label="Today's compliance" className="fl-card p-5 min-w-0 flex flex-col items-center justify-center text-center" style={flCard}>
-            <div className="relative shrink-0" style={{ width: 196, height: 196 }}
-              role="img"
-              aria-label={closedToday ? 'Compliance paused — closed today' : `${c.pct}% compliance today, ${c.completed} of ${c.total} checks done${c.overdue > 0 ? `, ${c.overdue} overdue` : ''}`}>
-              <svg width="196" height="196" viewBox="0 0 196 196" aria-hidden="true" style={{ transform: 'rotate(-90deg)' }}>
-                <circle cx="98" cy="98" r={ringR} fill="none" stroke="#eef2e2" strokeWidth="9" />
-                <circle
-                  cx="98" cy="98" r={ringR} fill="none"
-                  stroke={FL.lime} strokeWidth="9" strokeLinecap="round"
-                  strokeDasharray={ringC}
-                  strokeDashoffset={ringC - (Math.min(100, Math.max(0, ringPct)) / 100) * ringC}
-                  style={{ transition: 'stroke-dashoffset 0.8s cubic-bezier(0.22, 1, 0.36, 1)' }}
-                />
+        {/* ---- Apple activity rings: manager dashboard ---- */}
+        <section aria-label="Activity rings" className="kaio-rings mt-6 rounded-[28px] p-5 md:p-7 text-white overflow-hidden" style={{background:'#000',boxShadow:'0 18px 40px rgba(0,0,0,.18)'}}>
+          <div className="flex flex-col min-[640px]:flex-row items-center gap-6 md:gap-10">
+            <div className="relative shrink-0" style={{width:248,height:248}} role="img" aria-label={`Checks ${c.pct} percent, temperatures ${tempsPct} percent, verifier ${verifier.score} percent`}>
+              <svg width="248" height="248" viewBox="0 0 248 248" aria-hidden="true" style={{transform:'rotate(-90deg)'}}>
+                {[{r:104,pct:closedToday?100:c.pct,color:'#fa114f',track:'rgba(250,17,79,.22)'},{r:76,pct:tempsPct,color:'#a6ff00',track:'rgba(166,255,0,.20)'},{r:48,pct:verifier.score,color:'#04c7dd',track:'rgba(4,199,221,.22)'}].map(ring=>{const circ=2*Math.PI*ring.r;return(<g key={ring.r}><circle cx="124" cy="124" r={ring.r} fill="none" stroke={ring.track} strokeWidth="22"/><circle cx="124" cy="124" r={ring.r} fill="none" stroke={ring.color} strokeWidth="22" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ-(Math.min(100,Math.max(0,ring.pct))/100)*circ} style={{transition:'stroke-dashoffset .9s cubic-bezier(.22,1,.36,1)'}}/></g>)})}
               </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
-                <span className="fl-num text-[54px] font-extrabold leading-none tracking-tight">
-                  {closedToday ? '—' : `${c.pct}%`}
-                </span>
-                <span className="text-[15px] font-medium leading-tight mt-1.5">
-                  Compliance<br />Today
-                </span>
-              </div>
+              <div className="absolute inset-0 grid place-items-center text-center"><div><div className="text-[34px] font-extrabold leading-none">{closedToday?'—':`${c.pct}%`}</div><div className="text-[11px] font-bold tracking-widest text-white/60 mt-1">TODAY</div></div></div>
             </div>
-            <span className="fl-pill-pass inline-flex items-center gap-1.5 text-[13px] font-semibold px-3.5 py-1.5 rounded-full mt-4"
-              style={{ background: FL.pale, color: FL.deep }}>
-              <Check size={14} strokeWidth={3} />
-              {closedToday
-                ? 'Paused today'
-                : c.total === 0
-                  ? 'No checks set up yet'
-                  : `${c.completed} of ${c.total} checks done`}
-            </span>
-            {!closedToday && c.total > 0 && remaining > 0 && (
-              <span className="text-xs mt-2" style={{ color: c.overdue > 0 ? FL.failText : FL.muted }}>
-                {c.overdue > 0 ? `${c.overdue} overdue · ` : ''}{remainingText}
-              </span>
-            )}
-          </section>
-
-          <section aria-label="Verifier readiness" className="fl-card p-5 md:p-6 min-w-0 flex flex-col justify-center" style={flCard}>
-            <p className="text-[17px] font-bold tracking-tight">Verifier Readiness</p>
-            <p className="mt-3">
-              <BetaOdometer value={verifier.score} className="fl-num text-[64px] font-extrabold tracking-tight leading-none" />
-              <span className="text-xl font-medium" style={{ color: FL.muted }}> /100</span>
-            </p>
-            <div className="fl-progress h-[7px] rounded-full overflow-hidden mt-4" style={{ background: '#e8eae0' }}
-              role="img" aria-label={`Verifier readiness ${verifier.score} out of 100`}>
-              <div className="h-full rounded-full"
-                style={{ width: `${verifier.score}%`, background: FL.lime, transition: 'width 0.8s cubic-bezier(0.22, 1, 0.36, 1)' }} />
+            <div className="flex-1 w-full min-w-0 space-y-5">
+              {[{label:'Checks',value:closedToday?'Paused':`${c.completed}/${c.total} done`,pct:c.pct,color:'#fa114f'},{label:'Temperatures',value:fridgeTemps.length?`${tempsDone}/${fridgeTemps.length} recorded`:'No fridges set up',pct:tempsPct,color:'#a6ff00'},{label:'Verifier',value:`${verifier.score}/100 · ${verifier.score>=90?'Ready':verifier.label}`,pct:verifier.score,color:'#04c7dd'}].map(r=>(
+                <div key={r.label} className="flex items-baseline justify-between gap-4 border-b border-white/10 pb-4 last:border-0 last:pb-0">
+                  <div className="min-w-0"><p className="text-[13px] font-bold uppercase tracking-wider" style={{color:r.color}}>{r.label}</p><p className="text-[15px] text-white/70 truncate mt-0.5">{r.value}</p></div>
+                  <p className="text-[30px] font-extrabold leading-none shrink-0">{r.pct}<span className="text-base text-white/50">%</span></p>
+                </div>))}
+              <p className="text-[13px] text-white/60">{c.overdue>0?`${c.overdue} overdue · `:''}{remainingText}{critical?` · ${critical} critical`:''}</p>
             </div>
-            <p className="flex items-center gap-2 text-[16px] font-bold mt-5">
-              <span aria-hidden="true" className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
-                style={{ border: `2px solid ${verifier.score >= 90 ? FL.lime : '#d6d3cd'}`, color: FL.deep }}>
-                <Check size={13} strokeWidth={3} />
-              </span>
-              {verifier.score >= 90 ? 'Ready for verification' : verifier.label}
-            </p>
-            <p className="text-[13px] mt-1.5 leading-snug" style={{ color: FL.muted }}>
-              {lastReview
-                ? `Last verified ${format(new Date(`${lastReview.slice(0, 10)}T12:00:00`), 'd MMM')}`
-                : 'No verification review recorded yet'}
-              {' · '}
-              {critical === 0 ? 'No critical issues' : `${critical} critical issue${critical === 1 ? '' : 's'}`}
-            </p>
-            {staff.length > 0 ? (
-              <p className="text-[13px] mt-1 leading-snug" style={{ color: FL.muted }}>
-                {certifiedIds.size > 0
-                  ? `${certifiedIds.size} staff certified`
-                  : `${staff.length} staff on team · training not recorded yet`}
-              </p>
-            ) : (
-              <button type="button" onClick={() => onOpen('staff')}
-                className="inline-flex min-h-11 items-center self-start text-sm font-bold underline underline-offset-2 mt-1 text-left"
-                style={{ color: FL.deep }}>
-                Add staff &amp; training records
-              </button>
-            )}
-          </section>
-        </div>
+          </div>
+        </section>
 
         {/* ---- Direct delivery access (was buried in Records > Suppliers) ---- */}
         <button type="button" onClick={() => onOpen('suppliers')}

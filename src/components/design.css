@@ -736,3 +736,5 @@ html[data-design="new"] .fl-anim-pop {
 
 /* Neutral accents (29 Dec 2026): logo rendered greyscale in app */
 html[data-design="new"] .kaio-logo-img { filter: grayscale(1); }
+
+.kaio-rings{animation:kaioRingsIn .55s cubic-bezier(.22,1,.36,1) both}@keyframes kaioRingsIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){.kaio-rings{animation:none}.kaio-rings circle{transition:none!important}}
