@@ -36,7 +36,8 @@ export function smartTempChips(unit: Unit): number[] {
   const preset = PRESETS.find((p) => p.min === unit.minTemp && p.max === unit.maxTemp);
   if (preset) return [...preset.chips];
 
-  const { minTemp: min, maxTemp: max } = unit;
+  const min = Number.isFinite(unit.minTemp) ? unit.minTemp : 0;
+  const max = Number.isFinite(unit.maxTemp) ? unit.maxTemp : 5;
   const span = max - min;
   if (!(span > 0)) return [round1(min)];
 

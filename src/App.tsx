@@ -176,7 +176,7 @@ function App() {
   // unless the user starts scrolling themselves.
   useEffect(() => {
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
-    const target = getScrollPosition(scrollKey);
+    const target = view === 'guided' || view === 'staff-home' ? 0 : getScrollPosition(scrollKey);
     let cancelled = false;
     const cancel = () => { cancelled = true; };
     const restore = () => { if (!cancelled) window.scrollTo(0, target); };
@@ -481,7 +481,12 @@ function App() {
             <button onClick={() => go(backTarget)} className="motion-tap flex items-center gap-1.5 min-h-11 text-sm font-medium mr-4 shrink-0 whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>
               <ArrowLeft size={16} /> Back
             </button>
-            <h2 className="text-base font-semibold min-w-0 truncate" style={{ color: 'var(--text)' }}>{detailTitle}</h2>
+            <h2 className="text-base font-semibold min-w-0 truncate flex-1" style={{ color: 'var(--text)' }}>{detailTitle}</h2>
+            {isStaff && (
+              <button onClick={requestExitStaffMode} className="motion-tap flex items-center gap-1.5 min-h-11 px-4 rounded-full text-sm font-extrabold shrink-0" style={{ color: 'var(--text)', border: '1.5px solid var(--border)' }} aria-label="Exit Staff mode">
+                <Lock size={15} /> Exit staff mode
+              </button>
+            )}
           </div>
         )}
 
@@ -489,7 +494,7 @@ function App() {
         <main id="kaio-main" tabIndex={-1} className={`flex-1 min-w-0 w-full outline-none ${!isStaff ? 'content-area-mobile' : ''}`} style={{ background: 'var(--bg-content)' }}>
           <div key={view} className="motion-page-enter min-w-0 max-w-full">
           {isStaffHome ? (
-            <StaffHome onGroup={openStaffGroup} onEvent={openStaffEvent} onStartShift={() => { setStaffGroup('all-staff'); go('guided'); }} />
+            <StaffHome onGroup={openStaffGroup} onEvent={openStaffEvent} onExitStaff={requestExitStaffMode} onStartShift={() => { setStaffGroup('all-staff'); go('guided'); }} />
           ) : isChecks ? (
             <TodayTasks onOpen={openModule} onQuickTemp={() => go('quick-temp')} />
           ) : isQuickTemp ? (
@@ -510,7 +515,7 @@ function App() {
       </div>
 
       {/* Mobile bottom bar — 4 areas (hidden for Staff: cards only) */}
-      {!isStaff && (<div className="bottom-bar md:hidden no-print max-w-full" style={{ paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}>
+      {!isStaff && !isGuided && (<div className="bottom-bar md:hidden no-print max-w-full" style={{ paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}>
         <div
           className="motion-tabbar flex items-stretch justify-around min-w-0 max-w-full"
           style={{ '--active-index': Math.max(0, AREA_NAV.findIndex((a) => a.id === area)), '--tab-count': AREA_NAV.length } as CSSProperties}

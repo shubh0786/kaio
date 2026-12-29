@@ -133,7 +133,8 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
   const [photo, setPhoto] = useState('');
   const photoRef = useRef<HTMLInputElement>(null);
 
-  const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
+  const [, setExpandedItemId] = useState<string | null>(null);
+  const [collapsedItemIds, setCollapsedItemIds] = useState<Set<string>>(new Set());
   const [orders, setOrders] = useState(() => openSupplierOrders());
   const [selectedOrderId, setSelectedOrderId] = useState('');
   const [showOrderPicker, setShowOrderPicker] = useState(false);
@@ -605,7 +606,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                   const verdict = assessReceivingItem(item);
                   const cat = RECEIVING_CATEGORIES.find((c) => c.value === item.storageClass);
                   const itemOk = itemChecked(item);
-                  const expanded = !videoReceiving || expandedItemId === item.id || !item.name.trim();
+                  const expanded = !videoReceiving || !collapsedItemIds.has(item.id);
                   const FoodIcon = itemIconFor(item.name, item.storageClass);
                   const rowPill = itemOk
                     ? { tone: 'pass' as const, text: '✓ Checked' }
@@ -623,7 +624,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                     {videoReceiving && (
                       <button type="button" aria-expanded={expanded}
                         aria-label={`${item.name.trim() || `Item ${i + 1}`} — ${rowPill.text}. Tap to ${expanded ? 'collapse' : 'edit'}`}
-                        onClick={() => setExpandedItemId(expanded && item.name.trim() ? null : item.id)}
+                        onClick={() => setCollapsedItemIds((prev) => { const n = new Set(prev); if (expanded) n.add(item.id); else n.delete(item.id); return n; })}
                         className="flex w-full items-center gap-3 py-3 text-left min-h-[56px]">
                         <FlCheckbox checked={itemOk} />
                         <span className="grid w-8 shrink-0 place-items-center" aria-hidden="true">
@@ -669,7 +670,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                       <div className="flex flex-wrap gap-2" role="group" aria-label={`Item ${i + 1} category`}>
                         {RECEIVING_CATEGORIES.map((c) => (
                           <button key={c.value} type="button" aria-pressed={item.storageClass === c.value}
-                            onClick={() => updateItem(item.id, { storageClass: c.value, tempC: c.value === 'dry' ? null : item.tempC, frozenFirm: c.value === 'frozen' ? item.frozenFirm ?? null : null })}
+                            onClick={() => { const y = window.scrollY; updateItem(item.id, { storageClass: c.value, tempC: c.value === 'dry' ? null : item.tempC, frozenFirm: c.value === 'frozen' ? item.frozenFirm ?? null : null }); requestAnimationFrame(() => window.scrollTo(0, y)); }}
                             className={`min-h-[44px] px-3 text-sm font-semibold active:scale-95 ${isNew ? 'rounded-full' : 'rounded-xl'}`}
                             style={isNew
                               ? (item.storageClass === c.value

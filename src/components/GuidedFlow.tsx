@@ -131,21 +131,21 @@ function StickyDone({ doneLabel, onDone, doneDisabled, onSkip, skipLabel = 'Skip
   onSkip?: () => void; skipLabel?: string;
 }) {
   return (
-    <div className="fixed left-0 right-0 bottom-0 z-40 px-4 pt-3"
+    <div className="fixed left-0 right-0 bottom-0 z-[60] px-4 pt-3"
       style={{ paddingBottom: 'calc(0.85rem + env(safe-area-inset-bottom, 0px))',
         background: 'linear-gradient(180deg, transparent, var(--fl-paper, #f7f7f5) 35%)' }}>
       <div className="max-w-[1100px] mx-auto flex gap-3">
         {onSkip && (
           <button type="button" onClick={onSkip}
-            className="min-h-[60px] px-6 rounded-full text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-[#171717]"
+            className="min-h-[60px] px-5 shrink-0 rounded-full text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-[#171717]"
             style={{ background: FL.white, border: `1px solid ${FL.border}`, color: FL.ink }}>
             {skipLabel}
           </button>
         )}
         <button type="button" onClick={onDone} disabled={doneDisabled}
-          className="flex-1 min-h-[60px] rounded-full flex items-center justify-center gap-2 text-[18px] font-extrabold shadow-lg focus-visible:outline-2 focus-visible:outline-[#171717] disabled:opacity-40"
+          className="flex-1 min-w-0 min-h-[60px] px-3 rounded-full flex items-center justify-center gap-2 text-[16px] sm:text-[18px] font-extrabold shadow-lg focus-visible:outline-2 focus-visible:outline-[#171717] disabled:opacity-40"
           style={{ background: FL.lime, color: FL.onLime }}>
-          <Check size={21} strokeWidth={3} aria-hidden="true" /> {doneLabel}
+          <Check size={21} strokeWidth={3} aria-hidden="true" className="shrink-0" /> <span className="truncate">{doneLabel}</span>
         </button>
       </div>
     </div>
@@ -183,7 +183,7 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
     <section aria-label={`${title} checklist`} className="fl-card p-4 sm:p-6" style={flCard}>
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <div className="flex-1 min-w-[200px]">
-          <h2 className="text-[22px] font-extrabold leading-tight" style={{ color: FL.ink }}>{title}</h2>
+          <h2 className="text-[20px] font-extrabold leading-tight" style={{ color: FL.ink }}>{title}</h2>
           <p className="text-sm mt-0.5 leading-snug" style={{ color: FL.muted }}>
             Tick each job as you do it, or select all. Done saves ticked jobs and
             brings you back — unticked jobs stay due. {ticked.size} of {items.length} ticked.
@@ -218,7 +218,7 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
               <div onClick={() => toggle(item.id)} role="checkbox" aria-checked={on} tabIndex={0}
                 onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(item.id); } }}
                 aria-label={`${item.label}${on ? ', ticked done' : ', not ticked'}`}
-                className="w-full min-h-[68px] text-left rounded-2xl px-4 py-3 flex items-center gap-3.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#171717]"
+                className="w-full min-h-[60px] text-left rounded-2xl px-4 py-3 flex items-center gap-3.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#171717]"
                 style={{
                   background: on ? FL.pale : FL.white,
                   border: `1.5px solid ${on ? FL.lime : FL.border}`,
@@ -330,7 +330,7 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
         );
       })()}
       <StickyDone
-        doneLabel={all ? 'Done — all complete' : ticked.size ? `Done · ${ticked.size}/${items.length} — back to checks` : 'Tick jobs, then Done'}
+        doneLabel={all ? 'Done — all complete' : ticked.size ? `Done · ${ticked.size}/${items.length}` : 'Tick jobs, then Done'}
         doneDisabled={ticked.size === 0}
         onDone={() => onComplete(items.filter((i) => ticked.has(i.id)).map((i) => i.id))}
         onSkip={onSkip}
@@ -646,7 +646,7 @@ export default function GuidedFlow({
 
   /** Tap a temperature: save immediately, then auto-advance (or pause for corrective). */
   const tapTemp = (unit: Unit, temperature: number) => {
-    if (flash) return;
+    if (flash || !Number.isFinite(temperature)) return;
     const so = ensureSignOff('flow');
     if (!so) return;
     const { failed, persisted } = saveGridEntries([{ unit, temperature }], today, so);
@@ -918,7 +918,7 @@ export default function GuidedFlow({
 
   const wrap = (children: React.ReactNode) => (
     <div className={isNew
-      ? 'w-full min-w-0 max-w-[1100px] mx-auto px-4 md:px-6 pt-5 md:pt-8 pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] md:pb-32'
+      ? 'w-full min-w-0 max-w-[980px] mx-auto px-4 md:px-6 pt-4 md:pt-6 pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] md:pb-32'
       : 'w-full min-w-0 max-w-2xl mx-auto px-3 min-[400px]:px-4 sm:px-6 pt-5 pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] md:pb-32'}>{shellStyle}{children}</div>
   );
 
@@ -1332,7 +1332,7 @@ export default function GuidedFlow({
                 key={`${giant ? 'g' : 'm'}-${n}`}
                 type="button"
                 className={`relative flex items-center justify-center focus-visible:outline-2 focus-visible:outline-[#171717] ${
-                  giant ? 'min-h-[76px] md:min-h-[96px] px-2 py-3' : 'min-h-[48px] px-3.5 py-2'
+                  giant ? 'min-h-[64px] md:min-h-[80px] px-2 py-2.5' : 'min-h-[48px] px-3.5 py-2'
                 }`}
                 aria-pressed={isSelected}
                 aria-label={`${n.toFixed(1)} degrees Celsius, ${ok ? 'in' : 'out of'} safe range${isLast ? ', last recorded' : ''}${isLimit ? ', safe limit' : ''}`}
@@ -1355,7 +1355,7 @@ export default function GuidedFlow({
                     <Check size={15} strokeWidth={3.5} />
                   </span>
                 )}
-                <span style={{ fontSize: giant ? 'clamp(26px, 4vw, 34px)' : 16, letterSpacing: '-0.02em' }}>
+                <span style={{ fontSize: giant ? 'clamp(22px, 3.4vw, 28px)' : 16, letterSpacing: '-0.02em' }}>
                   {n.toFixed(1)} °C
                 </span>
               </button>
@@ -1414,15 +1414,15 @@ export default function GuidedFlow({
                     <div className="flex items-center justify-between gap-2 sm:gap-3 mt-4">
                       <span className="flex flex-col items-center gap-1 shrink-0">
                         <button type="button" aria-label="Decrease temperature by 0.1 degrees"
-                          onClick={() => { const v = round1((selected ?? anchor) - 0.1); setPicked(v); setExact(''); }}
-                          className="grid place-items-center w-[72px] h-[72px] rounded-full focus-visible:outline-2 focus-visible:outline-[#171717]"
+                          onClick={() => { const v = Math.max(-40, round1((selected ?? anchor) - 0.1)); setPicked(v === 0 ? 0 : v); setExact(''); }}
+                          className="grid place-items-center w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full focus-visible:outline-2 focus-visible:outline-[#171717]"
                           style={{ background: FL.white, border: `2px solid ${FL.ink}`, color: FL.ink }}>
                           <Minus size={34} strokeWidth={3} aria-hidden="true" />
                         </button>
                         <span className="text-xs font-extrabold" style={{ color: FL.muted }}>−0.1°</span>
                       </span>
                       <div className="flex-1 text-center min-w-0" aria-live="polite">
-                        <span className="block text-[44px] sm:text-[52px] leading-none font-extrabold tabular-nums whitespace-nowrap"
+                        <span className="block text-[36px] min-[400px]:text-[44px] sm:text-[52px] leading-none font-extrabold tabular-nums whitespace-nowrap"
                           style={{ color: selected !== null && !isInRange(selected, unit) ? FL.failText : FL.ink }}>
                           {(selected ?? anchor).toFixed(1)} °C
                         </span>
@@ -1432,8 +1432,8 @@ export default function GuidedFlow({
                       </div>
                       <span className="flex flex-col items-center gap-1 shrink-0">
                         <button type="button" aria-label="Increase temperature by 0.1 degrees"
-                          onClick={() => { const v = round1((selected ?? anchor) + 0.1); setPicked(v); setExact(''); }}
-                          className="grid place-items-center w-[72px] h-[72px] rounded-full focus-visible:outline-2 focus-visible:outline-[#171717]"
+                          onClick={() => { const v = Math.min(60, round1((selected ?? anchor) + 0.1)); setPicked(v === 0 ? 0 : v); setExact(''); }}
+                          className="grid place-items-center w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full focus-visible:outline-2 focus-visible:outline-[#171717]"
                           style={{ background: FL.lime, border: `2px solid ${FL.lime}`, color: FL.onLime }}>
                           <Plus size={34} strokeWidth={3} aria-hidden="true" />
                         </button>
@@ -1444,18 +1444,18 @@ export default function GuidedFlow({
                     <p className="text-xs font-extrabold uppercase tracking-wide mt-4 mb-2" style={{ color: FL.muted }}>
                       Decimal — tap .0 to .9
                     </p>
-                    <div className="flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Decimal part of temperature">
+                    <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="Decimal part of temperature">
                       {[0,1,2,3,4,5,6,7,8,9].map((dgt) => {
                         const cur = selected ?? anchor;
                         const whole = Math.trunc(cur);
                         const sign = cur < 0 || Object.is(cur, -0) ? -1 : 1;
                         const val = round1(sign * (Math.abs(whole) + dgt / 10));
-                        const active = Math.abs(cur - val) < 0.01;
+                        const active = selected !== null && Math.abs(cur - val) < 0.01;
                         return (
                           <button key={dgt} type="button" aria-pressed={active}
                             aria-label={`Set decimal to .${dgt}, ${val.toFixed(1)} degrees`}
                             onClick={() => { setPicked(val); setExact(''); }}
-                            className="shrink-0 min-w-[48px] min-h-[52px] rounded-2xl text-[17px] font-extrabold tabular-nums focus-visible:outline-2 focus-visible:outline-[#171717]"
+                            className="min-w-0 min-h-[52px] rounded-2xl text-[17px] font-extrabold tabular-nums focus-visible:outline-2 focus-visible:outline-[#171717]"
                             style={active
                               ? { background: FL.lime, color: FL.onLime, border: `2px solid ${FL.lime}` }
                               : { background: FL.white, color: FL.ink, border: `1.5px solid ${FL.border}` }}>

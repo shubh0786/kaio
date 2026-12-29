@@ -94,7 +94,17 @@ export function loadGuidedQueue(opts: { recheck?: boolean; now?: Date } = {}): L
   // Closed range, or a non-trading weekday from setup opening days.
   const closed = isClosedOn(today, loadClosedRanges(), loadWeeklyClosedRules()) || !isOpeningDay(today, setupConfig);
 
-  const units = plainList<Unit>(STORAGE_KEYS.tempUnits).filter((u) => typeof u.id === 'string');
+  // Sanitize units: corrupt/legacy rows (string temps, missing name,
+  // inverted range) must never crash the temp step — coerce or drop.
+  const units = plainList<Unit>(STORAGE_KEYS.tempUnits)
+    .filter((u) => typeof u.id === 'string' && u.id)
+    .map((u) => {
+      const min = Number(u.minTemp); const max = Number(u.maxTemp);
+      const lo = Number.isFinite(min) ? min : 0;
+      const hi = Number.isFinite(max) ? max : 5;
+      return { ...u, name: typeof u.name === 'string' && u.name.trim() ? u.name : 'Fridge',
+        minTemp: Math.min(lo, hi), maxTemp: Math.max(lo, hi) };
+    });
   const records = plainList<TemperatureRecord>(STORAGE_KEYS.tempRecords);
   const diaryRaw = load<unknown>(STORAGE_KEYS.diaryChecks, {});
   const diaryAll: Record<string, DiaryEntryShape> =

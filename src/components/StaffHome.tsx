@@ -58,10 +58,12 @@ export default function StaffHome({
   onGroup,
   onEvent,
   onStartShift,
+  onExitStaff,
 }: {
   onGroup: (group: StaffGroupId) => void;
   onEvent: (event: StaffEvent) => void;
   onStartShift: () => void;
+  onExitStaff?: () => void;
 }) {
   const now = useMemo(() => new Date(), []);
   const loaded = useMemo(() => loadGuidedQueue(), []);
@@ -72,10 +74,10 @@ export default function StaffHome({
   const doneCount = loaded.queue.doneUnits.length;
   const pct = shiftProgressPct(doneCount, totalDue);
   const phase = shiftPhase(now.getHours());
-  const dateLabel = now.toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long' });
+  const dateLabel = now.toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short' });
 
   return (
-    <div className="w-full min-w-0 max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-36">
+    <div className="w-full min-w-0 max-w-3xl mx-auto px-4 sm:px-6 pt-4 pb-32">
       {/* Greeting + progress */}
       <div className="flex items-center gap-3 min-w-0">
         <span
@@ -86,15 +88,15 @@ export default function StaffHome({
           {(recorder.trim()[0] ?? 'K').toUpperCase()}
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-[26px] font-extrabold leading-tight [overflow-wrap:anywhere]" style={{ color: FL.ink }}>
+          <h1 className="text-[22px] font-extrabold leading-tight [overflow-wrap:anywhere]" style={{ color: FL.ink }}>
             {shiftGreeting(now.getHours(), recorder)}
           </h1>
-          <p className="text-sm leading-snug [overflow-wrap:anywhere]" style={{ color: FL.muted }}>
-            {venue} · {dateLabel}
+          <p className="text-sm leading-snug truncate" style={{ color: FL.muted }}>
+            {dateLabel} · {venue}
           </p>
         </div>
         <div className="text-right shrink-0" aria-label={`Shift ${pct}% complete`}>
-          <span className="block text-[30px] leading-none font-extrabold tabular-nums" style={{ color: FL.ink }}>{pct}%</span>
+          <span className="block text-[24px] leading-none font-extrabold tabular-nums" style={{ color: FL.ink }}>{pct}%</span>
           <span className="block text-[11px] font-bold uppercase tracking-wide mt-1" style={{ color: FL.muted }}>done</span>
         </div>
       </div>
@@ -105,9 +107,18 @@ export default function StaffHome({
       >
         <div className="h-full rounded-full" style={{ width: `${pct}%`, background: FL.lime, transition: 'width 600ms ease' }} />
       </div>
-      <p className="text-sm font-medium mt-2.5" style={{ color: FL.muted }}>
-        {loaded.closed ? 'Closed today — enjoy the break.' : shiftSubline(phase, totalDue)}
-      </p>
+      <div className="flex items-center justify-between gap-3 mt-2.5 min-w-0">
+        <p className="text-sm font-medium min-w-0 truncate" style={{ color: FL.muted }}>
+          {loaded.closed ? 'Closed today — enjoy the break.' : shiftSubline(phase, totalDue)}
+        </p>
+        {onExitStaff && (
+          <button type="button" onClick={onExitStaff}
+            className="shrink-0 min-h-11 px-4 rounded-full text-sm font-extrabold focus-visible:outline-2 focus-visible:outline-[#171717]"
+            style={{ background: FL.surface, border: `1.5px solid ${FL.border}`, color: FL.ink }}>
+            Exit staff mode
+          </button>
+        )}
+      </div>
 
       {/* Due Now — big cards, one tap each */}
       <h2 className="mt-7 mb-3 flex items-baseline gap-2">
@@ -141,12 +152,12 @@ export default function StaffHome({
                 type="button"
                 onClick={() => onGroup(card.id)}
                 aria-label={`${card.label}, ${card.due} due — start`}
-                className="fl-card motion-tap w-full min-w-0 text-left rounded-[20px] p-4 sm:p-5 flex items-center gap-4 min-h-[96px] focus-visible:outline-2 focus-visible:outline-[#171717]"
+                className="fl-card motion-tap w-full min-w-0 text-left rounded-[20px] p-4 sm:p-5 flex items-center gap-4 min-h-[80px] focus-visible:outline-2 focus-visible:outline-[#171717]"
                 style={{ background: FL.surface, border: `1px solid ${FL.border}`, color: FL.ink }}
               >
                 <ItemIcon icon={Icon} size={26} />
                 <span className="flex-1 min-w-0">
-                  <span className="block text-[19px] font-extrabold leading-tight [overflow-wrap:anywhere]">{card.label}</span>
+                  <span className="block text-[17px] font-extrabold leading-tight [overflow-wrap:anywhere]">{card.label}</span>
                   <span className="block text-sm mt-0.5 leading-snug" style={{ color: FL.muted }}>{card.sub}</span>
                   {(() => { const g = MAJESTIC_GROUPS.find((x) => x.id === card.id); if (!g) return null; const d = dueTimeLabel(g.dueTime, now); return (
                     <span className="inline-block text-[11px] font-extrabold rounded-full px-2 py-0.5 mt-1.5"
@@ -155,7 +166,7 @@ export default function StaffHome({
                     </span> ); })()}
                 </span>
                 <span className="text-right shrink-0">
-                  <span className="block text-[28px] leading-none font-extrabold tabular-nums">{card.due}</span>
+                  <span className="block text-[23px] leading-none font-extrabold tabular-nums">{card.due}</span>
                   <span className="block text-[11px] font-bold uppercase tracking-wide mt-1" style={{ color: FL.muted }}>
                     {card.due === 1 ? 'check' : 'checks'}
                   </span>
@@ -194,7 +205,7 @@ export default function StaffHome({
       {/* Sticky start — always thumb-reachable */}
       {!loaded.closed && totalDue > 0 && (
         <div
-          className="fixed left-0 right-0 bottom-0 z-40 px-4 pt-3"
+          className="fixed left-0 right-0 bottom-0 z-[60] px-4 pt-3"
           style={{
             paddingBottom: 'calc(0.85rem + env(safe-area-inset-bottom, 0px))',
             background: 'linear-gradient(180deg, transparent, var(--fl-paper, #f6f7f0) 35%)',
@@ -204,7 +215,7 @@ export default function StaffHome({
             <button
               type="button"
               onClick={onStartShift}
-              className="motion-tap w-full min-h-[64px] rounded-full flex items-center justify-center gap-2.5 text-[18px] font-extrabold shadow-lg focus-visible:outline-2 focus-visible:outline-[#171717]"
+              className="motion-tap w-full min-h-[56px] rounded-full flex items-center justify-center gap-2.5 text-[16px] font-extrabold shadow-lg focus-visible:outline-2 focus-visible:outline-[#171717]"
               style={{ background: FL.lime, color: FL.onLime }}
             >
               <Play size={21} fill="currentColor" aria-hidden="true" />
