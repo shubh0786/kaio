@@ -10,6 +10,8 @@ import {
 } from '../lib/pinAuth';
 import { appendAudit } from '../lib/auditTrail';
 import { staffRole } from '../lib/roles';
+import { managerPinMatches } from '../lib/staffMode';
+import { DUPLICATE_PIN_MESSAGE } from '../lib/pinAuth';
 
 const SESSION_OPTIONS: { minutes: number; label: string }[] = [
   { minutes: 0, label: 'Ask every time' },
@@ -76,6 +78,10 @@ export default function PinSettings({ recorder }: { recorder: string }) {
       return;
     }
     try {
+      if (await managerPinMatches(pin)) {
+        setMsg(DUPLICATE_PIN_MESSAGE);
+        return;
+      }
       await setStaffPin(id, name, pin);
     } catch (e) {
       // M5: never claim a PIN was saved when the write failed.
@@ -191,6 +197,7 @@ export default function PinSettings({ recorder }: { recorder: string }) {
                 <input
                   className="kinput"
                   style={{ width: 110 }}
+                  type="password"
                   inputMode="numeric"
                   autoComplete="off"
                   placeholder="4-digit PIN"

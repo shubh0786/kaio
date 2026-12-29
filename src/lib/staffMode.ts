@@ -3,7 +3,7 @@ import { STORAGE_KEYS } from './storageKeys';
 import { physicalStorageKey } from './storageNamespace';
 import {
   createPinHash, verifyPinHash, isValidPin, isWeakPin, MANAGER_PIN_SCOPE,
-  getPinLockoutRemainingMs, recordPinFailure, resetPinThrottle,
+  getPinLockoutRemainingMs, pinUsedByOther, recordPinFailure, resetPinThrottle,
 } from './pinAuth';
 
 /**
@@ -109,6 +109,9 @@ export function hasManagerPin(): boolean {
  */
 export async function setManagerPin(pin: string): Promise<boolean> {
   if (!isValidPin(pin) || isWeakPin(pin)) return false;
+  // PIN login identifies a person by PIN alone: the manager PIN must not
+  // duplicate any staff PIN (and vice versa — see PinSettings).
+  if (await pinUsedByOther(pin)) return false;
   const { salt, hash } = await createPinHash(pin);
   if (!save(STORAGE_KEYS.managerPin, { salt, hash })) return false;
   resetPinThrottle(MANAGER_PIN_SCOPE); // fresh PIN, fresh attempt count
@@ -130,17 +133,31 @@ export function removeManagerPin(): boolean {
   return removed;
 }
 
-export async function verifyManagerPin(pin: string, now: number = Date.now()): Promise<boolean> {
+/** Hash-only manager PIN match: no throttling, no side effects. For
+ *  duplicate checks when setting a staff PIN. */
+export async function managerPinMatches(pin: string): Promise<boolean> {
+  if (managerPinState() !== 'set' || !isValidPin(pin)) return false;
+  const entry = loadManagerPin();
+  if (!entry) return false;
+  return (await verifyPinHash(pin, entry.salt, entry.hash)).ok;
+}
+
+export async function verifyManagerPin(
+  pin: string,
+  now: number = Date.now(),
+  opts: { throttle?: boolean } = {},
+): Promise<boolean> {
+  const throttle = opts.throttle !== false;
   const state = managerPinState();
   if (state === 'unset') return true; // no PIN set — exit is unrestricted
   if (state === 'unreadable') return false; // M5 fail closed, never unrestricted
   const entry = loadManagerPin();
   if (!entry) return false;
   if (!isValidPin(pin)) return false;
-  if (getPinLockoutRemainingMs(MANAGER_PIN_SCOPE, now) > 0) return false;
+  if (throttle && getPinLockoutRemainingMs(MANAGER_PIN_SCOPE, now) > 0) return false;
   const { ok, needsRehash } = await verifyPinHash(pin, entry.salt, entry.hash);
   if (ok) {
-    resetPinThrottle(MANAGER_PIN_SCOPE);
+    if (throttle) resetPinThrottle(MANAGER_PIN_SCOPE);
     if (needsRehash) {
       // Upgrade legacy/weak hash in place, best-effort (never lock out).
       try {
@@ -151,6 +168,6 @@ export async function verifyManagerPin(pin: string, now: number = Date.now()): P
         }
       } catch { /* keep the legacy hash; verification already succeeded */ }
     }
-  } else recordPinFailure(MANAGER_PIN_SCOPE, now);
+  } else if (throttle) recordPinFailure(MANAGER_PIN_SCOPE, now);
   return ok;
 }

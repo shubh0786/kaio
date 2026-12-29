@@ -76,9 +76,9 @@ test('L13: weak PINs are refused on staff and manager PIN set/change', async () 
 
   assert.equal(await setManagerPin('1234'), false);
   assert.equal(managerPinState(), 'unset');
-  assert.equal(await setManagerPin('7391'), true);
+  assert.equal(await setManagerPin('4820'), true);
   assert.equal(await setManagerPin('0000'), false);
-  assert.equal(await verifyManagerPin('7391'), true);
+  assert.equal(await verifyManagerPin('4820'), true);
 });
 
 // ---- M5 fail-closed PIN saves ----

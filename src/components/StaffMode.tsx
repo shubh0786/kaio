@@ -5,7 +5,8 @@ import { useSheetA11y } from './useSheetA11y';
 import { Button } from './ui/Button';
 import { hasManagerPin, removeManagerPin, setManagerPin, verifyManagerPin } from '../lib/staffMode';
 import {
-  getPinLockoutRemainingMs, isValidPin, isWeakPin, MANAGER_PIN_SCOPE, pinLockoutMessage, WEAK_PIN_MESSAGE,
+  DUPLICATE_PIN_MESSAGE, getPinLockoutRemainingMs, isValidPin, isWeakPin,
+  MANAGER_PIN_SCOPE, pinLockoutMessage, pinUsedByOther, WEAK_PIN_MESSAGE,
 } from '../lib/pinAuth';
 
 /**
@@ -23,6 +24,7 @@ export function StaffModeCard({ onEnterStaffMode }: { onEnterStaffMode: () => vo
       return;
     }
     if (isWeakPin(draft)) { setMsg(WEAK_PIN_MESSAGE); return; }
+    if (await pinUsedByOther(draft)) { setMsg(DUPLICATE_PIN_MESSAGE); return; }
     if (!(await setManagerPin(draft))) { setMsg('Manager PIN could not be saved (storage full?) — PIN not changed.'); return; }
     setDraft('');
     setPinSet(true);
@@ -60,6 +62,7 @@ export function StaffModeCard({ onEnterStaffMode }: { onEnterStaffMode: () => vo
             <input
               className="kinput"
               style={{ width: 150 }}
+              type="password"
               inputMode="numeric"
               autoComplete="off"
               placeholder={pinSet ? 'New 4-digit PIN' : '4-digit PIN'}
@@ -131,6 +134,7 @@ export function ManagerPinPrompt({ onSuccess, onCancel }: { onSuccess: () => voi
         <input
           className="kinput w-full text-center"
           style={{ fontSize: 22, letterSpacing: 8 }}
+          type="password"
           inputMode="numeric"
           autoComplete="off"
           autoFocus

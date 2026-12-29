@@ -58,7 +58,7 @@ export default function StaffHome({
   onGroup,
   onEvent,
   onStartShift: _onStartShift,
-  onExitStaff,
+  onExitStaff: _onExitStaff,
 }: {
   onGroup: (group: StaffGroupId) => void;
   onEvent: (event: StaffEvent) => void;
@@ -156,11 +156,6 @@ export default function StaffHome({
         </div>
       )}
 
-      {onExitStaff && (
-        <button type="button" onClick={onExitStaff} className="mt-8 mx-auto block min-h-11 px-4 text-sm font-bold underline" style={{ color: FL.muted }}>
-          Lock
-        </button>
-      )}
     </div>
   );
 }

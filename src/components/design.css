@@ -975,3 +975,41 @@ html.dark .kaio-pinlogin-foot{color:#98989f}
 .kaio-role-chip{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 12px;border-radius:999px;
   background:#e5e5ea;color:#000;font-size:13px;font-weight:700}
 html.dark .kaio-role-chip{background:#2c2c2e;color:#fff}
+
+/* ===== Apple-native visual fix (30 Dec 2026): rings + banner removed.
+   Solid iOS grouped colours, system blue primary, no pink/gradient
+   chrome. Content solid; little glass stays on tab/top bars only. ===== */
+html[data-design="new"]{
+  --fl-ink:#000000; --fl-muted:#6e6e73; --fl-border:#c6c6c8;
+  --fl-lime:#007aff; --fl-on-lime:#ffffff; --fl-lime-deep:#007aff;
+  --fl-lime-mid:#007aff; --fl-lime-border:#c6c6c8;
+  --fl-pale:#e5e5ea; --fl-pale-soft:#f2f2f7;
+  --focus-ring:#007aff;
+}
+html[data-design="new"].dark{
+  --fl-ink:#ffffff; --fl-muted:#98989f; --fl-border:#38383a;
+  --fl-lime:#0a84ff; --fl-on-lime:#ffffff; --fl-lime-deep:#0a84ff;
+  --fl-lime-mid:#0a84ff; --fl-lime-border:#38383a;
+  --fl-pale:#2c2c2e; --fl-pale-soft:#1c1c1e;
+  --focus-ring:#0a84ff;
+}
+html[data-design="new"] .btn-primary,html[data-design="new"] .kbtn-primary,
+html[data-design="new"] .today-start-btn,html[data-design="new"] .filter-tab.active{
+  background:#007aff!important;box-shadow:none!important;color:#fff!important}
+html[data-design="new"].dark .btn-primary,html[data-design="new"].dark .kbtn-primary,
+html[data-design="new"].dark .today-start-btn{background:#0a84ff!important}
+html[data-design="new"] .ask-chat-fab{background:#34c759!important;color:#fff!important;box-shadow:0 6px 18px rgba(0,0,0,.18)!important}
+html[data-design="new"] .fab{background:#007aff!important;color:#fff!important;box-shadow:0 6px 18px rgba(0,0,0,.18)!important}
+html[data-design="new"] .motion-tab-pill::before{background:#e5e5ea!important;box-shadow:none!important}
+html[data-design="new"].dark .motion-tab-pill::before{background:#2c2c2e!important}
+html[data-design="new"] .fl-progress::before,html[data-design="new"] .fl-progress-fill,
+html[data-design="new"] .today-progress-fill{background:#007aff!important}
+html[data-design="new"] .fl-checkbox.is-checked,
+html[data-design="new"] .fl-checkbox[aria-checked="true"]{
+  background:#34c759!important;box-shadow:none!important}
+html[data-design="new"]{--kaio-primary:#007aff;--kaio-primary-strong:#007aff;
+  --kaio-primary-soft:#e5e5ea;--kaio-primary-text:#007aff;--mock-grad:#007aff;
+  --mock-grad-soft:#e5e5ea;--navy:#007aff;--navy-light:#007aff;--navy-bright:#007aff}
+html[data-design="new"].dark{--kaio-primary:#0a84ff;--kaio-primary-strong:#0a84ff;
+  --kaio-primary-soft:#2c2c2e;--kaio-primary-text:#0a84ff;--mock-grad:#0a84ff;
+  --mock-grad-soft:#2c2c2e;--navy:#0a84ff;--navy-light:#0a84ff;--navy-bright:#0a84ff}

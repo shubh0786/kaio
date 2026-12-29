@@ -89,15 +89,15 @@ test('lockout is per staff member and cleared by setting a fresh PIN', async () 
 });
 
 test('manager PIN throttles the same way and recovers after expiry', async () => {
-  await setManagerPin('7391');
+  await setManagerPin('4820');
   for (let i = 0; i < 5; i++) {
     assert.equal(await verifyManagerPin('9999', T0), false);
   }
-  assert.equal(await verifyManagerPin('7391', T0 + 5 * SEC), false);
-  assert.equal(await verifyManagerPin('7391', T0 + 31 * SEC), true);
+  assert.equal(await verifyManagerPin('4820', T0 + 5 * SEC), false);
+  assert.equal(await verifyManagerPin('4820', T0 + 31 * SEC), true);
   // Reset on success: a single wrong PIN does not re-lock.
   assert.equal(await verifyManagerPin('9999', T0 + 32 * SEC), false);
-  assert.equal(await verifyManagerPin('7391', T0 + 32 * SEC), true);
+  assert.equal(await verifyManagerPin('4820', T0 + 32 * SEC), true);
 });
 
 test('resetPinThrottle clears a lockout immediately', async () => {

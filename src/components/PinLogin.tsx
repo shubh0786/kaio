@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Delete } from 'lucide-react';
 import { loadStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
-import { loginWithPin, type RoleSession } from '../lib/roles';
+import { loginWithPin, LOGIN_PIN_SCOPE, type RoleSession } from '../lib/roles';
+import { getPinLockoutRemainingMs, pinLockoutMessage } from '../lib/pinAuth';
 import { KaioLogo } from './KaioLogo';
 import { hapticSelect } from '../lib/haptics';
 
@@ -20,6 +21,12 @@ export default function PinLogin({ dark, onLogin }: {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [shake, setShake] = useState(0);
+  const [lockMs, setLockMs] = useState(() => getPinLockoutRemainingMs(LOGIN_PIN_SCOPE));
+  useEffect(() => {
+    if (lockMs <= 0) return;
+    const t = setInterval(() => setLockMs(getPinLockoutRemainingMs(LOGIN_PIN_SCOPE)), 500);
+    return () => clearInterval(t);
+  }, [lockMs > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const venue = loadStr(STORAGE_KEYS.venueTitle) || 'Kaio';
   const busyRef = useRef(false);
 
@@ -34,6 +41,7 @@ export default function PinLogin({ dark, onLogin }: {
         return;
       }
       setError(result.message);
+      setLockMs(getPinLockoutRemainingMs(LOGIN_PIN_SCOPE));
       setShake((n) => n + 1);
       setPin('');
     } finally {
@@ -43,7 +51,7 @@ export default function PinLogin({ dark, onLogin }: {
   };
 
   const press = (digit: string) => {
-    if (busy || pin.length >= 4) return;
+    if (busy || lockMs > 0 || pin.length >= 4) return;
     hapticSelect();
     setError('');
     const next = pin + digit;
@@ -77,15 +85,17 @@ export default function PinLogin({ dark, onLogin }: {
             <span key={i} className={i < pin.length ? 'is-filled' : ''} aria-hidden="true" />
           ))}
         </div>
-        <p className="kaio-pinlogin-error" role="alert">{error || ' '}</p>
+        <p className="kaio-pinlogin-error" role="alert">
+          {lockMs > 0 ? pinLockoutMessage(lockMs) : busy ? 'Checking…' : error || ' '}
+        </p>
         <div className="kaio-pinlogin-pad" role="group" aria-label="PIN keypad">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
-            <button key={d} type="button" disabled={busy} onClick={() => press(d)}
+            <button key={d} type="button" disabled={busy || lockMs > 0} onClick={() => press(d)}
               aria-label={`Digit ${d}`}>{d}</button>
           ))}
           <span aria-hidden="true" />
-          <button type="button" disabled={busy} onClick={() => press('0')} aria-label="Digit 0">0</button>
-          <button type="button" disabled={busy || pin.length === 0}
+          <button type="button" disabled={busy || lockMs > 0} onClick={() => press('0')} aria-label="Digit 0">0</button>
+          <button type="button" disabled={busy || lockMs > 0 || pin.length === 0}
             onClick={() => setPin((p) => p.slice(0, -1))}
             aria-label="Delete last digit" className="kaio-pinlogin-del">
             <Delete size={26} aria-hidden="true" />

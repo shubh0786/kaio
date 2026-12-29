@@ -25,7 +25,6 @@ import { gatherVerifierScore } from '../lib/verifierScore';
 import { expiryAlerts, loadCertificates } from '../lib/expiry';
 import { listCorrectiveActions } from '../lib/correctiveActions';
 import ExceptionBoard from './ExceptionBoard';
-import ActivityRings from './ActivityRings';
 import EscalationCard from './EscalationCard';
 import { assignmentCounts, loadTrainingAssignments } from '../lib/chompAdmin';
 import { equipmentCounts, loadEquipment } from '../lib/equipment';
@@ -412,22 +411,49 @@ export default function TodayHome({
           </div>
         </div>
 
-        {/* ---- Apple activity rings: manager dashboard ---- */}
-        <ActivityRings
-          checksPct={c.pct} checksDone={c.completed} checksTotal={c.total}
-          tempsPct={tempsPct} tempsDone={tempsDone} tempsTotal={fridgeTemps.length}
-          cleaningPct={cleaningPct} cleaningDone={cleaningDone} cleaningTotal={cleaningTasks.length}
-          overdue={c.overdue} critical={critical}
-          remainingText={remainingText} closedToday={closedToday}
-        />
+        {/* ---- Today's progress: native iOS grouped list (no rings) ---- */}
+        <section aria-label="Today's progress" className="mt-5">
+          <h2 className="text-[13px] font-semibold uppercase tracking-wide px-1 mb-2" style={{ color: FL.muted }}>
+            Today&rsquo;s progress
+          </h2>
+          <div className="fl-card overflow-hidden" style={flCard}>
+            {[
+              { icon: ListChecks, label: 'Checks', detail: closedToday ? 'Paused — closed today' : `${c.completed} of ${c.total} done`, pct: closedToday ? 100 : c.pct, colour: '#ff9500' },
+              { icon: Thermometer, label: 'Temperatures', detail: fridgeTemps.length ? `${tempsDone} of ${fridgeTemps.length} recorded` : 'No fridges set up yet', pct: tempsPct, colour: '#007aff' },
+              { icon: Check, label: 'Cleaning', detail: cleaningTasks.length ? `${cleaningDone} of ${cleaningTasks.length} done` : 'Nothing due', pct: cleaningPct, colour: '#34c759' },
+            ].map((row, i) => (
+              <div key={row.label} className="flex items-center gap-3 px-4 py-3 min-h-[56px]"
+                style={i > 0 ? { borderTop: `0.5px solid ${FL.border}` } : undefined}>
+                <span className="grid shrink-0 place-items-center" aria-hidden="true"
+                  style={{ width: 30, height: 30, borderRadius: 8, background: row.colour, color: '#fff' }}>
+                  <row.icon size={17} strokeWidth={2.2} />
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[16px] font-semibold leading-tight">{row.label}</span>
+                  <span className="block text-[13px] leading-snug" style={{ color: FL.muted }}>{row.detail}</span>
+                </span>
+                <span className="text-[16px] font-semibold tabular-nums shrink-0" style={{ color: FL.muted }}>
+                  {row.pct}%
+                </span>
+              </div>
+            ))}
+            {(c.overdue > 0 || critical > 0) && !closedToday && (
+              <p className="px-4 py-3 text-[14px] font-semibold" role="alert"
+                style={{ borderTop: `0.5px solid ${FL.border}`, color: '#ff3b30' }}>
+                {c.overdue > 0 ? `${c.overdue} overdue` : ''}{c.overdue > 0 && critical > 0 ? ' · ' : ''}{critical > 0 ? `${critical} critical to follow up` : ''}
+              </p>
+            )}
+          </div>
+          <p className="text-[13px] px-1 mt-2" style={{ color: FL.muted }}>{remainingText}</p>
+        </section>
 
-        {/* BoardUI-style stat cards + weekly bars (ring colours) */}
+        {/* Stat cards + weekly bars, Apple system colours */}
         <section aria-label="Today at a glance" className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
           {[
-            { label: 'Due now', value: remaining, sub: 'checks to do', grad: 'linear-gradient(135deg,#ff2d78,#ff7a18)' },
-            { label: 'Done today', value: c.completed, sub: `of ${c.total} checks`, grad: 'linear-gradient(135deg,#12b76a,#a6e22e)' },
-            { label: 'Overdue', value: c.overdue, sub: c.overdue ? 'needs attention' : 'all on time', grad: 'linear-gradient(135deg,#dc2626,#ff7a18)' },
-            { label: 'Verifier pack', value: verifier.score, sub: verifier.score >= 90 ? 'ready / 100' : `${verifier.label} / 100`, grad: 'linear-gradient(135deg,#00c2e8,#38bdf8)' },
+            { label: 'Due now', value: remaining, sub: 'checks to do', grad: '#ff9500' },
+            { label: 'Done today', value: c.completed, sub: `of ${c.total} checks`, grad: '#34c759' },
+            { label: 'Overdue', value: c.overdue, sub: c.overdue ? 'needs attention' : 'all on time', grad: '#ff3b30' },
+            { label: 'Verifier pack', value: verifier.score, sub: verifier.score >= 90 ? 'ready / 100' : `${verifier.label} / 100`, grad: '#007aff' },
           ].map((card) => (
             <div key={card.label} className="fl-card p-4" style={flCard}>
               <span className="block h-1.5 w-10 rounded-full" style={{ background: card.grad }} aria-hidden="true" />
@@ -446,12 +472,12 @@ export default function TodayHome({
             aria-label={weekDays.map((d) => `${d.label} ${d.count}`).join(', ')}>
             {weekDays.map((d, i) => (
               <div key={i} className="flex-1 flex flex-col items-center justify-end gap-1.5 h-full min-w-0">
-                <span className="text-xs font-extrabold tabular-nums" style={{ color: d.isToday ? '#ff2d78' : FL.muted }}>{d.count || ''}</span>
+                <span className="text-xs font-extrabold tabular-nums" style={{ color: d.isToday ? '#007aff' : FL.muted }}>{d.count || ''}</span>
                 <span className="w-full max-w-[44px] rounded-t-xl transition-all duration-500"
                   style={{ height: `${Math.max(6, d.count / weekMax * 72)}px`,
-                    background: ['linear-gradient(180deg,#ff2d78,#ff7a18)','linear-gradient(180deg,#12b76a,#a6e22e)','linear-gradient(180deg,#00c2e8,#38bdf8)'][i % 3],
+                    background: d.isToday ? '#007aff' : '#c7c7cc',
                     opacity: d.isToday ? 1 : 0.55 }} />
-                <span className="text-xs font-extrabold" style={{ color: d.isToday ? '#ff2d78' : FL.muted }}>{d.label}</span>
+                <span className="text-xs font-extrabold" style={{ color: d.isToday ? '#007aff' : FL.muted }}>{d.label}</span>
               </div>
             ))}
           </div>

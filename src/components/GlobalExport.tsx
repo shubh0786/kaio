@@ -294,6 +294,7 @@ export default function GlobalExport({ recorder, onClose }: { recorder: string; 
                 <input
                   className="kinput w-full text-center"
                   style={{ fontSize: 22, letterSpacing: 8 }}
+                  type="password"
                   inputMode="numeric"
                   autoComplete="off"
                   autoFocus

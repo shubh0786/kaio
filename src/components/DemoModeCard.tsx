@@ -219,8 +219,8 @@ export default function DemoModeCard({ onGuided }: { onGuided?: () => void }) {
                   placeholder="Manager PIN"
                   aria-label="Manager PIN to clear today’s records"
                   className="kinput mb-2 min-w-0 max-w-full"
-                  inputMode="numeric"
                   type="password"
+                  inputMode="numeric"
                   autoComplete="off"
                 />
               </>

@@ -1,9 +1,10 @@
 import { load } from './storage';
 import { STORAGE_KEYS } from './storageKeys';
 import {
-  clearPinSession, getPinLockoutRemainingMs, isOrphanPinId, listStaffPins,
-  pinLockoutMessage, pinSessionMinutes, recordPinFailure, resetPinThrottle,
-  startPinSession, verifyPinHash,
+  clearPinSession, getPinFailureCount, getPinLockoutRemainingMs, isOrphanPinId,
+  listStaffPins, PIN_FAILURES_BEFORE_LOCKOUT, pinLockoutMessage,
+  pinSessionMinutes, recordPinFailure, resetPinThrottle, startPinSession,
+  verifyPinHash,
 } from './pinAuth';
 import { hasManagerPin, verifyManagerPin } from './staffMode';
 
@@ -118,34 +119,48 @@ export async function loginWithPin(pin: string, now: number = Date.now()): Promi
   if (locked > 0) return { ok: false, message: pinLockoutMessage(locked) };
   if (!/^\d{4}$/.test(pin)) return { ok: false, message: 'Enter your 4-digit PIN.' };
 
+  // Collect every match: legacy duplicate PINs (set before duplicates
+  // were refused) must not silently sign in as the first person.
+  const matches: RoleSession[] = [];
   for (const rec of listStaffPins()) {
     if (isOrphanPinId(rec.staffId)) continue;
     const { ok } = await verifyPinHash(pin, rec.salt, rec.hash);
     if (ok) {
-      resetPinThrottle(LOGIN_PIN_SCOPE);
-      const session: RoleSession = {
+      matches.push({
         staffId: rec.staffId, name: rec.staffName,
         role: staffRole(rec.staffId), startedAt: now, lastActivityAt: now,
-      };
-      saveRoleSession(session);
-      startPinSession(rec.staffId, rec.staffName, now);
-      return { ok: true, session };
+      });
     }
   }
   // Standalone manager PIN (Settings) opens the manager experience.
-  if (hasManagerPin() && await verifyManagerPin(pin, now)) {
-    resetPinThrottle(LOGIN_PIN_SCOPE);
-    const session: RoleSession = {
+  // throttle:false — the login pad has its own throttle; staff typos
+  // must not also lock out the manager PIN at the exit prompt.
+  if (hasManagerPin() && await verifyManagerPin(pin, now, { throttle: false })) {
+    matches.push({
       staffId: 'manager', name: 'Manager', role: 'manager',
       startedAt: now, lastActivityAt: now,
+    });
+  }
+  if (matches.length > 1) {
+    return {
+      ok: false,
+      message: 'That PIN is shared by more than one person, so it cannot sign anyone in. A manager needs to give each person their own PIN in Settings.',
     };
+  }
+  if (matches.length === 1) {
+    resetPinThrottle(LOGIN_PIN_SCOPE);
+    const session = matches[0];
     saveRoleSession(session);
+    if (session.staffId !== 'manager') startPinSession(session.staffId, session.name, now);
     return { ok: true, session };
   }
   recordPinFailure(LOGIN_PIN_SCOPE, now);
   const after = getPinLockoutRemainingMs(LOGIN_PIN_SCOPE, now);
+  const left = Math.max(0, PIN_FAILURES_BEFORE_LOCKOUT - getPinFailureCount(LOGIN_PIN_SCOPE));
   return {
     ok: false,
-    message: after > 0 ? pinLockoutMessage(after) : 'That PIN was not recognised. Try again.',
+    message: after > 0
+      ? pinLockoutMessage(after)
+      : `That PIN was not recognised. ${left} attempt${left === 1 ? '' : 's'} left before a short lock.`,
   };
 }

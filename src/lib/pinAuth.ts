@@ -271,9 +271,24 @@ export function setPinsEnabled(on: boolean): boolean {
   return saved;
 }
 
+export const DUPLICATE_PIN_MESSAGE =
+  'That PIN is already used by someone else. Each person needs their own PIN so checks sign with the right name.';
+
+/** Name of another person already using this PIN, or null. PIN login
+ *  identifies a person by PIN alone, so duplicates must never be set. */
+export async function pinUsedByOther(pin: string, exceptStaffId?: string): Promise<string | null> {
+  for (const rec of listStaffPins()) {
+    if (rec.staffId === exceptStaffId || isOrphanPinId(rec.staffId)) continue;
+    const { ok } = await verifyPinHash(pin, rec.salt, rec.hash);
+    if (ok) return rec.staffName || 'someone else';
+  }
+  return null;
+}
+
 export async function setStaffPin(staffId: string, staffName: string, pin: string): Promise<void> {
   if (!isValidPin(pin)) throw new Error('PIN must be exactly 4 digits.');
   if (isWeakPin(pin)) throw new Error(WEAK_PIN_MESSAGE);
+  if (await pinUsedByOther(pin, staffId)) throw new Error(DUPLICATE_PIN_MESSAGE);
   // M3: never create a PIN for someone no longer on the staff list.
   if (isOrphanPinId(staffId)) {
     throw new Error('That person is no longer in the staff list, so no PIN was set.');
@@ -391,6 +406,11 @@ function writePinThrottle(scope: string, state: PinThrottleState) {
 /** Lockout time left for a PIN scope (`staff:<id>` / `manager`), 0 if free. */
 export function getPinLockoutRemainingMs(scope: string, now: number = Date.now()): number {
   return pinLockoutRemainingMs(readPinThrottle(scope), now);
+}
+
+/** Consecutive wrong PINs recorded for a scope (for "attempts left"). */
+export function getPinFailureCount(scope: string): number {
+  return readPinThrottle(scope).failures;
 }
 
 export function recordPinFailure(scope: string, now: number = Date.now()): PinThrottleState {

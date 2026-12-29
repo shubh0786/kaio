@@ -1195,67 +1195,56 @@ export default function GuidedFlow({
     <div>
       {isNew ? (
         <header style={{ color: FL.ink }}>
-          {/* Big banner: staff instantly see WHICH check they are doing. */}
-          <div className="kaio-banner rounded-[24px] px-5 py-5 md:px-7 md:py-6 mb-4"
-            style={{
-              background: 'radial-gradient(420px 240px at 8% -20%, rgba(255,45,120,.55), transparent 62%), radial-gradient(420px 260px at 105% 120%, rgba(0,194,232,.45), transparent 62%), radial-gradient(360px 220px at 85% -30%, rgba(18,183,106,.35), transparent 62%), linear-gradient(150deg, #131a2e 0%, #0a0f1e 60%, #070b16 100%)',
-              color: '#fff', boxShadow: '0 14px 34px rgba(255,45,120,0.30)',
-            }}>
-          <div className="flex items-start gap-3 min-w-0">
+          {/* Native iOS header: back + step pill, large title, no banner. */}
+          <div className="flex items-center justify-between gap-3 min-w-0">
             <button
               type="button"
               onClick={onDone}
               aria-label="Exit guided checks"
-              className="grid place-items-center w-11 h-11 rounded-full shrink-0 mt-1 focus-visible:outline-2 focus-visible:outline-white"
-              style={{ background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.35)', color: '#fff' }}
+              className="grid place-items-center w-11 h-11 rounded-full shrink-0 focus-visible:outline-2"
+              style={{ background: FL.white, border: `0.5px solid ${FL.border}`, color: FL.ink }}
             >
               <ChevronLeft size={20} />
             </button>
-            <div className="flex-1 min-w-0">
-              <p className="text-[12px] font-extrabold uppercase tracking-[0.14em] leading-snug" style={{ color: '#ff8fb8' }}>{bannerKicker}</p>
-              <h1 className="text-[34px] md:text-[44px] font-extrabold tracking-tight leading-[1.05] mt-1 [overflow-wrap:anywhere]">
-                {headerTitle}
-              </h1>
-              <p className="text-[15px] md:text-[16px] font-semibold leading-snug mt-1.5 [overflow-wrap:anywhere]" style={{ color: 'rgba(255,255,255,0.88)' }}>
-                {headerSub}
-              </p>
-            </div>
-            <div className="flex items-start gap-2 shrink-0 mt-1">
-              <div
-                className="rounded-full px-3.5 py-1.5"
-                style={{ background: '#fff', border: '1px solid rgba(255,255,255,0.4)', color: '#171717' }}
+            <div className="flex items-center gap-2 shrink-0">
+              <span
+                className="rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap"
+                style={{ background: FL.white, border: `0.5px solid ${FL.border}`, color: FL.muted }}
                 aria-label={`Step ${index + 1} of ${items.length}`}
               >
-                <span className="block text-[12px] md:text-[13px] font-bold whitespace-nowrap leading-tight">
-                  Step {index + 1} of {items.length}
-                </span>
-                <span aria-hidden="true" className="block h-1 rounded-full mt-1 overflow-hidden" style={{ background: FL.border }}>
-                  <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: FL.lime }} />
-                </span>
-              </div>
+                Step {index + 1} of {items.length}
+              </span>
               {pinsOn ? (
                 <button
                   type="button"
                   onClick={() => { clearPinSession(); lockMidFlow(); }}
                   aria-label={avatarName ? `Signed in as ${avatarName} — lock / switch user` : 'Not signed in — sign in with PIN'}
                   title={avatarName ? `Signed in as ${avatarName} — lock / switch` : 'Sign in with PIN'}
-                  className="grid place-items-center w-11 h-11 rounded-full shrink-0 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-[#171717]"
-                  style={{ background: FL.lime, color: FL.onLime }}
+                  className="grid place-items-center w-11 h-11 rounded-full shrink-0 text-[14px] font-bold focus-visible:outline-2"
+                  style={{ background: '#007aff', color: '#fff' }}
                 >
                   {avatarName ? initialsOf(avatarName) : <Lock size={18} />}
                 </button>
               ) : avatarName ? (
                 <span
                   aria-hidden="true"
-                  className="grid place-items-center w-11 h-11 rounded-full shrink-0 text-[14px] font-extrabold"
-                  style={{ background: FL.lime, color: FL.onLime }}
+                  className="grid place-items-center w-11 h-11 rounded-full shrink-0 text-[14px] font-bold"
+                  style={{ background: '#007aff', color: '#fff' }}
                 >
                   {initialsOf(avatarName)}
                 </span>
               ) : null}
             </div>
           </div>
-          </div>
+          <p className="text-[13px] font-semibold uppercase tracking-wide mt-5" style={{ color: FL.muted }}>
+            {bannerKicker}
+          </p>
+          <h1 className="text-[34px] md:text-[40px] font-bold tracking-tight leading-[1.08] mt-1 [overflow-wrap:anywhere]">
+            {headerTitle}
+          </h1>
+          <p className="text-[15px] leading-snug mt-1.5 [overflow-wrap:anywhere]" style={{ color: FL.muted }}>
+            {headerSub}
+          </p>
           {/* Progress: fill = current step, % right. */}
           <div
             className="h-2 rounded-full overflow-hidden mt-4"
@@ -1264,7 +1253,7 @@ export default function GuidedFlow({
             aria-valuenow={index + 1} aria-label={progress.label}
           >
             <div className="h-full rounded-full" style={{
-              width: `${pct}%`, background: FL.lime,
+              width: `${pct}%`, background: '#007aff',
               transition: 'width 0.45s cubic-bezier(0.22, 1, 0.36, 1)',
             }} />
           </div>
@@ -1378,8 +1367,8 @@ export default function GuidedFlow({
                 <div className="gf-area-chips min-w-0 mt-4 md:mt-1">
                   <button type="button" onClick={() => { hapticSelect(); setTempSheet(true); }}
                     aria-haspopup="dialog"
-                    className="kaio-temp-cta w-full max-w-[600px] min-h-[76px] rounded-3xl flex items-center justify-between gap-3 px-5 text-left focus-visible:outline-2 active:scale-[.99] transition-transform"
-                    style={{ background: 'radial-gradient(300px 140px at 0% -60%, rgba(255,45,120,.55), transparent 62%), radial-gradient(300px 160px at 110% 140%, rgba(0,194,232,.5), transparent 62%), linear-gradient(150deg,#131a2e,#070b16)', color: '#fff', boxShadow: '0 12px 32px rgba(7,11,22,.28)' }}>
+                    className="w-full max-w-[600px] min-h-[76px] rounded-3xl flex items-center justify-between gap-3 px-5 text-left focus-visible:outline-2 active:scale-[.99] transition-transform"
+                    style={{ background: '#007aff', color: '#fff' }}>
                     <span>
                       <span className="block text-[11px] font-extrabold uppercase tracking-[.14em] text-white/70">Tap to set temperature</span>
                       <span className="block text-[30px] leading-tight font-extrabold tabular-nums">
