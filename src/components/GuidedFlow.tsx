@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, Check, ChevronLeft, ClipboardCheck,
+  ArrowLeft, Check, ChevronDown, ChevronLeft, ClipboardCheck,
   Info, Lock, PartyPopper, RotateCcw,
   SkipForward, SprayCan, Thermometer, CalendarCheck, CalendarOff,
-  Flame, Snowflake, ShieldAlert, ArrowUp, ArrowDown, Camera, X,
+  Flame, Snowflake, ShieldAlert, ArrowUp, ArrowDown, Minus, Plus, Camera, X,
 } from 'lucide-react';
 import { load, save } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
@@ -31,7 +31,7 @@ import StaffLockBar from './StaffLockBar';
 import VoiceTempButton from './VoiceTempButton';
 import TempChips from './TempChips';
 import FridgeArt from './FridgeArt';
-import TempGauge from './TempGauge';
+import { smartTempChips } from '../lib/tempChips';
 import { MAJESTIC_GROUPS, type ChompGroup } from '../lib/chompTemplate';
 import { dueTimeLabel } from '../lib/dueTime';
 import { isInRange } from '../lib/chillerGrid';
@@ -460,6 +460,7 @@ export default function GuidedFlow({
   const [exact, setExact] = useState('');
   // New-design chip selection: tap selects (tick badge), Continue saves.
   const [picked, setPicked] = useState<number | null>(null);
+  const [showExact, setShowExact] = useState(false);
   // Exact entry / other readings / voice live behind this toggle (video
   // layout has no clutter grid under the 2x2 chips).
   const [startedAt, setStartedAt] = useState<number | null>(null);
@@ -1330,8 +1331,36 @@ export default function GuidedFlow({
           const centre = round1(unit.minTemp + span * 0.65);
           const anchor = last !== null && last !== undefined && !isNaN(last) && isInRange(last, unit)
             ? last : centre;
+          const step = span <= 8 ? 0.3 : span <= 16 ? 0.5 : 1;
+          const start = Math.max(unit.minTemp, Math.min(round1(anchor - step), unit.maxTemp - 3 * step));
+          const primary = [0, 1, 2, 3].map((i) => round1(start + i * step));
           const exactNum = exact !== '' && !isNaN(parseFloat(exact)) ? parseFloat(exact) : null;
           const selected = picked ?? exactNum;
+          const chip = (n: number, giant: boolean) => {
+            const ok = isInRange(n, unit);
+            const isSelected = selected !== null && Math.abs(selected - n) < 0.05;
+            const isLast = last !== null && last !== undefined && !isNaN(last) && Math.abs(last - n) < 0.05;
+            const isLimit = n === unit.maxTemp;
+            return (
+              <button key={`${giant ? 'g' : 'm'}-${n}`} type="button"
+                className={`relative flex items-center justify-center focus-visible:outline-2 ${giant ? 'min-h-[64px] md:min-h-[80px] px-2 py-2.5' : 'min-h-[48px] px-3.5 py-2'}`}
+                aria-pressed={isSelected}
+                aria-label={`${n.toFixed(1)} degrees Celsius, ${ok ? 'in' : 'out of'} safe range${isLast ? ', last recorded' : ''}${isLimit ? ', safe limit' : ''}`}
+                style={{ borderRadius: 16,
+                  border: `${isSelected ? 2 : 1.5}px solid ${isSelected ? FL.lime : !ok ? '#fca5a5' : FL.border}`,
+                  background: isSelected ? FL.pale : !ok ? 'rgba(220,38,38,0.05)' : FL.white,
+                  color: ok ? FL.ink : FL.failText, fontWeight: 800, lineHeight: 1.1,
+                  fontVariantNumeric: 'tabular-nums', transition: 'background 0.15s ease, border-color 0.15s ease' }}
+                onClick={() => { setPicked(n); setExact(''); tapTemp(unit, n); }}>
+                {isSelected && (
+                  <span aria-hidden="true" className="absolute -top-2.5 -right-2.5 w-7 h-7 rounded-full flex items-center justify-center z-10"
+                    style={{ background: FL.lime, color: FL.onLime, border: `2px solid ${FL.white}` }}>
+                    <Check size={15} strokeWidth={3.5} />
+                  </span>)}
+                <span style={{ fontSize: giant ? 'clamp(22px, 3.4vw, 28px)' : 16, letterSpacing: '-0.02em' }}>{n.toFixed(1)} °C</span>
+              </button>
+            );
+          };
           return (
             <>
             <section
@@ -1358,26 +1387,120 @@ export default function GuidedFlow({
                     What is the temperature?
                   </h2>
                   <p className="text-sm leading-snug mt-1" style={{ color: FL.muted }}>
-                    Drag the dot to the fridge display reading, then Save.
+                    Tap the reading closest to the fridge display — it saves and moves to the next check automatically.
                   </p>
                 </div>
 
-                <div className="gf-area-chips min-w-0 mt-2 md:mt-1">
-                  <TempGauge
-                    unitName={unit.name}
-                    value={selected ?? anchor}
-                    min={Math.floor(unit.minTemp - 5)}
-                    max={Math.ceil(unit.maxTemp + 5)}
-                    safeMin={unit.minTemp}
-                    safeMax={unit.maxTemp}
-                    onChange={(v) => { setPicked(v); setExact(''); }}
-                    onSave={() => tapTemp(unit, selected ?? anchor)}
-                  />
-                  <button type="button" onClick={skip}
-                    className="mx-auto mt-3 flex items-center gap-1 min-h-11 px-3 text-sm font-bold"
-                    style={{ color: FL.muted }}>
-                    Skip <SkipForward size={15} aria-hidden="true" />
-                  </button>
+                <div className="gf-area-chips min-w-0 mt-4 md:mt-1">
+                  <div className="grid grid-cols-2 gap-3 max-w-[600px]" role="group" aria-label={`${unit.name} temperature`}>
+                    {primary.map((n) => chip(n, true))}
+                  </div>
+                  <div className="mt-5 max-w-[600px] rounded-3xl p-4 sm:p-5" role="group"
+                    aria-label={`${unit.name} manual temperature`}
+                    style={{ background: FL.paleSoft, border: `1.5px solid ${FL.border}` }}>
+                    <p className="flex items-center gap-2 text-[15px] font-extrabold" style={{ color: FL.ink }}>
+                      <Thermometer size={19} aria-hidden="true" /> Manual temperature
+                    </p>
+                    <p className="text-sm leading-snug mt-1" style={{ color: FL.muted }}>
+                      No chip matches? Use <strong>−</strong> and <strong>+</strong> to set the exact
+                      reading from the fridge display, tap the decimal, then Done.
+                    </p>
+                    <div className="flex items-center justify-between gap-2 sm:gap-3 mt-4">
+                      <span className="flex flex-col items-center gap-1 shrink-0">
+                        <button type="button" aria-label="Decrease temperature by 0.1 degrees"
+                          onClick={() => { const v = Math.max(-40, round1((selected ?? anchor) - 0.1)); setPicked(v === 0 ? 0 : v); setExact(''); }}
+                          className="grid place-items-center w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full focus-visible:outline-2"
+                          style={{ background: FL.white, border: `2px solid ${FL.ink}`, color: FL.ink }}>
+                          <Minus size={34} strokeWidth={3} aria-hidden="true" />
+                        </button>
+                        <span className="text-xs font-extrabold" style={{ color: FL.muted }}>−0.1°</span>
+                      </span>
+                      <div className="flex-1 text-center min-w-0" aria-live="polite">
+                        <span className="block text-[36px] min-[400px]:text-[44px] sm:text-[52px] leading-none font-extrabold tabular-nums whitespace-nowrap"
+                          style={{ color: selected !== null && !isInRange(selected, unit) ? FL.failText : FL.ink }}>
+                          {(selected ?? anchor).toFixed(1)} °C
+                        </span>
+                        <span className="block text-[13px] font-bold mt-1.5" style={{ color: FL.muted }}>
+                          {selected === null ? 'Tap − or + to set your reading' : isInRange(selected, unit) ? 'In safe range — tap Done to save' : 'Out of range — corrective action opens'}
+                        </span>
+                      </div>
+                      <span className="flex flex-col items-center gap-1 shrink-0">
+                        <button type="button" aria-label="Increase temperature by 0.1 degrees"
+                          onClick={() => { const v = Math.min(60, round1((selected ?? anchor) + 0.1)); setPicked(v === 0 ? 0 : v); setExact(''); }}
+                          className="kaio-gauge-plus grid place-items-center w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full focus-visible:outline-2"
+                          style={{ color: '#fff' }}>
+                          <Plus size={34} strokeWidth={3} aria-hidden="true" />
+                        </button>
+                        <span className="text-xs font-extrabold" style={{ color: FL.muted }}>+0.1°</span>
+                      </span>
+                    </div>
+                    <p className="text-xs font-extrabold uppercase tracking-wide mt-4 mb-2" style={{ color: FL.muted }}>
+                      Decimal — tap .0 to .9
+                    </p>
+                    <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="Decimal part of temperature">
+                      {[0,1,2,3,4,5,6,7,8,9].map((dgt) => {
+                        const cur = selected ?? anchor;
+                        const whole = Math.trunc(cur);
+                        const sign = cur < 0 || Object.is(cur, -0) ? -1 : 1;
+                        const val = round1(sign * (Math.abs(whole) + dgt / 10));
+                        const active = selected !== null && Math.abs(cur - val) < 0.01;
+                        return (
+                          <button key={dgt} type="button" aria-pressed={active}
+                            aria-label={`Set decimal to .${dgt}, ${val.toFixed(1)} degrees`}
+                            onClick={() => { setPicked(val); setExact(''); }}
+                            className="min-w-0 min-h-[52px] rounded-2xl text-[17px] font-extrabold tabular-nums focus-visible:outline-2"
+                            style={active
+                              ? { background: FL.lime, color: FL.onLime, border: `2px solid ${FL.lime}` }
+                              : { background: FL.white, color: FL.ink, border: `1.5px solid ${FL.border}` }}>
+                            .{dgt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <button type="button" disabled={selected === null}
+                      onClick={() => { if (selected !== null) tapTemp(unit, selected); }}
+                      className="kaio-gauge-save w-full min-h-[60px] mt-4 rounded-full flex items-center justify-center gap-2 text-[18px] font-extrabold focus-visible:outline-2 disabled:opacity-40"
+                      style={{ color: '#fff' }}>
+                      <Check size={21} strokeWidth={3} aria-hidden="true" />
+                      {selected === null ? 'Set temperature, then Done' : `Done — save ${selected.toFixed(1)} °C`}
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 mt-3 max-w-[600px]">
+                    <button type="button" aria-expanded={showExact} onClick={() => setShowExact((v) => !v)}
+                      className="flex items-center gap-1 min-h-11 px-1 -ml-1 text-sm font-bold focus-visible:outline-2"
+                      style={{ color: FL.deep }}>
+                      Enter exact temperature
+                      <ChevronDown size={16} aria-hidden="true" style={{ transform: showExact ? 'rotate(180deg)' : undefined, transition: 'transform 0.15s ease' }} />
+                    </button>
+                    <button type="button" onClick={skip}
+                      className="flex items-center gap-1 min-h-11 px-1 -mr-1 text-sm font-bold shrink-0 focus-visible:outline-2"
+                      style={{ color: FL.muted }}>
+                      Skip <SkipForward size={15} aria-hidden="true" />
+                    </button>
+                  </div>
+                  {showExact && (
+                    <div className="rounded-2xl p-4 mt-1 max-w-[600px]" style={{ background: FL.paleSoft }}>
+                      <p className="text-xs font-extrabold uppercase tracking-wide mb-2" style={{ color: FL.muted }}>Other readings</p>
+                      <div className="flex flex-wrap gap-2" role="group" aria-label={`${unit.name} other temperature readings`}>
+                        {smartTempChips(unit).map((n) => chip(n, false))}
+                      </div>
+                      <p className="text-xs leading-snug mt-2" style={{ color: FL.muted }}>
+                        Red = out of range (corrective action opens automatically).
+                        {current.alreadyLogged ? ` Logged today ${current.alreadyLogged} °C.`
+                          : current.lastValue ? ` Last logged ${current.lastValue.temperature} °C (${current.lastValue.date}).` : ''}
+                      </p>
+                      <input type="number" inputMode="decimal" className="kinput min-w-0 w-full mt-4"
+                        style={{ minHeight: 56, fontSize: 18, borderRadius: 16 }}
+                        placeholder="Exact °C e.g. 3.2" aria-label={`${unit.name} exact temperature`}
+                        value={exact}
+                        onChange={(e) => { setExact(e.target.value); setPicked(null); }}
+                        onKeyDown={(e) => { if (e.key === 'Enter' && exactNum !== null) tapTemp(unit, exactNum); }} />
+                      <div className="mt-4">
+                        <VoiceTempButton units={[unit]} confirmLabel="Save temperature"
+                          onConfirm={(unitId, temp) => { if (unitId === unit.id) tapTemp(unit, temp); }} />
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
