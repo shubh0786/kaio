@@ -136,7 +136,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
           </button>
           {staffMode ? (
             <p style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.55, color: 'var(--text-muted, #55677C)' }}>
-              If reloading does not help, ask a manager for help — downloading a
+              If reloading does not help, get help — downloading a
               backup is a manager action.
             </p>
           ) : (

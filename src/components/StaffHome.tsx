@@ -158,7 +158,7 @@ export default function StaffHome({
 
       {onExitStaff && (
         <button type="button" onClick={onExitStaff} className="mt-8 mx-auto block min-h-11 px-4 text-sm font-bold underline" style={{ color: FL.muted }}>
-          Manager? Exit staff mode
+          Lock
         </button>
       )}
     </div>

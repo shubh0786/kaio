@@ -285,7 +285,7 @@ html[data-design="new"] .ksection-title { color: var(--fl-lime-deep); }
 
 /* ---------- Inline gradient / navy killers (flat, no tint) ---------- */
 /* Non-absolute inline-gradient panels/tiles become flat pale, ink text. */
-html[data-design="new"] [style*="linear-gradient"]:not(.absolute):not(.ask-chat-fab):not(.kaio-rings):not(.kaio-rings *):not(.kaio-banner):not(.kaio-banner *) {
+html[data-design="new"] [style*="linear-gradient"]:not(.absolute):not(.ask-chat-fab):not(.kaio-rings):not(.kaio-rings *):not(.kaio-banner):not(.kaio-banner *):not(.kaio-temp-cta):not(.kaio-temp-sheet *) {
   background: var(--fl-pale) !important;
   color: var(--fl-ink) !important;
   box-shadow: none !important;
@@ -790,3 +790,188 @@ html[data-design="new"] button.kaio-gauge-save{background:linear-gradient(135deg
 html[data-design="new"] button.kaio-gauge-plus{background:linear-gradient(135deg,#00c2e8,#12b76a)!important;color:#fff!important}
 
 .kaio-grad-word{background:linear-gradient(90deg,#ff2d78,#ff7a18 45%,#a6e22e 75%,#00c2e8)!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important}
+
+/* ===== iPhone-style whole app (29 Dec 2026, Shubh; Framework7/iOS HIG inspired, web only) =====
+   SF-like system font, grouped background, inset white cards, hairlines,
+   blurred tab/top bars, large titles, iOS fills/switches, sheet radius. */
+html[data-design="new"] body{
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",Inter,system-ui,sans-serif;
+  letter-spacing:-.01em;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+}
+html[data-design="new"] h1{font-size:clamp(28px,4.5vw,34px);font-weight:800;letter-spacing:-.025em;line-height:1.12}
+html[data-design="new"] h2{font-weight:750;letter-spacing:-.02em}
+html[data-design="new"] .fl-card,html[data-design="new"] .card,html[data-design="new"] .kcard,
+html[data-design="new"] .record-card,html[data-design="new"] .task-card{
+  border-radius:20px;border:.5px solid var(--fl-border);
+  box-shadow:0 1px 2px rgba(19,26,46,.05),0 12px 32px rgba(19,26,46,.05);
+}
+html[data-design="new"] .bottom-bar{
+  background:color-mix(in srgb,var(--fl-surface) 82%,transparent)!important;
+  backdrop-filter:saturate(180%) blur(20px)!important;-webkit-backdrop-filter:saturate(180%) blur(20px)!important;
+  border-top:.5px solid var(--fl-border);
+}
+html[data-design="new"] .kaio-topbar{
+  background:color-mix(in srgb,var(--fl-surface) 82%,transparent);
+  backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
+}
+html[data-design="new"] input,html[data-design="new"] select,html[data-design="new"] textarea{
+  border-radius:12px;border:.5px solid var(--fl-border);min-height:44px;
+}
+html[data-design="new"] .fl-check-row{border-bottom:.5px solid var(--fl-border);min-height:52px}
+html[data-design="new"] .sheet,html[data-design="new"] [role="dialog"]{border-radius:28px 28px 0 0}
+html[data-design="new"] .sheet-handle{width:36px;height:5px;border-radius:999px}
+html[data-design="new"] button{-webkit-tap-highlight-color:transparent}
+html[data-design="new"] button:active{transform:scale(.975)}
+html[data-design="new"] input[type="checkbox"],html[data-design="new"] input[type="radio"]{accent-color:#34c759}
+html[data-design="new"] ::-webkit-scrollbar{width:0;height:0}
+
+/* Responsive iPhone-style: phone bottom sheet/tab bar, tablet centred
+   sheet + wider cards, desktop floating pill tab bar + capped column. */
+@media (max-width:767.98px){
+  html[data-design="new"] .kaio-temp-sheet{border-radius:28px 28px 0 0}
+  html[data-design="new"] #kaio-main>.motion-page-enter{padding-inline:16px}
+}
+@media (min-width:768px){
+  html[data-design="new"] .kaio-temp-sheet{border-radius:28px;max-width:480px}
+  html[data-design="new"] #kaio-main>.motion-page-enter{padding-inline:28px}
+  html[data-design="new"] .bottom-bar{left:50%;right:auto;transform:translateX(-50%);
+    width:min(560px,calc(100vw - 48px));bottom:calc(14px + env(safe-area-inset-bottom,0px));
+    border:.5px solid var(--fl-border);border-radius:28px;
+    box-shadow:0 16px 44px rgba(19,26,46,.18);overflow:hidden}
+}
+@media (min-width:1280px){
+  html[data-design="new"] #kaio-main>.motion-page-enter{max-width:1180px}
+  html[data-design="new"] .kaio-temp-sheet{max-width:520px}
+}
+
+/* ===== Frosted glass, muted (29 Dec 2026, Shubh — overrides vibrant) ===== */
+html[data-design="new"]{
+  --fl-paper:#eef0f3;--fl-surface:#f7f8fa;--fl-ink:#1c1e24;--fl-muted:#6b7280;
+  --fl-lime:#5b6b7c;--fl-lime-deep:#475569;--fl-lime-mid:#7c8a9c;--fl-lime-border:#cbd5e1;
+  --fl-pale:#e8ecf1;--fl-pale-soft:#eef1f5;--fl-border:rgba(100,116,139,.22);
+  --bg:#eef0f3;--bg-content:#eef0f3;--bg-alt:#e8ecf1;--bg-card:#f7f8fa;--bg-input:#eef1f5;
+  --border:rgba(100,116,139,.22);--divider:rgba(100,116,139,.22);
+  --text:#1c1e24;--text-muted:#6b7280;--text-nav:#6b7280;--text-nav-active:#334155;
+  --grad-checks:linear-gradient(135deg,#64748b,#94a3b8);
+  --grad-temps:linear-gradient(135deg,#6b8f7e,#9db8a9);
+  --grad-verifier:linear-gradient(135deg,#6e8ca3,#a3bccd);
+  --grad-rings:linear-gradient(90deg,#94a3b8,#9db8a9,#a3bccd);
+  --ring-pink:#8a94a6;--ring-orange:#a8a29e;--ring-green:#7d9b8a;--ring-cyan:#7e9bb3;
+  --ring-pink-deep:#475569;--ring-green-deep:#4d6b5c;--ring-cyan-deep:#4a657d;
+  --focus-ring:#64748b;--shadow-fab:0 10px 26px rgba(71,85,105,.28);
+}
+html[data-design="new"].dark{
+  --fl-paper:#101216;--fl-surface:#1a1d24;--fl-ink:#f2f3f5;--fl-muted:#9aa1ad;
+  --fl-lime:#8a94a6;--fl-lime-deep:#c3cad4;--fl-pale:rgba(148,163,184,.16);--fl-pale-soft:rgba(148,163,184,.10);
+  --fl-border:rgba(148,163,184,.24);--bg:#101216;--bg-content:#101216;--bg-card:#1a1d24;
+  --border:rgba(148,163,184,.24);--text:#f2f3f5;--text-muted:#9aa1ad;--text-nav-active:#e2e8f0;
+}
+html[data-design="new"] body{
+  background:radial-gradient(640px 420px at 12% -8%,rgba(163,188,205,.35),transparent 62%),
+    radial-gradient(640px 440px at 104% 6%,rgba(157,184,169,.30),transparent 62%),
+    radial-gradient(560px 400px at 50% 112%,rgba(203,213,225,.45),transparent 62%),var(--fl-paper);
+  background-attachment:fixed;
+}
+html[data-design="new"] .fl-card,html[data-design="new"] .card,html[data-design="new"] .kcard,
+html[data-design="new"] .record-card,html[data-design="new"] .task-card,html[data-design="new"] .kaio-temp-sheet{
+  background:color-mix(in srgb,var(--fl-surface) 68%,transparent)!important;
+  backdrop-filter:saturate(150%) blur(20px);-webkit-backdrop-filter:saturate(150%) blur(20px);
+  border:.5px solid color-mix(in srgb,#ffffff 55%,var(--fl-border));
+  box-shadow:0 8px 32px rgba(71,85,105,.12),inset 0 1px 0 rgba(255,255,255,.55);
+}
+html[data-design="new"].dark .fl-card,html[data-design="new"].dark .card,html[data-design="new"].dark .kcard,
+html[data-design="new"].dark .kaio-temp-sheet{
+  background:color-mix(in srgb,var(--fl-surface) 72%,transparent)!important;
+  box-shadow:0 8px 32px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.08);
+}
+/* Mute inline vibrant banners/rings/CTA without touching layout */
+html[data-design="new"] .kaio-banner,html[data-design="new"] .kaio-rings,html[data-design="new"] button.kaio-temp-cta{
+  filter:saturate(.38) brightness(1.06);
+}
+html[data-design="new"] .btn-primary,html[data-design="new"] .kbtn-primary,html[data-design="new"] .today-start-btn{
+  background:linear-gradient(135deg,#5b6b7c,#8494a7)!important;box-shadow:0 10px 24px rgba(71,85,105,.30)!important}
+html[data-design="new"] .ask-chat-fab{background:linear-gradient(135deg,#6b8f7e,#9db8a9)!important;color:#12241a!important;
+  box-shadow:0 10px 26px rgba(77,107,92,.35)!important}
+html[data-design="new"] .fab{background:linear-gradient(135deg,#6e8ca3,#a3bccd)!important;box-shadow:0 10px 26px rgba(74,101,125,.35)!important}
+html[data-design="new"] .motion-tab-pill::before{background:linear-gradient(135deg,#64748b,#94a3b8)!important;box-shadow:none!important}
+html[data-design="new"] .fl-progress::before,html[data-design="new"] .fl-progress-fill,
+html[data-design="new"] .today-progress-fill{background:linear-gradient(90deg,#94a3b8,#9db8a9,#a3bccd)!important}
+
+/* Frosted glass + vivid accents (29 Dec 2026, Shubh): glass stays muted,
+   accents pop — primary, progress, rings, banner, CTA, tab pill. */
+html[data-design="new"] .kaio-banner,html[data-design="new"] .kaio-rings,html[data-design="new"] button.kaio-temp-cta{filter:saturate(1.05)}
+html[data-design="new"] .btn-primary,html[data-design="new"] .kbtn-primary,html[data-design="new"] .today-start-btn,
+html[data-design="new"] .filter-tab.active{background:linear-gradient(135deg,#ff2d78,#ff7a18)!important;
+  box-shadow:0 12px 28px rgba(255,45,120,.38)!important;color:#fff!important}
+html[data-design="new"] .ask-chat-fab{background:linear-gradient(135deg,#12b76a,#a6e22e)!important;color:#0a2e1a!important;
+  box-shadow:0 12px 28px rgba(18,183,106,.42)!important}
+html[data-design="new"] .fab{background:linear-gradient(135deg,#00c2e8,#38bdf8)!important;
+  box-shadow:0 12px 28px rgba(0,194,232,.42)!important}
+html[data-design="new"] .motion-tab-pill::before{background:linear-gradient(135deg,#ff2d78,#ff7a18)!important;
+  box-shadow:0 6px 18px rgba(255,45,120,.4)!important}
+html[data-design="new"] .fl-progress::before,html[data-design="new"] .fl-progress-fill,
+html[data-design="new"] .today-progress-fill{background:linear-gradient(90deg,#ff2d78,#ff7a18 40%,#12b76a 72%,#00c2e8)!important}
+html[data-design="new"] .fl-checkbox.is-checked,html[data-design="new"] .fl-checkbox[aria-checked="true"]{
+  background:linear-gradient(135deg,#12b76a,#a6e22e)!important;box-shadow:0 6px 18px rgba(18,183,106,.45)}
+html[data-design="new"]{--focus-ring:#ff2d78;--ring-pink:#ff2d78;--ring-green:#12b76a;--ring-cyan:#00c2e8;
+  --ring-pink-deep:#be185d;--ring-green-deep:#047857;--ring-cyan-deep:#0369a1}
+
+/* ===== Native iPhone solid, NO glass, NO aurora (29 Dec 2026, Shubh — final) ===== */
+html[data-design="new"]{--fl-paper:#f2f2f7;--fl-surface:#ffffff;--bg:#f2f2f7;--bg-content:#f2f2f7;--bg-card:#ffffff}
+html[data-design="new"].dark{--fl-paper:#000000;--fl-surface:#1c1c1e;--bg:#000000;--bg-content:#000000;--bg-card:#1c1c1e}
+html[data-design="new"] body{background:var(--fl-paper)!important;background-attachment:initial}
+html[data-design="new"] .fl-card,html[data-design="new"] .card,html[data-design="new"] .kcard,
+html[data-design="new"] .record-card,html[data-design="new"] .task-card,html[data-design="new"] .kaio-temp-sheet,
+html[data-design="new"] .bottom-bar,html[data-design="new"] .kaio-topbar,html[data-design="new"] .sheet,
+html[data-design="new"] [role="dialog"]{
+  background:var(--fl-surface)!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  border:.5px solid var(--fl-border);
+  box-shadow:0 1px 2px rgba(0,0,0,.05);
+}
+html[data-design="new"] .kaio-banner,html[data-design="new"] .kaio-rings,html[data-design="new"] button.kaio-temp-cta{filter:none}
+
+/* Little glass chrome only (29 Dec 2026): tab/top bars + sheet lightly
+   translucent blurred; all content cards stay solid native iOS. */
+html[data-design="new"] .bottom-bar,html[data-design="new"] .kaio-topbar{
+  background:color-mix(in srgb,var(--fl-surface) 86%,transparent)!important;
+  backdrop-filter:saturate(170%) blur(18px)!important;-webkit-backdrop-filter:saturate(170%) blur(18px)!important;
+}
+html[data-design="new"] .kaio-temp-sheet{
+  background:color-mix(in srgb,var(--fl-surface) 94%,transparent)!important;
+  backdrop-filter:saturate(160%) blur(16px)!important;-webkit-backdrop-filter:saturate(160%) blur(16px)!important;
+}
+
+/* ===== PIN-first login, native iPhone (30 Dec 2026) ===== */
+.kaio-pinlogin{min-height:100dvh;display:grid;place-items:center;background:#f2f2f7;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",Inter,system-ui,sans-serif;
+  padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom))}
+html.dark .kaio-pinlogin{background:#000}
+.kaio-pinlogin-card{width:100%;max-width:380px;text-align:center;color:#000}
+html.dark .kaio-pinlogin-card{color:#fff}
+.kaio-pinlogin-logo{height:52px;width:auto;max-width:190px;margin:0 auto;object-fit:contain}
+.kaio-pinlogin-venue{margin-top:14px;font-size:15px;font-weight:600;color:#6e6e73}
+html.dark .kaio-pinlogin-venue{color:#98989f}
+.kaio-pinlogin-title{margin-top:4px;font-size:28px;line-height:1.15;font-weight:700;letter-spacing:-.02em}
+.kaio-pinlogin-dots{display:flex;justify-content:center;gap:18px;margin-top:26px}
+.kaio-pinlogin-dots span{width:14px;height:14px;border-radius:50%;border:1.5px solid #aeaeb2;transition:background .15s,border-color .15s,transform .15s}
+.kaio-pinlogin-dots span.is-filled{background:#007aff;border-color:#007aff;transform:scale(1.12)}
+.kaio-pinlogin-dots.is-shake{animation:kaio-pin-shake .4s ease}
+@keyframes kaio-pin-shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-9px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(6px)}}
+@media (prefers-reduced-motion:reduce){.kaio-pinlogin-dots.is-shake{animation:none}}
+.kaio-pinlogin-error{min-height:22px;margin-top:14px;font-size:14px;font-weight:600;color:#ff3b30}
+.kaio-pinlogin-pad{display:grid;grid-template-columns:repeat(3,76px);gap:16px 24px;justify-content:center;margin-top:8px}
+.kaio-pinlogin-pad button{width:76px;height:76px;border-radius:50%;border:0;cursor:pointer;
+  background:#fff;color:#000;font-size:32px;font-weight:500;font-family:inherit;
+  box-shadow:0 1px 3px rgba(0,0,0,.08);-webkit-tap-highlight-color:transparent;transition:background .12s,transform .12s}
+html.dark .kaio-pinlogin-pad button{background:#1c1c1e;color:#fff;box-shadow:none}
+.kaio-pinlogin-pad button:active{background:#d1d1d6;transform:scale(.96)}
+html.dark .kaio-pinlogin-pad button:active{background:#3a3a3c}
+.kaio-pinlogin-pad button:disabled{opacity:.45;cursor:default}
+.kaio-pinlogin-pad .kaio-pinlogin-del{background:transparent;box-shadow:none;display:grid;place-items:center}
+html.dark .kaio-pinlogin-pad .kaio-pinlogin-del{background:transparent}
+.kaio-pinlogin-foot{margin-top:24px;font-size:13px;color:#6e6e73}
+html.dark .kaio-pinlogin-foot{color:#98989f}
+.kaio-role-chip{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 12px;border-radius:999px;
+  background:#e5e5ea;color:#000;font-size:13px;font-weight:700}
+html.dark .kaio-role-chip{background:#2c2c2e;color:#fff}

@@ -24,6 +24,9 @@ import VerifyHome from './components/VerifyHome';
 import SettingsHome from './components/SettingsHome';
 import EmptyState from './components/EmptyState';
 import { ManagerPinPrompt } from './components/StaffMode';
+import PinLogin from './components/PinLogin';
+import { clearRoleSession, loadRoleSession, pinLoginEnabled, touchRoleSession, type RoleSession } from './lib/roles';
+import { appendAudit } from './lib/auditTrail';
 import { loadStaffMode, saveStaffMode, canAccessStaffView, hasManagerPin } from './lib/staffMode';
 import { getScrollPosition, saveScrollPosition } from './lib/scrollRestore';
 import { requestPersistentStorage } from './lib/storageMeter';
@@ -74,6 +77,7 @@ function TabLoader() {
 
 function App() {
   const [staffMode, setStaffMode] = useState<boolean>(() => loadStaffMode());
+  const [roleSession, setRoleSession] = useState<RoleSession | null>(() => loadRoleSession());
   const [showManagerPin, setShowManagerPin] = useState(false);
   const [view, setView] = useState<string>(() => {
     const routeView = getRoute().view;
@@ -86,7 +90,7 @@ function App() {
     const setUp = loadStr(STORAGE_KEYS.setupComplete) === '1' || hasExistingKaioData();
     let enterToday = false;
     try { enterToday = sessionStorage.getItem('kaio-enter-today') === '1'; sessionStorage.removeItem('kaio-enter-today'); } catch { /* private mode */ }
-    if (!enterToday && setUp && loadGuidedQueue().queue.items.length > 0) return 'guided';
+    if (!enterToday && setUp && loadRoleSession()?.role !== 'manager' && loadGuidedQueue().queue.items.length > 0) return 'guided';
     return routeView || 'today';
   });
   const [recorder, setRecorder] = useState(() => loadStr(STORAGE_KEYS.recorder));
@@ -160,6 +164,19 @@ function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, [scrollKey]);
 
+  // PIN-first roles: auto-lock on inactivity; any tap/key counts as activity.
+  useEffect(() => {
+    if (!roleSession) return;
+    const touch = () => touchRoleSession();
+    const check = () => { if (!loadRoleSession()) { setRoleSession(null); } };
+    const timer = setInterval(check, 30_000);
+    const locked = () => setRoleSession(null);
+    window.addEventListener('pointerdown', touch);
+    window.addEventListener('keydown', touch);
+    window.addEventListener('kaio-role-locked', locked);
+    return () => { clearInterval(timer); window.removeEventListener('pointerdown', touch); window.removeEventListener('keydown', touch); window.removeEventListener('kaio-role-locked', locked); };
+  }, [roleSession?.staffId]);
+
   const themePersistedRef = useRef(dark);
   useEffect(() => {
     document.documentElement.classList.toggle('dark', effDark);
@@ -204,6 +221,30 @@ function App() {
 
   const updateRecorder = (v: string) => { setRecorder(v); saveStr(STORAGE_KEYS.recorder, v); };
 
+  const onPinLogin = (session: RoleSession) => {
+    setRoleSession(session);
+    updateRecorder(session.name);
+    appendAudit({ staffName: session.name, signed: true, signedAt: new Date().toISOString() },
+      'pin', session.staffId, 'create', `PIN login (${session.role})`);
+    if (session.role === 'staff') {
+      saveStaffMode(true); setStaffMode(true); setStaffGroup(null);
+      setView('staff-home'); navigateToApp('staff-home');
+    } else {
+      saveStaffMode(false); setStaffMode(false);
+      setView('today'); navigateToApp('today');
+    }
+  };
+
+  const lockToPin = () => {
+    if (roleSession) {
+      appendAudit({ staffName: roleSession.name, signed: true, signedAt: new Date().toISOString() },
+        'pin', roleSession.staffId, 'edit', `Locked (${roleSession.role})`);
+    }
+    clearRoleSession();
+    setRoleSession(null);
+    setShowManagerPin(false);
+  };
+
   const enterStaffMode = () => {
     setShowExport(false); // backup/restore is manager-only
     saveScrollPosition(scrollKey, window.scrollY);
@@ -225,7 +266,8 @@ function App() {
   };
 
   const requestExitStaffMode = () => {
-    if (hasManagerPin()) setShowManagerPin(true);
+    if (pinLoginEnabled()) lockToPin();
+    else if (hasManagerPin()) setShowManagerPin(true);
     else exitStaffMode();
   };
 
@@ -355,7 +397,7 @@ function App() {
       <AlertBanner variant="warning" title={storageError.quota ? 'Device storage is full' : "Couldn't save on this device"}>
         {storageError.message}{' '}
         {isStaff ? (
-          <span className="font-semibold">Ask a manager to download a backup.</span>
+          <span className="font-semibold">Your checks are saved on this device.</span>
         ) : (
           <button type="button" onClick={() => setShowExport(true)} className="font-semibold underline inline-flex min-h-11 items-center">
             Download a backup
@@ -381,6 +423,16 @@ function App() {
         <Suspense fallback={null}>
           {showExport && !isStaff && <GlobalExport recorder={recorder} onClose={() => setShowExport(false)} />}
         </Suspense>
+      </>
+    );
+  }
+
+  if (pinLoginEnabled() && !roleSession) {
+    return (
+      <>
+        <SkipLink />
+        <RouteAnnouncer label="Enter your PIN" />
+        <PinLogin dark={effDark} onLogin={onPinLogin} />
       </>
     );
   }
@@ -415,10 +467,19 @@ function App() {
           })}
         </nav>
         <div className="px-4 py-3 space-y-2">
+          {roleSession && !isStaff && (
+            <span className="kaio-role-chip">{roleSession.name} · Manager</span>
+          )}
+          {roleSession && !isStaff && (
+            <button onClick={lockToPin} className="motion-tap w-full min-h-11 flex items-center gap-2.5 px-2 py-2 rounded-lg text-left" style={{ color: 'var(--text-muted)' }}>
+              <Lock size={16} />
+              <span className="text-[12px] font-medium">Lock</span>
+            </button>
+          )}
           {isStaff && (
             <button onClick={requestExitStaffMode} className="motion-tap w-full min-h-11 flex items-center gap-2.5 px-2 py-2 rounded-lg text-left" style={{ color: 'var(--text-muted)' }}>
               <Lock size={16} />
-              <span className="text-[12px] font-medium">Exit Staff mode</span>
+              <span className="text-[12px] font-medium">Lock</span>
             </button>
           )}
           <button onClick={toggleTheme} className="motion-tap w-full min-h-11 flex items-center gap-2.5 px-2 py-2 rounded-lg text-left" style={{ color: 'var(--text-muted)' }}>
@@ -460,8 +521,8 @@ function App() {
             </div>
             <div className="flex items-center gap-1 shrink-0">
               {isStaff && (
-                <button onClick={requestExitStaffMode} className="motion-tap motion-tap--sm flex items-center justify-center gap-1 min-h-11 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap" style={{ color: 'var(--text-muted)' }} aria-label="Exit Staff mode">
-                  <Lock size={15} /> Exit
+                <button onClick={requestExitStaffMode} className="motion-tap motion-tap--sm flex items-center justify-center gap-1 min-h-11 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap" style={{ color: 'var(--text-muted)' }} aria-label="Lock">
+                  <Lock size={15} /> Lock
                 </button>
               )}
               <button onClick={toggleTheme} aria-pressed={effDark}

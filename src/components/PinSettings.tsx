@@ -9,6 +9,7 @@ import {
   staffOptions, unsignedSignOff, WEAK_PIN_MESSAGE,
 } from '../lib/pinAuth';
 import { appendAudit } from '../lib/auditTrail';
+import { staffRole } from '../lib/roles';
 
 const SESSION_OPTIONS: { minutes: number; label: string }[] = [
   { minutes: 0, label: 'Ask every time' },
@@ -109,17 +110,18 @@ export default function PinSettings({ recorder }: { recorder: string }) {
 
   return (
     <section className="mb-6">
-      <SectionTitle className="mb-3">PIN sign-off</SectionTitle>
+      <SectionTitle className="mb-3">PIN login &amp; roles</SectionTitle>
       <Card size="lg">
         <div className="flex items-center gap-3 mb-3">
           <span className="record-card-icon" style={{ background: 'rgba(22,163,74,0.12)', color: 'var(--navy)' }}>
             <ShieldCheck size={18} />
           </span>
           <div className="flex-1">
-            <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Require PIN to sign records</p>
+            <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>PIN identifies person and role</p>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Staff confirm temperature and corrective-action records with a 4-digit PIN.
-              Optional — records keep working without it.
+              The app starts at a PIN pad. A staff PIN opens staff checks only;
+              a manager PIN opens the manager experience, including missed checks.
+              Set each person's role in Staff (Manager tick), then give them a PIN here.
             </p>
           </div>
           <button
@@ -183,7 +185,7 @@ export default function PinSettings({ recorder }: { recorder: string }) {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium truncate" style={{ color: 'var(--text)' }}>{s.name}</p>
                   <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    {hasPinFor(s.id) ? 'PIN set' : 'No PIN yet'}
+                    {staffRole(s.id) === 'manager' ? 'Manager' : 'Staff'} · {hasPinFor(s.id) ? 'PIN set' : 'No PIN yet'}
                   </p>
                 </div>
                 <input
@@ -239,7 +241,7 @@ export default function PinSettings({ recorder }: { recorder: string }) {
         {msg && <p className="text-sm mt-3" style={{ color: 'var(--text-muted)' }}>{msg}</p>}
         <p className="text-xs mt-3" style={{ color: 'var(--text-faint)' }}>
           PINs are stored only as salted hashes on this device. They show who signed a record,
-          but they are not a login — anyone with the device could clear app data.
+          but this is a shared-device deterrent, not server security — anyone with the device could clear app data.
           Easy-to-guess PINs (like 1234 or 1111) are not accepted.
         </p>
       </Card>

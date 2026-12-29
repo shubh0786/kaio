@@ -7,6 +7,9 @@ import { Button } from './ui/Button';
 import BackupStatusCard from './BackupStatusCard';
 import StorageMeterCard from './StorageMeterCard';
 import PinSettings from './PinSettings';
+import { importMajesticSeed, majesticSeedImported, MAJESTIC_SEED } from '../lib/majesticSeed';
+import { appendAudit } from '../lib/auditTrail';
+import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 import DemoModeCard from './DemoModeCard';
 import { StaffModeCard } from './StaffMode';
 import { ClosedDaysCard } from './Phase3Cards';
@@ -31,6 +34,8 @@ export default function SettingsHome({
   onEnterStaffMode: () => void;
 }) {
   const [venue, setVenue] = useLocalState(STORAGE_KEYS.venueTitle, '');
+  const [seedMsg, setSeedMsg] = useState('');
+  const [seeded, setSeeded] = useState(() => majesticSeedImported());
   const isNew = useNewDesign();
   const flCardStyle = isNew ? { background: FL.surface, border: `1px solid ${FL.border}`, borderRadius: 18, boxShadow: '0 1px 2px rgba(16,20,16,0.04)' } : undefined;
 
@@ -65,6 +70,26 @@ export default function SettingsHome({
       <Reveal index={1}><StaffModeCard onEnterStaffMode={onEnterStaffMode} /></Reveal>
 
       <Reveal index={1}><PinSettings recorder={recorder} /></Reveal>
+
+      <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 1 } as CSSProperties}>
+        <SectionTitle className="mb-3 break-words">Majestic seed data</SectionTitle>
+        <Card size="lg" className={`${isNew ? 'fl-card' : ''} min-w-0 max-w-full`} style={flCardStyle}>
+          <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>
+            Venue, team with roles, {MAJESTIC_SEED.suppliers.length} suppliers and fridge/freezer units
+            from Majestic Whangaparāoa ({MAJESTIC_SEED.accountedTasks} of {MAJESTIC_SEED.chompActiveTasks} active
+            checks accounted for). Additive only — existing records are never overwritten.
+            PINs are not seeded; assign them above.
+          </p>
+          <Button onClick={() => {
+            const r = importMajesticSeed();
+            setSeeded(true);
+            appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'settings', 'majestic-seed', 'create',
+              `Majestic seed imported: team +${r.teamAdded}, suppliers +${r.suppliersAdded}, units +${r.unitsAdded}${r.venueSet ? ', venue set' : ''}`);
+            setSeedMsg(`Imported: ${r.teamAdded} team, ${r.suppliersAdded} suppliers, ${r.unitsAdded} units${r.venueSet ? ', venue name set' : ''}. Now assign PINs above.`);
+          }}>{seeded ? 'Re-check Majestic seed' : 'Import Majestic seed'}</Button>
+          {seedMsg && <p className="text-sm mt-3" style={{ color: 'var(--text-muted)' }}>{seedMsg}</p>}
+        </Card>
+      </section>
 
       <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 1 } as CSSProperties}>
         <SectionTitle className="mb-3 break-words">Closed days</SectionTitle>

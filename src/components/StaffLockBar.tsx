@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Lock, ShieldCheck } from 'lucide-react';
 import { clearPinSession, pinsEnabled, type SignOff } from '../lib/pinAuth';
 import { livePinSessionWithinCap } from '../lib/auditTrail';
+import { clearRoleSession, loadRoleSession } from '../lib/roles';
 
 /**
  * Visible PIN identity + lock/switch for staff-facing screens (M4).
@@ -42,10 +43,12 @@ export default function StaffLockBar({
   if (!pinsEnabled()) return null;
 
   const session = livePinSessionWithinCap();
-  const signedInAs = session?.staffName || (signOff?.signed ? signOff.staffName : null);
+  const signedInAs = session?.staffName || loadRoleSession()?.name || (signOff?.signed ? signOff.staffName : null);
 
   const lock = () => {
+    clearRoleSession();
     clearPinSession();
+    window.dispatchEvent(new CustomEvent('kaio-role-locked'));
     setTick((t) => t + 1);
     onLock?.();
   };
