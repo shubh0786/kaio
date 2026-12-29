@@ -1,4 +1,4 @@
-/* Kaio SW kill switch rings-20261229-16 — see vite.config.ts */
+/* Kaio SW kill switch pinroles-20261230-20 — see vite.config.ts */
 self.addEventListener('install', () => { self.skipWaiting(); });
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
@@ -9,7 +9,7 @@ self.addEventListener('activate', (event) => {
     for (const client of clients) {
       const url = new URL(client.url);
       if (url.pathname.indexOf('/beta/') !== -1) continue;
-      url.searchParams.set('v', 'rings-20261229-16');
+      url.searchParams.set('v', 'pinroles-20261230-20');
       client.navigate(url.href);
     }
   })());
