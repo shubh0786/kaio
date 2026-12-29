@@ -1,4 +1,4 @@
-/* Kaio SW kill switch simple-20261229-9 — see vite.config.ts */
+/* Kaio SW kill switch rings-20261229-10 — see vite.config.ts */
 self.addEventListener('install', () => { self.skipWaiting(); });
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
@@ -9,7 +9,7 @@ self.addEventListener('activate', (event) => {
     for (const client of clients) {
       const url = new URL(client.url);
       if (url.pathname.indexOf('/beta/') !== -1) continue;
-      url.searchParams.set('v', 'simple-20261229-9');
+      url.searchParams.set('v', 'rings-20261229-10');
       client.navigate(url.href);
     }
   })());
