@@ -88,7 +88,7 @@ export default function WeeklyDigestCard() {
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={share}
           className="min-h-[48px] px-5 rounded-full text-sm font-bold inline-flex items-center gap-2"
-          style={{ background: 'var(--fl-lime)', color: '#101410' }}>
+          style={{ background: 'var(--fl-lime)', color: 'var(--fl-on-lime)' }}>
           <Share2 size={16} /> Share summary
         </button>
         <button type="button" onClick={copy}

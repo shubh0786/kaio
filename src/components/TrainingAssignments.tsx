@@ -179,7 +179,7 @@ export default function TrainingAssignments({ staff, training, onTrainingChange,
             {error && <p role="alert" className="text-sm font-semibold" style={{ color: 'var(--fl-fail-text)' }}>{error}</p>}
             <button type="button" onClick={assign}
               className="w-full sm:w-auto min-h-[48px] px-6 rounded-full text-sm font-bold"
-              style={{ background: 'var(--fl-lime)', color: '#101410' }}>
+              style={{ background: 'var(--fl-lime)', color: 'var(--fl-on-lime)' }}>
               Assign training
             </button>
           </>
@@ -212,7 +212,7 @@ export default function TrainingAssignments({ staff, training, onTrainingChange,
               </span>
               <button type="button" onClick={() => markComplete(a)}
                 className="min-h-[48px] px-5 rounded-full text-sm font-bold inline-flex items-center gap-1.5"
-                style={{ background: 'var(--fl-lime)', color: '#101410' }}>
+                style={{ background: 'var(--fl-lime)', color: 'var(--fl-on-lime)' }}>
                 <Check size={16} strokeWidth={3} /> Mark complete
               </button>
             </article>
@@ -237,7 +237,7 @@ export default function TrainingAssignments({ staff, training, onTrainingChange,
               <span style={pill('due-soon')}>Pending verification</span>
               <button type="button" onClick={() => verify(a)}
                 className="min-h-[48px] px-5 rounded-full text-sm font-bold inline-flex items-center gap-1.5"
-                style={{ background: 'var(--fl-lime)', color: '#101410' }}>
+                style={{ background: 'var(--fl-lime)', color: 'var(--fl-on-lime)' }}>
                 <ShieldCheck size={16} /> Verify
               </button>
             </article>

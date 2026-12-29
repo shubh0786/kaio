@@ -67,7 +67,7 @@ function YesNo({ label, value, onChange, yesIsGood = false }: { label: string; v
             style={isNew
               ? (value === v
                 ? (v === yesIsGood
-                  ? { background: 'var(--fl-lime)', color: '#101410', border: '1px solid var(--fl-lime)' }
+                  ? { background: 'var(--fl-lime)', color: 'var(--fl-on-lime)', border: '1px solid var(--fl-lime)' }
                   : { background: 'var(--fl-warn-bg)', color: 'var(--fl-warn-text)', border: '1px solid var(--fl-warn-text)' })
                 : { background: 'var(--fl-surface)', color: 'var(--fl-muted)', border: '1px solid var(--fl-border)' })
               : (value === v
@@ -469,7 +469,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
             className={`shrink-0 whitespace-nowrap min-h-[44px] px-4 text-sm font-semibold transition-all active:scale-95 ${isNew ? 'rounded-full' : 'rounded-xl'}`}
             style={isNew
               ? (kind === k
-                ? { background: 'var(--fl-lime)', color: '#101410', border: '1px solid var(--fl-lime)' }
+                ? { background: 'var(--fl-lime)', color: 'var(--fl-on-lime)', border: '1px solid var(--fl-lime)' }
                 : { background: 'var(--fl-surface)', color: 'var(--fl-muted)', border: '1px solid var(--fl-border)' })
               : (kind === k
                 ? { background: 'var(--navy)', color: 'var(--btn-primary-text)' }
@@ -545,7 +545,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                           onClick={() => set('direction', v)}
                           className="flex-1 min-h-[44px] rounded-full px-3 text-sm font-semibold active:scale-95"
                           style={(val('direction') || 'receiving') === v
-                            ? { background: 'var(--fl-lime)', color: '#101410', border: '1px solid var(--fl-lime)' }
+                            ? { background: 'var(--fl-lime)', color: 'var(--fl-on-lime)', border: '1px solid var(--fl-lime)' }
                             : { background: 'var(--fl-surface)', color: 'var(--fl-muted)', border: '1px solid var(--fl-border)' }}>
                           {label}
                         </button>
@@ -673,7 +673,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                             className={`min-h-[44px] px-3 text-sm font-semibold active:scale-95 ${isNew ? 'rounded-full' : 'rounded-xl'}`}
                             style={isNew
                               ? (item.storageClass === c.value
-                                ? { background: 'var(--fl-lime)', color: '#101410', border: '1px solid var(--fl-lime)' }
+                                ? { background: 'var(--fl-lime)', color: 'var(--fl-on-lime)', border: '1px solid var(--fl-lime)' }
                                 : { background: 'var(--fl-surface)', color: 'var(--fl-muted)', border: '1px solid var(--fl-border)' })
                               : (item.storageClass === c.value
                                 ? { background: 'var(--navy)', color: 'var(--btn-primary-text)' }
@@ -716,7 +716,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                               style={isNew
                                 ? ((item.condition ?? 'ok') === c
                                   ? (c === 'ok'
-                                    ? { background: 'var(--fl-lime)', color: '#101410', border: '1px solid var(--fl-lime)' }
+                                    ? { background: 'var(--fl-lime)', color: 'var(--fl-on-lime)', border: '1px solid var(--fl-lime)' }
                                     : c === 'short'
                                       ? { background: 'var(--fl-warn-bg)', color: 'var(--fl-warn-text)', border: '1px solid var(--fl-warn-text)' }
                                       : { background: 'var(--fl-fail-bg)', color: 'var(--fl-fail-text)', border: '1px solid var(--fl-fail-text)' })
@@ -752,7 +752,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                                 style={isNew
                                   ? (selected
                                     ? (ok
-                                      ? { background: 'var(--fl-lime)', color: '#101410', border: '1px solid var(--fl-lime)' }
+                                      ? { background: 'var(--fl-lime)', color: 'var(--fl-on-lime)', border: '1px solid var(--fl-lime)' }
                                       : { background: 'var(--fl-fail-bg)', color: 'var(--fl-fail-text)', border: '1px solid var(--fl-fail-text)' })
                                     : { background: 'var(--fl-surface)', color: ok ? 'var(--fl-lime-deep)' : '#dc2626', border: `1px solid ${ok ? 'var(--fl-border)' : '#fca5a5'}` })
                                   : (selected
@@ -1024,7 +1024,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
           )}
           <button type="button" onClick={handleSave}
             className={`btn-primary w-full ${isNew ? 'min-h-[56px] rounded-full text-[16px] font-bold flex items-center justify-center gap-2' : 'min-h-[44px] rounded-xl text-sm font-semibold'}`}
-            style={isNew ? { background: 'var(--fl-lime)', color: '#101410', border: 'none' } : undefined}>
+            style={isNew ? { background: 'var(--fl-lime)', color: 'var(--fl-on-lime)', border: 'none' } : undefined}>
             {videoReceiving ? <>{sending ? 'Confirm Sending' : 'Confirm Delivery'} <ArrowRight size={19} /></> : <>Save {CHOMP_KIND_LABELS[kind]} record</>}
           </button>
           {videoReceiving && (

@@ -153,7 +153,7 @@ export default function EquipmentRegister({ recorder }: { recorder: string }) {
         {error && <p role="alert" className="text-sm font-semibold" style={{ color: 'var(--fl-fail-text)' }}>{error}</p>}
         <button type="button" onClick={add}
           className="w-full sm:w-auto min-h-[48px] px-6 rounded-full text-sm font-bold"
-          style={{ background: 'var(--fl-lime)', color: '#101410' }}>
+          style={{ background: 'var(--fl-lime)', color: 'var(--fl-on-lime)' }}>
           Add equipment
         </button>
       </section>
@@ -192,7 +192,7 @@ export default function EquipmentRegister({ recorder }: { recorder: string }) {
                   onClick={() => { setServiceFor(serviceFor === item.id ? null : item.id); setError(''); }}
                   aria-expanded={serviceFor === item.id}
                   className="min-h-[48px] px-5 rounded-full text-sm font-bold"
-                  style={{ background: 'var(--fl-lime)', color: '#101410' }}>
+                  style={{ background: 'var(--fl-lime)', color: 'var(--fl-on-lime)' }}>
                   Log service done
                 </button>
                 <button type="button" onClick={() => remove(item)}
@@ -226,7 +226,7 @@ export default function EquipmentRegister({ recorder }: { recorder: string }) {
                   </div>
                   <button type="button" onClick={() => logService(item)}
                     className="min-h-[48px] px-6 rounded-full text-sm font-bold sm:col-span-2 sm:justify-self-start"
-                    style={{ background: 'var(--fl-lime)', color: '#101410' }}>
+                    style={{ background: 'var(--fl-lime)', color: 'var(--fl-on-lime)' }}>
                     Save service record
                   </button>
                 </div>
