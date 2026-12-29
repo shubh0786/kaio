@@ -364,7 +364,7 @@ export default function TodayHome({
         {/* ---- H1 + greeting/date, bell + avatar right ---- */}
         <div className="flex items-start justify-between gap-3 min-w-0">
           <div className="min-w-0 flex-1">
-            <h1 className="text-[34px] md:text-[40px] font-extrabold tracking-tight leading-none">Today</h1>
+            <p className="text-[12px] font-semibold uppercase tracking-wide" style={{color:FL.muted}}>Manager</p><h1 className="text-[34px] md:text-[40px] font-bold tracking-tight leading-none mt-0.5">Dashboard</h1>
             <p className="text-[15px] mt-2 leading-snug break-words" style={{ color: FL.muted }}>
               Kia ora{recorder ? `, ${recorder}` : ''} — here&rsquo;s your cafe at a glance.
             </p>
@@ -411,6 +411,12 @@ export default function TodayHome({
           </div>
         </div>
 
+        {/* Mock board: search + Today/Week segmented */}
+        <div className="mt-4"><SearchBox onHit={(h) => (h.id === 'chiller-grid' ? onChillerGrid() : onOpen(h.id))} /></div>
+        <div className="mock-segmented mt-3" role="tablist" aria-label="Dashboard range">
+          <button type="button" role="tab" aria-selected="true" className="is-active">Today</button>
+          <button type="button" role="tab" aria-selected="false" onClick={onChecks}>Week</button>
+        </div>
         {/* ---- Today's progress: native iOS grouped list (no rings) ---- */}
         <section aria-label="Today's progress" className="mt-5">
           <h2 className="text-[13px] font-semibold uppercase tracking-wide px-1 mb-2" style={{ color: FL.muted }}>
@@ -418,7 +424,7 @@ export default function TodayHome({
           </h2>
           <div className="fl-card overflow-hidden" style={flCard}>
             {[
-              { icon: ListChecks, label: 'Checks', detail: closedToday ? 'Paused — closed today' : `${c.completed} of ${c.total} done`, pct: closedToday ? 100 : c.pct, colour: '#ff9500' },
+              { icon: ListChecks, label: 'Checks', detail: closedToday ? 'Paused — closed today' : `${c.completed} of ${c.total} done`, pct: closedToday ? 100 : c.pct, colour: '#ff2d55' },
               { icon: Thermometer, label: 'Temperatures', detail: fridgeTemps.length ? `${tempsDone} of ${fridgeTemps.length} recorded` : 'No fridges set up yet', pct: tempsPct, colour: '#007aff' },
               { icon: Check, label: 'Cleaning', detail: cleaningTasks.length ? `${cleaningDone} of ${cleaningTasks.length} done` : 'Nothing due', pct: cleaningPct, colour: '#34c759' },
             ].map((row, i) => (
@@ -445,6 +451,23 @@ export default function TodayHome({
             )}
           </div>
           <p className="text-[13px] px-1 mt-2" style={{ color: FL.muted }}>{remainingText}</p>
+        </section>
+        <section aria-label="Needs attention" className="mt-5">
+          <h2 className="text-[13px] font-semibold uppercase tracking-wide px-1 mb-2" style={{ color: FL.muted }}>Needs attention</h2>
+          <div className="fl-card overflow-hidden" style={flCard}>
+            <button type="button" onClick={onChecks} className="w-full flex items-center gap-3 px-4 py-3 min-h-[56px] text-left">
+              <span className="grid shrink-0 place-items-center" style={{width:30,height:30,borderRadius:8,background:'#ff9500',color:'#fff'}}><Bell size={17}/></span>
+              <span className="flex-1 min-w-0"><span className="block text-[16px] font-semibold">{c.overdue} missed checks</span>
+              <span className="block text-[13px]" style={{color:FL.muted}}>Manager only to complete</span></span>
+              {c.overdue>0 && <span className="mock-pill-late">Late</span>}<ChevronRight size={16} style={{color:FL.muted}}/>
+            </button>
+            <button type="button" onClick={() => onOpen('admin')} className="w-full flex items-center gap-3 px-4 py-3 min-h-[56px] text-left" style={{borderTop:`0.5px solid ${FL.border}`}}>
+              <span className="grid shrink-0 place-items-center" style={{width:30,height:30,borderRadius:8,background:'#af52de',color:'#fff'}}><ShieldCheck size={17}/></span>
+              <span className="flex-1 min-w-0"><span className="block text-[16px] font-semibold">Verifier pack</span>
+              <span className="block text-[13px]" style={{color:FL.muted}}>{verifier.score >= 90 ? 'Ready to share' : 'Not ready yet'} · {verifier.score}/100</span></span>
+              <ChevronRight size={16} style={{color:FL.muted}}/>
+            </button>
+          </div>
         </section>
 
         {/* Stat cards + weekly bars, Apple system colours */}

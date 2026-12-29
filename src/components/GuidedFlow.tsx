@@ -185,13 +185,12 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
     });
   };
   return (
-    <section aria-label={`${title} checklist`} className="fl-card p-4 sm:p-6" style={flCard}>
+    <section aria-label={`${title} checklist`} className="mock-checklist" style={flCard}>
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <div className="flex-1 min-w-[200px]">
           <h2 className="text-[20px] font-extrabold leading-tight" style={{ color: FL.ink }}>{title}</h2>
           <p className="text-sm mt-0.5 leading-snug" style={{ color: FL.muted }}>
-            Tick jobs you have done, then Done. Or tap Select all — it saves
-            everything straight away, no Done needed. {ticked.size} of {items.length} ticked.
+            Tick each job. Tick all and Kaio moves on automatically.
           </p>
         </div>
         <button type="button"
@@ -202,10 +201,10 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
             onComplete(ids); // Select all: saves + auto-next, no Done tap
           }}
           aria-pressed={all}
-          className="min-h-[56px] px-5 rounded-full flex items-center gap-2.5 text-[16px] font-extrabold focus-visible:outline-2 focus-visible:outline-[#171717]"
+          className="mock-select-all min-h-[52px] px-5 rounded-full flex items-center justify-center gap-2.5 text-[16px] font-bold focus-visible:outline-2"
           style={all
             ? { background: FL.white, border: `1.5px solid ${FL.border}`, color: FL.ink }
-            : { background: FL.lime, color: FL.onLime, border: `1.5px solid ${FL.lime}` }}>
+            : { background: '#34c759', color: '#fff', border: '1.5px solid #34c759' }}>
           <span aria-hidden="true" className="grid place-items-center w-6 h-6 rounded-[6px] shrink-0"
             style={all
               ? { background: FL.lime, color: FL.onLime }
@@ -220,7 +219,7 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
         aria-label={`${title} progress`}>
         <div className="h-full rounded-full" style={{ width: `${items.length ? (ticked.size / items.length) * 100 : 0}%`, background: FL.lime, transition: 'width 300ms ease' }} />
       </div>
-      <ul className="grid grid-cols-1 md:grid-cols-2 gap-2.5 list-none p-0 m-0">
+      <ul className="mock-check-rows list-none p-0 m-0">
         {items.map((item) => {
           const on = ticked.has(item.id);
           const locked = isLocked(item);
@@ -229,21 +228,20 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
               <div onClick={() => toggle(item.id)} role="checkbox" aria-checked={on} tabIndex={0}
                 onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(item.id); } }}
                 aria-label={`${item.label}${locked ? ', missed check, locked' : on ? ', ticked done' : ', not ticked'}`} aria-disabled={locked || undefined}
-                className="w-full min-h-[60px] text-left rounded-2xl px-4 py-3 flex items-center gap-3.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#171717]"
+                className="mock-check-row w-full min-h-[64px] text-left px-4 py-3 flex items-center gap-3.5 cursor-pointer focus-visible:outline-2"
                 style={{
                   opacity: locked ? 0.55 : 1,
-                  background: on ? FL.pale : FL.white,
-                  border: `1.5px solid ${on ? FL.lime : FL.border}`,
+                  background: 'transparent', border: 'none',
                   color: FL.ink, transition: 'background 150ms ease, border-color 150ms ease',
                 }}>
-                <span aria-hidden="true" className="grid place-items-center w-9 h-9 rounded-[9px] shrink-0"
+                <span aria-hidden="true" className="grid place-items-center w-7 h-7 rounded-full shrink-0"
                   style={on
-                    ? { background: FL.lime, color: FL.onLime, border: `2px solid ${FL.lime}` }
-                    : { background: FL.white, border: `2px solid ${FL.border}`, color: 'transparent' }}>
-                  <Check size={22} strokeWidth={3.5} />
+                    ? { background: '#34c759', color: '#fff', border: '2px solid #34c759' }
+                    : { background: 'transparent', border: `2px solid ${FL.border}`, color: 'transparent' }}>
+                  <Check size={16} strokeWidth={3.5} />
                 </span>
                 <span className="flex-1 min-w-0">
-                  <span className="block text-[16px] font-bold leading-snug" style={on ? { textDecoration: 'line-through', opacity: 0.65 } : undefined}>
+                  <span className="block text-[16px] font-bold leading-snug" >
                     {item.label}
                   </span>
                   {item.sub && (
@@ -1175,11 +1173,6 @@ export default function GuidedFlow({
       : current.kind === 'cleaning' ? 'Daily cleaning check'
       : current.kind === 'due' ? GUIDED_PERIOD_LABELS[queue.period]
       : `${current.daysOverdue} days since the last review`;
-  const bannerKicker =
-    current.kind === 'temp' ? 'Now checking temperature'
-    : current.kind === 'diary' ? 'Now doing'
-    : current.kind === 'cleaning' ? 'Now doing'
-    : 'Now doing';
   const recordLabel =
     current.kind === 'temp' ? 'Record temperature'
     : current.kind === 'diary' || current.kind === 'cleaning' ? 'Visual check'
@@ -1238,7 +1231,7 @@ export default function GuidedFlow({
             </div>
           </div>
           <p className="text-[13px] font-semibold uppercase tracking-wide mt-5" style={{ color: FL.muted }}>
-            {bannerKicker}
+            {`‹ Step ${index + 1} of ${items.length}`}
           </p>
           <h1 className="text-[34px] md:text-[40px] font-bold tracking-tight leading-[1.08] mt-1 [overflow-wrap:anywhere]">
             {headerTitle}
@@ -1254,7 +1247,7 @@ export default function GuidedFlow({
             aria-valuenow={index + 1} aria-label={progress.label}
           >
             <div className="h-full rounded-full" style={{
-              width: `${pct}%`, background: '#007aff',
+              width: `${pct}%`, background: '#34c759',
               transition: 'width 0.45s cubic-bezier(0.22, 1, 0.36, 1)',
             }} />
           </div>

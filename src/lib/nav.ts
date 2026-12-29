@@ -1,7 +1,7 @@
 import {
   Thermometer, ClipboardCheck, SprayCan, Users, Truck, AlertTriangle,
   CalendarCheck, Flame, Snowflake, MessageSquareWarning, ListChecks,
-  ShieldCheck, Settings as SettingsIcon, FlaskConical, MessageCircleQuestionMark, UtensilsCrossed,
+  Settings as SettingsIcon, Bell, Home, FlaskConical, MessageCircleQuestionMark, UtensilsCrossed,
 } from 'lucide-react';
 import type { Area } from './route';
 
@@ -13,9 +13,9 @@ export type Tab =
 
 /** The four primary navigation areas. */
 export const AREA_NAV: { id: Area; label: string; short: string; icon: typeof Thermometer }[] = [
-  { id: 'today', label: 'Today', short: 'Today', icon: ListChecks },
+  { id: 'today', label: 'Dashboard', short: 'Today', icon: Home },
   { id: 'records', label: 'Records', short: 'Records', icon: ClipboardCheck },
-  { id: 'verify', label: 'Verify', short: 'Verify', icon: ShieldCheck },
+  { id: 'verify', label: 'Alerts', short: 'Alerts', icon: Bell },
   { id: 'settings', label: 'Settings', short: 'Settings', icon: SettingsIcon },
 ];
 

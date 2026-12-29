@@ -450,7 +450,7 @@ function App() {
           <KaioLogo dark={effDark} className="h-10 w-auto max-w-[150px]" />
           <span className="kaio-brand-label hidden" aria-hidden="true">Food Safety<small>New Zealand Cafes</small></span>
         </div>
-        <nav className="flex-1 overflow-y-auto py-2 px-2">
+        <div className="px-4 pb-2"><div className="mock-search" aria-hidden="true">⌕&nbsp; Search</div></div><nav className="flex-1 overflow-y-auto py-2 px-2">
           {!isStaff && AREA_NAV.map((a) => {
             const Icon = a.icon;
             const active = area === a.id;
@@ -460,8 +460,8 @@ function App() {
                 style={active
                   ? { background: 'var(--bg-card)', color: 'var(--text-nav-active)', fontWeight: 600, boxShadow: 'var(--shadow-card)' }
                   : { color: 'var(--text-nav)' }}>
-                <Icon size={18} style={{ color: active ? 'var(--navy)' : 'var(--text-faint)' }} />
-                <span className="text-[13px]">{a.label}</span>
+                <span className="mock-nav-tile" data-area={a.id}><Icon size={16} /></span>
+                <span className="text-[15px]">{a.label}</span>
               </button>
             );
           })}
@@ -502,7 +502,7 @@ function App() {
           </div>
         )}
         {/* Mobile top header (new design: also the tablet header) */}
-        <div className="kaio-topbar sticky top-0 z-30 md:hidden" style={{ background: 'var(--bg-bar)', borderBottom: '1px solid var(--border)', paddingTop: 'max(4px, env(safe-area-inset-top))', paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}>
+        <div className={`kaio-topbar sticky top-0 z-30 md:hidden ${isDetail && !isStaffHome && !isGuided ? '' : 'hidden'}`} style={{ background: 'var(--bg-bar)', borderBottom: '1px solid var(--border)', paddingTop: 'max(4px, env(safe-area-inset-top))', paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}>
           <div className="px-2 min-[400px]:px-3 h-14 flex items-center justify-between gap-1.5 min-[400px]:gap-2 min-w-0 overflow-hidden">
             <div className="flex items-center gap-1.5 min-[400px]:gap-2 min-w-0 flex-1">
               {isDetail ? (
@@ -576,7 +576,7 @@ function App() {
       </div>
 
       {/* Mobile bottom bar — 4 areas (hidden for Staff: cards only) */}
-      {!isStaff && !isGuided && (<div className="bottom-bar md:hidden no-print max-w-full" style={{ paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}>
+      {!isStaff && !isGuided && !isStaffHome && (<div className="bottom-bar md:hidden no-print max-w-full" style={{ paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}>
         <div
           className="motion-tabbar flex items-stretch justify-around min-w-0 max-w-full"
           style={{ '--active-index': Math.max(0, AREA_NAV.findIndex((a) => a.id === area)), '--tab-count': AREA_NAV.length } as CSSProperties}

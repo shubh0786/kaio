@@ -3,12 +3,12 @@ import {
   Sunrise, Thermometer, Building2, Users, SprayCan, Sparkles, Flame,
   Snowflake, Gauge, MoonStar, Truck, NotebookPen, Bug, Wrench,
   Undo2, Soup, MessageSquareWarning, HeartPulse, CalendarOff,
-  Play, PartyPopper,
+  PartyPopper, ChevronRight, Home, ListChecks, AlertTriangle,
 } from 'lucide-react';
 import { loadGuidedQueue } from '../lib/guidedQueue';
 import { buildStaffCards, type StaffGroupId } from '../lib/staffGroups';
 import {
-  orderStaffCards, shiftGreeting, shiftProgressPct,
+  orderStaffCards, shiftProgressPct,
 } from '../lib/staffShift';
 import type { ChompKind } from '../lib/chompRecords';
 import { loadStr } from '../lib/storage';
@@ -73,89 +73,109 @@ export default function StaffHome({
   const recorder = loadStr(STORAGE_KEYS.recorder);
   const totalDue = cards.reduce((n, c) => n + c.due, 0);
   const doneCount = loaded.queue.doneUnits.length;
-  const pct = shiftProgressPct(doneCount, totalDue);
-  const dateLabel = now.toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short' });
+  void shiftProgressPct(doneCount, totalDue);
 
+  const first = cards[0];
+  const dueRows = cards.slice(0, 3);
+  const tile = ['#007aff','#32ade6','#34c759','#ff9500','#af52de'];
   return (
-    <div className="w-full min-w-0 max-w-3xl mx-auto px-4 sm:px-6 pt-4 pb-32">
-      {/* Greeting + progress */}
-      <div className="flex items-center gap-3 min-w-0">
-        <span
-          className="grid place-items-center w-12 h-12 rounded-full text-lg font-extrabold shrink-0"
-          style={{ background: FL.lime, color: FL.onLime }}
-          aria-hidden="true"
-        >
-          {(recorder.trim()[0] ?? 'K').toUpperCase()}
-        </span>
-        <div className="min-w-0 flex-1">
-          <h1 className="text-[22px] font-extrabold leading-tight [overflow-wrap:anywhere]" style={{ color: FL.ink }}>
-            {shiftGreeting(now.getHours(), recorder)}
-          </h1>
-          <p className="text-sm leading-snug truncate" style={{ color: FL.muted }}>
-            {dateLabel} · {venue}
-          </p>
-        </div>
-        <div className="text-right shrink-0" aria-label={`Shift ${pct}% complete`}>
-          <span className="block text-[24px] leading-none font-extrabold tabular-nums" style={{ color: FL.ink }}>{pct}%</span>
-          <span className="block text-[11px] font-bold uppercase tracking-wide mt-1" style={{ color: FL.muted }}>done</span>
-        </div>
-      </div>
-      <div
-        className="h-2.5 rounded-full overflow-hidden mt-4"
-        style={{ background: FL.border }}
-        role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Shift progress"
-      >
-        <div className="h-full rounded-full" style={{ width: `${pct}%`, background: FL.lime, transition: 'width 600ms ease' }} />
-      </div>
+    <div className="mock-staff w-full min-w-0 max-w-3xl mx-auto px-4 sm:px-6 pt-2 pb-36">
+      <p className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: FL.muted }}>
+        {now.toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long' })}
+      </p>
+      <h1 className="text-[34px] font-bold tracking-tight leading-none mt-1" style={{ color: FL.ink }}>Today</h1>
+      <p className="text-[14px] mt-1.5" style={{ color: FL.muted }}>
+        Kia ora{recorder ? `, ${recorder.split(' ')[0]}` : ''} · {venue}
+      </p>
 
-      {/* One thing only: the next check. Everything else waits. */}
       {loaded.closed ? (
-        <div className="mt-10 rounded-[24px] p-8 text-center" style={{ background: FL.surface, border: `1px solid ${FL.border}` }}>
-          <CalendarOff size={40} className="mx-auto" style={{ color: FL.limeDeep }} />
-          <p className="mt-4 font-extrabold text-2xl" style={{ color: FL.ink }}>Closed today</p>
-          <p className="mt-2" style={{ color: FL.muted }}>No checks to do.</p>
+        <div className="mock-card mt-5 p-6 text-center">
+          <CalendarOff size={36} className="mx-auto" style={{ color: FL.muted }} />
+          <p className="mt-3 font-bold text-[20px]" style={{ color: FL.ink }}>Closed today</p>
+          <p className="mt-1 text-sm" style={{ color: FL.muted }}>No checks to do.</p>
         </div>
-      ) : cards.length === 0 ? (
-        <div className="mt-10 rounded-[24px] p-8 text-center" style={{ background: FL.surface, border: `1px solid ${FL.border}` }}>
-          <div className="flex justify-center"><ItemIcon icon={PartyPopper} size={30} /></div>
-          <p className="mt-4 text-3xl font-extrabold" style={{ color: FL.ink }}>All done</p>
-          <p className="mt-2" style={{ color: FL.muted }}>Nothing due right now.{loaded.queue.nextDueLabel ? ` Next: ${loaded.queue.nextDueLabel}.` : ''}</p>
+      ) : !first ? (
+        <div className="mock-card mt-5 p-6 text-center">
+          <div className="flex justify-center"><ItemIcon icon={PartyPopper} size={28} /></div>
+          <p className="mt-3 text-[24px] font-bold" style={{ color: FL.ink }}>All done</p>
+          <p className="mt-1 text-sm" style={{ color: FL.muted }}>Nothing due right now.{loaded.queue.nextDueLabel ? ` Next: ${loaded.queue.nextDueLabel}.` : ''}</p>
         </div>
-      ) : (() => { const card=cards[0]; const Icon=GROUP_ICONS[card.id]; const g=MAJESTIC_GROUPS.find((x)=>x.id===card.id); const d=g?dueTimeLabel(g.dueTime,now):null; return (
-        <button type="button" onClick={() => onGroup(card.id)} aria-label={`Start ${card.label}`}
-          className="motion-tap mt-8 w-full text-left rounded-[24px] p-6 sm:p-8 focus-visible:outline-2 focus-visible:outline-[#171717]"
-          style={{ background: FL.surface, border: `1px solid ${FL.border}`, color: FL.ink }}>
-          <span className="text-[12px] font-extrabold uppercase tracking-[0.16em]" style={{ color: FL.limeDeep }}>Do this next</span>
-          <span className="mt-5 flex items-center gap-4">
-            <ItemIcon icon={Icon} size={34} />
-            <span className="min-w-0">
-              <span className="block text-[28px] sm:text-[34px] font-extrabold leading-tight">{card.label}</span>
-              <span className="block mt-1 text-[16px]" style={{ color: FL.muted }}>{card.due} {card.due===1?'check':'checks'}{d ? ` · ${d.overdue?'Overdue':d.text}`:''}</span>
-            </span>
-          </span>
-          <span className="mt-7 flex min-h-[64px] items-center justify-center gap-2 rounded-full text-[18px] font-extrabold" style={{ background: FL.lime, color: FL.onLime }}>
-            <Play size={22} fill="currentColor" aria-hidden="true" /> Start
-          </span>
-          {totalDue>card.due && <span className="block mt-4 text-center text-sm" style={{ color: FL.muted }}>{totalDue-card.due} more after this — one at a time.</span>}
-        </button> ); })()}
+      ) : (() => { const g = MAJESTIC_GROUPS.find((x) => x.id === first.id); const d = g ? dueTimeLabel(g.dueTime, now) : null; return (
+        <section aria-label="Do this next" className="mock-card mt-5 p-4">
+          <p className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: FL.muted }}>Do this next</p>
+          <h2 className="text-[20px] font-bold mt-1.5" style={{ color: FL.ink }}>{first.label}</h2>
+          {d && <span className="mock-pill-due mt-2">{d.overdue ? d.text : `Due ${g?.dueTime ?? ''} · ${d.text}`}</span>}
+          <button type="button" onClick={() => onGroup(first.id)} aria-label={`Start ${first.label}`}
+            className="mt-3.5 w-full min-h-[50px] rounded-full text-[16px] font-semibold text-white focus-visible:outline-2"
+            style={{ background: '#007aff' }}>
+            Start · {first.due} {first.due === 1 ? 'check' : 'checks'}
+          </button>
+        </section> ); })()}
 
-      {/* Secondary, hidden until needed */}
-      <button type="button" onClick={() => setShowEvents(v=>!v)} aria-expanded={showEvents}
-        className="mt-6 w-full min-h-[56px] rounded-full font-extrabold text-[16px] focus-visible:outline-2 focus-visible:outline-[#171717]"
-        style={{ background: FL.surface, border: `1px solid ${FL.border}`, color: FL.ink }}>
-        Something happened?
+      {dueRows.length > 0 && (
+        <section aria-label="Due now" className="mt-6">
+          <h2 className="text-[13px] font-semibold uppercase tracking-wide px-1 mb-2" style={{ color: FL.muted }}>Due now</h2>
+          <div className="mock-card overflow-hidden">
+            {dueRows.map((card, i) => { const Icon = GROUP_ICONS[card.id]; const g = MAJESTIC_GROUPS.find((x) => x.id === card.id); const d = g ? dueTimeLabel(g.dueTime, now) : null; return (
+              <button key={card.id} type="button" onClick={() => onGroup(card.id)}
+                className="w-full flex items-center gap-3 px-4 py-3 min-h-[56px] text-left"
+                style={i > 0 ? { borderTop: `0.5px solid ${FL.border}` } : undefined}>
+                <span className="grid shrink-0 place-items-center" aria-hidden="true"
+                  style={{ width: 30, height: 30, borderRadius: 8, background: tile[i % tile.length], color: '#fff' }}>
+                  <Icon size={17} strokeWidth={2.2} />
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[16px] font-semibold leading-tight" style={{ color: FL.ink }}>{card.label}</span>
+                  <span className="block text-[13px]" style={{ color: FL.muted }}>{card.due} {card.due === 1 ? 'job' : 'jobs'}</span>
+                </span>
+                {d && <span className="mock-pill-due shrink-0">{d.overdue ? 'Late' : d.text.replace(' left', '')}</span>}
+                <ChevronRight size={16} style={{ color: FL.muted }} aria-hidden="true" />
+              </button> ); })}
+            <button type="button" onClick={() => onEvent({ type: 'daily-records', kind: 'receivingSending' })}
+              className="w-full flex items-center gap-3 px-4 py-3 min-h-[56px] text-left"
+              style={{ borderTop: `0.5px solid ${FL.border}` }}>
+              <span className="grid shrink-0 place-items-center" aria-hidden="true"
+                style={{ width: 30, height: 30, borderRadius: 8, background: '#34c759', color: '#fff' }}>
+                <Truck size={17} strokeWidth={2.2} />
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-[16px] font-semibold leading-tight" style={{ color: FL.ink }}>Delivery arrived</span>
+                <span className="block text-[13px]" style={{ color: FL.muted }}>Tap when supplier comes</span>
+              </span>
+              <ChevronRight size={16} style={{ color: FL.muted }} aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+      )}
+
+      <button type="button" onClick={() => setShowEvents((v) => !v)} aria-expanded={showEvents}
+        className="mock-card mt-4 w-full flex items-center gap-3 px-4 py-3 min-h-[56px] text-left">
+        <span className="grid shrink-0 place-items-center" aria-hidden="true"
+          style={{ width: 30, height: 30, borderRadius: 8, background: '#ff9500', color: '#fff' }}>
+          <AlertTriangle size={17} strokeWidth={2.2} />
+        </span>
+        <span className="flex-1 text-[16px] font-semibold" style={{ color: FL.ink }}>Report a problem</span>
+        <ChevronRight size={16} style={{ color: FL.muted }} aria-hidden="true" />
       </button>
       {showEvents && (
-        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {EVENTS.map((e) => { const Icon=e.icon; return (
+        <div className="mock-card overflow-hidden mt-3">
+          {EVENTS.map((e, i) => { const Icon = e.icon; return (
             <button key={e.label} type="button" onClick={() => onEvent(e.event)}
-              className="motion-tap flex items-center gap-3 min-h-[60px] rounded-2xl px-4 font-bold text-left focus-visible:outline-2 focus-visible:outline-[#171717]"
-              style={{ background: FL.surface, color: FL.ink, border: `1px solid ${FL.border}` }}>
-              <Icon size={20} style={{ color: FL.limeDeep }} />{e.label}
+              className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] text-left text-[15px] font-medium"
+              style={{ color: FL.ink, ...(i > 0 ? { borderTop: `0.5px solid ${FL.border}` } : {}) }}>
+              <Icon size={19} style={{ color: FL.muted }} aria-hidden="true" />{e.label}
+              <ChevronRight size={15} className="ml-auto" style={{ color: FL.muted }} aria-hidden="true" />
             </button> ); })}
         </div>
       )}
 
+      {/* Staff tab bar — mock board: Today / Checks / Temps / Delivery */}
+      <nav aria-label="Staff" className="mock-staff-tabbar">
+        <button type="button" aria-current="page" className="is-active"><Home size={22} /><span>Today</span></button>
+        <button type="button" onClick={() => first && onGroup(first.id)}><ListChecks size={22} /><span>Checks</span></button>
+        <button type="button" onClick={() => onGroup('temp-checks')}><Thermometer size={22} /><span>Temps</span></button>
+        <button type="button" onClick={() => onEvent({ type: 'daily-records', kind: 'receivingSending' })}><Truck size={22} /><span>Delivery</span></button>
+      </nav>
     </div>
   );
 }

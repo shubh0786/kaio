@@ -1069,3 +1069,49 @@ html[data-design="new"].dark .motion-tab-pill::before{background:#2c2c2e!importa
 @media (min-width:768px) and (max-width:1279px){
   html[data-design="new"] .bottom-bar{left:50%!important;right:auto!important;transform:translateX(-50%);
     width:min(560px,calc(100vw - 48px))!important}}
+
+/* ===== Mock board exact (30 Dec, Shubh approved board) ===== */
+html[data-design="new"] .mock-card{background:var(--bg-card);border:0.5px solid var(--border);border-radius:14px}
+html[data-design="new"] .mock-pill-due{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:#fff3e0;color:#b25e09;font-size:12px;font-weight:600;white-space:nowrap}
+html[data-design="new"].dark .mock-pill-due{background:rgba(255,149,0,.18);color:#ffb340}
+html[data-design="new"] .mock-pill-late{padding:3px 9px;border-radius:999px;background:#ffe5e3;color:#d70015;font-size:12px;font-weight:600}
+html[data-design="new"] .mock-segmented{display:flex;background:#e3e3e8;border-radius:10px;padding:2px;gap:2px}
+html[data-design="new"].dark .mock-segmented{background:#2c2c2e}
+html[data-design="new"] .mock-segmented button{flex:1;min-height:34px;border-radius:8px;font-size:14px;font-weight:600;color:var(--text)}
+html[data-design="new"] .mock-segmented button.is-active{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.14)}
+html[data-design="new"].dark .mock-segmented button.is-active{background:#636366}
+html[data-design="new"] .mock-search{display:flex;align-items:center;gap:6px;background:#e3e3e8;color:#8e8e93;border-radius:10px;padding:9px 12px;font-size:15px}
+html[data-design="new"].dark .mock-search{background:#1c1c1e;color:#98989f}
+html[data-design="new"] .mock-nav-tile{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;color:#fff;flex-shrink:0;background:#8e8e93}
+html[data-design="new"] .mock-nav-tile[data-area="today"]{background:#007aff}
+html[data-design="new"] .mock-nav-tile[data-area="verify"]{background:#ff9500}
+html[data-design="new"] .mock-nav-tile[data-area="records"]{background:#af52de}
+html[data-design="new"] .mock-nav-tile[data-area="settings"]{background:#8e8e93}
+html[data-design="new"] .mock-staff-tabbar{position:fixed;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:40;display:flex;justify-content:space-around;border-radius:999px;border:0.5px solid rgba(0,0,0,.08);background:rgba(249,249,249,.82);backdrop-filter:blur(22px) saturate(1.7);-webkit-backdrop-filter:blur(22px) saturate(1.7);box-shadow:0 10px 34px rgba(0,0,0,.16);padding:6px 4px}
+html[data-design="new"].dark .mock-staff-tabbar{background:rgba(28,28,30,.82);border-color:rgba(255,255,255,.12)}
+html[data-design="new"] .mock-staff-tabbar button{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:64px;min-height:50px;justify-content:center;font-size:11px;font-weight:600;color:#8e8e93;border-radius:999px}
+html[data-design="new"] .mock-staff-tabbar button.is-active{color:#007aff;background:#e5e5ea}
+html[data-design="new"].dark .mock-staff-tabbar button.is-active{background:#2c2c2e;color:#0a84ff}
+@media (min-width:768px){html[data-design="new"] .mock-staff-tabbar{left:50%;right:auto;transform:translateX(-50%);width:min(560px,calc(100vw - 48px))}}
+/* Guided checklist = mock grouped card + green select-all */
+html[data-design="new"] .mock-checklist{display:flex;flex-direction:column}
+html[data-design="new"] .mock-checklist>div:first-child{order:2;margin-top:14px}
+html[data-design="new"] .mock-checklist>div:first-child>div:first-child{display:none}
+html[data-design="new"] .mock-select-all{width:100%}
+html[data-design="new"] .mock-checklist .h-2{order:1;display:none}
+html[data-design="new"] .mock-check-rows{order:0;background:var(--bg-card);border:0.5px solid var(--border);border-radius:14px;overflow:hidden}
+html[data-design="new"] .mock-check-rows li+li .mock-check-row{border-top:0.5px solid var(--border)!important}
+/* Sidebar shell tablet+desktop (mock), content offset */
+@media (min-width:768px){
+  html[data-design="new"] .kaio-sidebar{display:flex!important;width:260px;background:var(--bg-card)!important}
+  html[data-design="new"] .kaio-shell-main{margin-left:260px!important}
+  html[data-design="new"] .bottom-bar{display:none!important}
+  html[data-design="new"] .kaio-topbar{display:none!important}
+}
+html[data-design="new"] .mock-checklist>div:first-child{order:0;margin:0 0 12px}
+html[data-design="new"] .mock-check-rows{order:1}
+html[data-design="new"] .mock-check-row>span:last-child{display:none}
+html[data-design="new"] .kaio-sidebar .motion-nav-item.is-active{color:var(--text)!important}
+html[data-design="new"] .kaio-sidebar .motion-nav-item{border-radius:12px;min-height:52px}
+
+html[data-design="new"] .kaio-topbar.hidden{display:none!important}
