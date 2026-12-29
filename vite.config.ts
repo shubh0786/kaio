@@ -33,7 +33,7 @@ const betaTitlePlugin: Plugin = {
 // self-unregistering kill switch. When a stuck browser's update check
 // fetches it, it deletes every cache, unregisters, and reloads clients
 // from the network — the fresh index then registers the versioned worker.
-const SW_VERSION = 'rings-20261229-16'
+const SW_VERSION = 'pinroles-20261230-20'
 const killSwitchPlugin: Plugin = {
   name: 'kaio-sw-kill-switch',
   apply: 'build',

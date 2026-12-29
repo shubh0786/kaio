@@ -56,3 +56,11 @@ test('missing item needs no temperature; full order completes received', () => {
   full[0].tempC = 3; full[1].frozenFirm = true;
   assert.equal(orderOutcome(full).status, 'received');
 });
+
+import { ordersForSupplier, resolveOrderSupplierId } from '../src/lib/supplierOrders';
+test('imported order with blank supplierId matches supplier by name', () => {
+  const o = order({ supplierId: '', supplierName: 'Bidfood' });
+  assert.equal(ordersForSupplier([o], 'sup-1', 'Bidfood').length, 1);
+  assert.equal(resolveOrderSupplierId(o, [{ id: 'sup-1', name: 'Bidfood' }]), 'sup-1');
+  assert.equal(receivingItemsFromOrder(o).length, o.items.length);
+});

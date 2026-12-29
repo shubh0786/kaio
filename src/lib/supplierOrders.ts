@@ -101,3 +101,13 @@ export function completeSupplierOrder(id: string, receivingRecordId: string, ite
   if (saved) appendAudit(signOff, 'suppliers', id, 'edit', `Supplier order ${outcome.status}: ${summariseSupplierOrder(completed)}`);
   return saved;
 }
+
+/** Orders for a supplier, matching imported orders whose supplierId was blank. */
+export function ordersForSupplier(orders: SupplierOrder[], supplierId: string, supplierName = ''): SupplierOrder[] {
+  const name = supplierName.trim().toLowerCase();
+  return orders.filter((o) => (supplierId && o.supplierId === supplierId) || (name && o.supplierName.trim().toLowerCase() === name));
+}
+export function resolveOrderSupplierId(order: SupplierOrder, suppliers: {id:string;name:string}[]): string {
+  if (order.supplierId && suppliers.some((s)=>s.id===order.supplierId)) return order.supplierId;
+  return suppliers.find((s)=>s.name.trim().toLowerCase()===order.supplierName.trim().toLowerCase())?.id ?? order.supplierId ?? '';
+}

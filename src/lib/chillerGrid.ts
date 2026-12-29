@@ -90,7 +90,7 @@ export function saveGridEntries(entries: GridEntry[], date: string, signOff: Sig
   if (!save(STORAGE_KEYS.tempRecords, next)) {
     toast.error(
       'Temperatures could not be saved on this device — nothing was recorded. ' +
-      'Ask a manager to download a backup export and free up space, then enter them again.',
+      'Free up space on this device, then enter them again.',
       { duration: 8000 },
     );
     return { saved: [], failed: [], persisted: false, auditPersisted: false, auditEvicted: 0 };

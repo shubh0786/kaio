@@ -420,7 +420,7 @@ function surfaceAuditWarnings(result: AppendAuditResult) {
       lastSaveFailureWarnAt = now;
       toast.error(
         'Audit history could not be saved on this device, so this change has no audit entry. ' +
-        'Ask a manager to download a backup export and free up space, then check the record again.',
+        'Free up space on this device, then check the record again.',
         { duration: 8000 },
       );
     }
@@ -434,7 +434,7 @@ function surfaceAuditWarnings(result: AppendAuditResult) {
       toast.error(
         `Audit history is full (${MAX_ENTRIES} entries): the oldest ` +
         `${result.evicted === 1 ? 'entry was' : `${result.evicted} entries were`} removed to make room. ` +
-        'Ask a manager to download a backup export to keep the full history.',
+        'Download a backup export to keep the full history.',
         { duration: 8000 },
       );
     }
@@ -447,7 +447,7 @@ function surfaceAuditWarnings(result: AppendAuditResult) {
       warnedMilestones.add(milestone);
       toast.info(
         `Audit history is nearly full (${result.count} of ${MAX_ENTRIES} entries). ` +
-        'Oldest entries will soon be removed — ask a manager to download a backup export to keep them.',
+        'Oldest entries will soon be removed — download a backup export to keep them.',
         { duration: 8000 },
       );
       break;
