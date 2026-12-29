@@ -377,10 +377,10 @@ const DUE_ICONS: Record<DueKind, typeof Flame> = {
 // Summary confetti-lite: fixed burst vectors (no re-render randomness),
 // teal/cyan/green with a touch of sun-yellow. CSS-only, reduced-motion off.
 const CONFETTI = [
-  [-92, -58, -140, '#22d3ee'], [-64, -86, 120, '#14b8a6'], [-30, -102, -90, '#fbbf24'],
-  [8, -110, 160, '#22c55e'], [44, -96, -120, '#22d3ee'], [78, -72, 90, '#14b8a6'],
-  [104, -34, -160, '#fbbf24'], [-108, -16, 140, '#22c55e'], [112, 8, 110, '#22d3ee'],
-  [-96, 30, -110, '#14b8a6'], [88, 44, 150, '#22c55e'], [-58, 62, 80, '#22d3ee'],
+  [-92, -58, -140, '#00c2e8'], [-64, -86, 120, '#14b8a6'], [-30, -102, -90, '#fbbf24'],
+  [8, -110, 160, '#22c55e'], [44, -96, -120, '#00c2e8'], [78, -72, 90, '#14b8a6'],
+  [104, -34, -160, '#fbbf24'], [-108, -16, 140, '#22c55e'], [112, 8, 110, '#00c2e8'],
+  [-96, 30, -110, '#14b8a6'], [88, 44, 150, '#22c55e'], [-58, 62, 80, '#00c2e8'],
   [34, 74, -140, '#fbbf24'], [-12, 84, 120, '#14b8a6'],
 ] as const;
 
@@ -1021,7 +1021,7 @@ export default function GuidedFlow({
                 className="g-confetti"
                 aria-hidden="true"
                 style={{
-                  background: isNew ? ['#fb2c6d', '#34d399', '#22d3ee', '#ff7a45', '#a3e635', '#38bdf8'][i % 4] : colour,
+                  background: isNew ? ['#ff2d78', '#12b76a', '#00c2e8', '#ff7a18', '#a6e22e', '#38bdf8'][i % 4] : colour,
                   animationDelay: `${i * 28}ms`,
                   ['--gx' as string]: `${x}px`,
                   ['--gy' as string]: `${y}px`,
@@ -1185,8 +1185,8 @@ export default function GuidedFlow({
           {/* Big banner: staff instantly see WHICH check they are doing. */}
           <div className="kaio-banner rounded-[24px] px-5 py-5 md:px-7 md:py-6 mb-4"
             style={{
-              background: 'radial-gradient(420px 240px at 8% -20%, rgba(251,44,109,.55), transparent 62%), radial-gradient(420px 260px at 105% 120%, rgba(34,211,238,.45), transparent 62%), radial-gradient(360px 220px at 85% -30%, rgba(52,211,153,.35), transparent 62%), linear-gradient(150deg, #131a2e 0%, #0a0f1e 60%, #070b16 100%)',
-              color: '#fff', boxShadow: '0 14px 34px rgba(251,44,109,0.30)',
+              background: 'radial-gradient(420px 240px at 8% -20%, rgba(255,45,120,.55), transparent 62%), radial-gradient(420px 260px at 105% 120%, rgba(0,194,232,.45), transparent 62%), radial-gradient(360px 220px at 85% -30%, rgba(18,183,106,.35), transparent 62%), linear-gradient(150deg, #131a2e 0%, #0a0f1e 60%, #070b16 100%)',
+              color: '#fff', boxShadow: '0 14px 34px rgba(255,45,120,0.30)',
             }}>
           <div className="flex items-start gap-3 min-w-0">
             <button

@@ -489,6 +489,8 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
           <img src={cafeHero.src} alt="" loading="eager" decoding="async" />
         </div>
         <div className="kl-hero-shade" aria-hidden="true" />
+        <div aria-hidden="true" style={{ position: 'absolute', width: 420, height: 420, borderRadius: '50%', filter: 'blur(90px)', opacity: .45, background: '#ff2d78', top: -140, left: -120, pointerEvents: 'none' }} />
+        <div aria-hidden="true" style={{ position: 'absolute', width: 420, height: 420, borderRadius: '50%', filter: 'blur(90px)', opacity: .4, background: '#00c2e8', bottom: -180, right: -120, pointerEvents: 'none' }} />
         <SunRays className="kl-deco kl-deco--sun" />
         <DotGrid className="kl-deco kl-deco--dots" />
         <div className="kl-float kl-float--check kl-parallax" data-parallax="0.1" aria-hidden="true">
@@ -520,7 +522,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
             Free pilot for NZ cafés &amp; restaurants
           </span>
           <h1 className="kl-rise" style={cssVars({ '--d': '0.12s' })}>
-            Food safety, <span className="kl-lime-word">sorted.</span>
+            Food safety, <span style={{ background: 'linear-gradient(90deg,#ff2d78,#ff7a18 45%,#a6e22e 75%,#00c2e8)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>done in taps.</span>
           </h1>
           <p className="kl-hero-sub kl-rise" style={cssVars({ '--d': '0.24s' })}>
             The Food Control Plan app built for independent NZ cafés. Guided temperature
@@ -530,9 +532,6 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
           <div className="kl-hero-ctas kl-rise" style={cssVars({ '--d': '0.36s' })}>
             <button type="button" className="kl-btn kl-btn--lime" onClick={onEnterApp}>
               Start the free pilot <ArrowRight size={18} />
-            </button>
-            <button type="button" className="kl-btn kl-btn--ghost" onClick={() => scrollTo('how')}>
-              See how it works
             </button>
           </div>
           <p className="kl-hero-note kl-rise" style={cssVars({ '--d': '0.48s' })}>

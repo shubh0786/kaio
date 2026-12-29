@@ -761,7 +761,7 @@ export default function BetaLanding({ onEnterApp }: { onEnterApp: () => void }) 
     setInk({ x: e.clientX, y: e.clientY, c: dark ? '#fbfbf7' : '#0a0d09' });
     setTimeout(() => { setDark(!dark); setInk(null); }, 320);
   };
-  const words = ['Food', 'safety,'];
+  const words = ['Food', 'safety,', 'done', 'in'];
 
   return (
     <div className={`bl${dark ? ' dark' : ''}`} ref={root}>
@@ -789,12 +789,11 @@ export default function BetaLanding({ onEnterApp }: { onEnterApp: () => void }) 
             {words.map((w, i) => (
               <span className="bl-word" key={w}><span style={{ ['--i' as string]: i }}>{w}&nbsp;</span></span>
             ))}
-            <span className="bl-word"><span style={{ ['--i' as string]: 2 }}><em>handled<span className="bl-dot">.</span></em></span></span>
+            <span className="bl-word"><span style={{ ['--i' as string]: 2 }}><em className="kaio-grad-word">taps.</em></span></span>
           </h1>
           <p className="sub">Guided daily checks your staff actually finish — temps, cleaning, deliveries, allergens, verifier evidence. Free, offline, on the café phone.</p>
           <div className="bl-hero-cta">
             <button className="bl-btn" onClick={onEnterApp}>Start free pilot</button>
-            <a href="#features"><button className="bl-btn bl-ghost">See every feature</button></a>
           </div>
           <p className="bl-trustline">Pilot records stay on your device · screenshots below use labelled demo café data · <a href="mailto:hello@kaio.app?subject=Kaio%20privacy">privacy questions</a></p><div className="bl-ticks"><span>✓ NZ$0 pilot</span><span>✓ Works offline</span><span>✓ PIN sign-off</span><span>✓ Verifier pack</span></div>
         </div>

@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Check, Flame, Snowflake } from 'lucide-react';
+import { Check, Flame, Minus, Plus, Snowflake } from 'lucide-react';
 
 /**
  * Apple-style interactive temperature gauge — the ONLY temp input.
@@ -56,7 +56,7 @@ export default function TempGauge({
     const f = frac(t), major = t % 5 === 0;
     const [x0, y0] = polar(f, R - (major ? 26 : 20)), [x1, y1] = polar(f, R - 14);
     ticks.push(<line key={t} x1={x0} y1={y0} x2={x1} y2={y1}
-      stroke={t >= safeMin && t <= safeMax ? '#34d399' : 'var(--fl-border)'}
+      stroke={t >= safeMin && t <= safeMax ? '#12b76a' : 'var(--fl-border)'}
       strokeWidth={major ? 3 : 2} strokeLinecap="round" />);
   }
   return (
@@ -75,18 +75,18 @@ export default function TempGauge({
           }}>
           <defs>
             <linearGradient id="kaio-gauge-grad" x1="0" y1="1" x2="1" y2="0">
-              <stop offset="0%" stopColor="#22d3ee" /><stop offset="38%" stopColor="#34d399" />
-              <stop offset="68%" stopColor="#a3e635" /><stop offset="86%" stopColor="#ff7a45" />
-              <stop offset="100%" stopColor="#fb2c6d" />
+              <stop offset="0%" stopColor="#00c2e8" /><stop offset="38%" stopColor="#12b76a" />
+              <stop offset="68%" stopColor="#a6e22e" /><stop offset="86%" stopColor="#ff7a18" />
+              <stop offset="100%" stopColor="#ff2d78" />
             </linearGradient>
           </defs>
           <path d={arc(0, 1)} fill="none" stroke="var(--fl-pale)" strokeWidth="26" strokeLinecap="round" />
-          <path d={arc(frac(safeMin), frac(safeMax))} fill="none" stroke="#34d399" strokeOpacity="0.35"
+          <path d={arc(frac(safeMin), frac(safeMax))} fill="none" stroke="#12b76a" strokeOpacity="0.35"
             strokeWidth="26" strokeLinecap="round" />
           <path d={arc(0, frac(value))} fill="none" stroke="url(#kaio-gauge-grad)" strokeWidth="26"
-            strokeLinecap="round" style={{ filter: 'drop-shadow(0 6px 14px rgba(251,44,109,.35))' }} />
+            strokeLinecap="round" style={{ filter: 'drop-shadow(0 6px 14px rgba(255,45,120,.35))' }} />
           {ticks}
-          <circle cx={dx} cy={dy} r="21" fill="#fff" stroke={ok ? '#34d399' : '#fb2c6d'} strokeWidth="6"
+          <circle cx={dx} cy={dy} r="21" fill="#fff" stroke={ok ? '#12b76a' : '#ff2d78'} strokeWidth="6"
             style={{ transition: 'all .18s cubic-bezier(.22,1,.36,1)', filter: 'drop-shadow(0 8px 18px rgba(19,26,46,.35))' }} />
         </svg>
         <div className="absolute inset-0 grid place-items-center pointer-events-none">
@@ -105,11 +105,23 @@ export default function TempGauge({
           </div>
         </div>
       </div>
+      <div className="flex items-center gap-3 -mt-3">
+        <button type="button" aria-label="Decrease temperature by 0.1 degrees" onClick={() => set(value - 0.1)}
+          className="grid place-items-center w-14 h-14 shrink-0 rounded-full bg-white font-extrabold focus-visible:outline-2"
+          style={{ border: '2px solid var(--fl-border)', color: 'var(--fl-ink)', boxShadow: '0 8px 20px rgba(19,26,46,.12)' }}>
+          <Minus size={26} strokeWidth={3} />
+        </button>
       <button type="button" onClick={onSave}
-        className="kaio-gauge-save w-full min-h-[64px] -mt-3 rounded-full flex items-center justify-center gap-2 text-[19px] font-extrabold text-white focus-visible:outline-2"
-        style={{ boxShadow: '0 12px 28px rgba(251,44,109,.38)' }}>
-        <Check size={22} strokeWidth={3} /> Save {value.toFixed(1)}°C — next
+        className="kaio-gauge-save flex-1 min-h-[64px] rounded-full flex items-center justify-center gap-2 text-[19px] font-extrabold text-white focus-visible:outline-2"
+        style={{ boxShadow: '0 12px 28px rgba(255,45,120,.38)' }}>
+        <Check size={22} strokeWidth={3} /> Save {value.toFixed(1)}°
       </button>
+        <button type="button" aria-label="Increase temperature by 0.1 degrees" onClick={() => set(value + 0.1)}
+          className="kaio-gauge-plus grid place-items-center w-14 h-14 shrink-0 rounded-full text-white font-extrabold focus-visible:outline-2"
+          style={{ boxShadow: '0 8px 20px rgba(0,194,232,.35)' }}>
+          <Plus size={26} strokeWidth={3} />
+        </button>
+      </div>
     </div>
   );
 }

@@ -181,6 +181,18 @@ export default function TodayHome({
   });
   const tempsDone = fridgeTemps.filter(f=>f.temp!==null).length;
   const tempsPct = fridgeTemps.length? Math.round(tempsDone/fridgeTemps.length*100):0;
+  const cleaningTasks = tasks.filter((t) => t.id.startsWith('cleaning'));
+  const cleaningDone = cleaningTasks.filter((t) => t.status === 'completed').length;
+  const cleaningPct = cleaningTasks.length ? Math.round(cleaningDone / cleaningTasks.length * 100) : 100;
+  const cleaningLog = load<{ date: string }[]>(STORAGE_KEYS.cleaningLog, []);
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(now); d.setDate(d.getDate() - (6 - i));
+    const key = format(d, 'yyyy-MM-dd');
+    const count = fridgeRecords.filter((r) => r.date === key).length
+      + cleaningLog.filter((r) => r.date === key).length;
+    return { label: 'SMTWTFS'[d.getDay()], count, isToday: i === 6 };
+  });
+  const weekMax = Math.max(1, ...weekDays.map((d) => d.count));
   /* Due-check cards (new design): attention first, completed last. */
   const statusRank = { overdue: 0, needs_action: 1, due: 2, completed: 3 } as const;
   const flDueTasks = [...tasks]
@@ -404,10 +416,46 @@ export default function TodayHome({
         <ActivityRings
           checksPct={c.pct} checksDone={c.completed} checksTotal={c.total}
           tempsPct={tempsPct} tempsDone={tempsDone} tempsTotal={fridgeTemps.length}
-          verifierScore={verifier.score} verifierLabel={verifier.label}
+          cleaningPct={cleaningPct} cleaningDone={cleaningDone} cleaningTotal={cleaningTasks.length}
           overdue={c.overdue} critical={critical}
           remainingText={remainingText} closedToday={closedToday}
         />
+
+        {/* BoardUI-style stat cards + weekly bars (ring colours) */}
+        <section aria-label="Today at a glance" className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
+          {[
+            { label: 'Due now', value: remaining, sub: 'checks to do', grad: 'linear-gradient(135deg,#ff2d78,#ff7a18)' },
+            { label: 'Done today', value: c.completed, sub: `of ${c.total} checks`, grad: 'linear-gradient(135deg,#12b76a,#a6e22e)' },
+            { label: 'Overdue', value: c.overdue, sub: c.overdue ? 'needs attention' : 'all on time', grad: 'linear-gradient(135deg,#dc2626,#ff7a18)' },
+            { label: 'Verifier pack', value: verifier.score, sub: verifier.score >= 90 ? 'ready / 100' : `${verifier.label} / 100`, grad: 'linear-gradient(135deg,#00c2e8,#38bdf8)' },
+          ].map((card) => (
+            <div key={card.label} className="fl-card p-4" style={flCard}>
+              <span className="block h-1.5 w-10 rounded-full" style={{ background: card.grad }} aria-hidden="true" />
+              <span className="block text-[34px] leading-none font-extrabold tabular-nums mt-3">{card.value}</span>
+              <span className="block text-sm font-extrabold mt-1.5">{card.label}</span>
+              <span className="block text-xs font-semibold" style={{ color: FL.muted }}>{card.sub}</span>
+            </div>
+          ))}
+        </section>
+        <section aria-label="Records this week" className="fl-card mt-4 p-4 md:p-5" style={flCard}>
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-lg font-extrabold tracking-tight">This week</h2>
+            <span className="text-xs font-bold" style={{ color: FL.muted }}>temps + cleaning records</span>
+          </div>
+          <div className="flex items-end gap-2 sm:gap-3 mt-4 h-28" role="img"
+            aria-label={weekDays.map((d) => `${d.label} ${d.count}`).join(', ')}>
+            {weekDays.map((d, i) => (
+              <div key={i} className="flex-1 flex flex-col items-center justify-end gap-1.5 h-full min-w-0">
+                <span className="text-xs font-extrabold tabular-nums" style={{ color: d.isToday ? '#ff2d78' : FL.muted }}>{d.count || ''}</span>
+                <span className="w-full max-w-[44px] rounded-t-xl transition-all duration-500"
+                  style={{ height: `${Math.max(6, d.count / weekMax * 72)}px`,
+                    background: ['linear-gradient(180deg,#ff2d78,#ff7a18)','linear-gradient(180deg,#12b76a,#a6e22e)','linear-gradient(180deg,#00c2e8,#38bdf8)'][i % 3],
+                    opacity: d.isToday ? 1 : 0.55 }} />
+                <span className="text-xs font-extrabold" style={{ color: d.isToday ? '#ff2d78' : FL.muted }}>{d.label}</span>
+              </div>
+            ))}
+          </div>
+        </section>
 
         {/* ---- Direct delivery access (was buried in Records > Suppliers) ---- */}
         <button type="button" onClick={() => onOpen('suppliers')}

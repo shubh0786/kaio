@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ListChecks, Thermometer, ShieldCheck, Sparkles } from 'lucide-react';
+import { ListChecks, Thermometer, Sparkles, SprayCan } from 'lucide-react';
 
 /**
  * Premium Apple-style activity rings for the manager dashboard.
@@ -13,8 +13,9 @@ export interface RingsProps {
   tempsPct: number;
   tempsDone: number;
   tempsTotal: number;
-  verifierScore: number;
-  verifierLabel: string;
+  cleaningPct: number;
+  cleaningDone: number;
+  cleaningTotal: number;
   overdue: number;
   critical: number;
   remainingText: string;
@@ -22,9 +23,9 @@ export interface RingsProps {
 }
 
 const RINGS = [
-  { key: 'checks', label: 'Checks', icon: ListChecks, from: '#fb2c6d', to: '#ff7a45', glow: 'rgba(251,44,109,.55)' },
-  { key: 'temps', label: 'Temperatures', icon: Thermometer, from: '#34d399', to: '#a3e635', glow: 'rgba(52,211,153,.5)' },
-  { key: 'verifier', label: 'Verifier', icon: ShieldCheck, from: '#22d3ee', to: '#38bdf8', glow: 'rgba(34,211,238,.5)' },
+  { key: 'checks', label: 'Checks', icon: ListChecks, from: '#ff2d78', to: '#ff7a18', glow: 'rgba(255,45,120,.55)' },
+  { key: 'cleaning', label: 'Cleaning', icon: SprayCan, from: '#12b76a', to: '#a6e22e', glow: 'rgba(18,183,106,.5)' },
+  { key: 'temps', label: 'Temperatures', icon: Thermometer, from: '#00c2e8', to: '#38bdf8', glow: 'rgba(0,194,232,.5)' },
 ] as const;
 
 function useCountUp(target: number, run: boolean) {
@@ -56,7 +57,7 @@ export default function ActivityRings(p: RingsProps) {
     return () => cancelAnimationFrame(id);
   }, []);
 
-  const pcts = [p.closedToday ? 100 : p.checksPct, p.tempsPct, p.verifierScore];
+  const pcts = [p.closedToday ? 100 : p.checksPct, p.cleaningPct, p.tempsPct];
   const overall = p.closedToday
     ? 100
     : Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length);
@@ -74,8 +75,8 @@ export default function ActivityRings(p: RingsProps) {
 
   const values = [
     p.closedToday ? 'Paused today' : `${p.checksDone} of ${p.checksTotal} done`,
+    p.cleaningTotal ? `${p.cleaningDone} of ${p.cleaningTotal} done` : 'No cleaning due',
     p.tempsTotal ? `${p.tempsDone} of ${p.tempsTotal} recorded` : 'No fridges set up yet',
-    `${p.verifierScore}/100 · ${p.verifierScore >= 90 ? 'Ready' : p.verifierLabel}`,
   ];
 
   const SIZE = 236;
@@ -89,9 +90,9 @@ export default function ActivityRings(p: RingsProps) {
       className="kaio-rings relative mt-6 overflow-hidden rounded-[28px] p-5 text-white md:p-7"
       style={{
         background:
-          'radial-gradient(420px 260px at 12% -10%, rgba(251,44,109,.28), transparent 60%),' +
-          'radial-gradient(420px 280px at 105% 115%, rgba(34,211,238,.22), transparent 60%),' +
-          'radial-gradient(360px 240px at 85% -20%, rgba(52,211,153,.16), transparent 60%),' +
+          'radial-gradient(420px 260px at 12% -10%, rgba(255,45,120,.28), transparent 60%),' +
+          'radial-gradient(420px 280px at 105% 115%, rgba(0,194,232,.22), transparent 60%),' +
+          'radial-gradient(360px 240px at 85% -20%, rgba(18,183,106,.16), transparent 60%),' +
           'linear-gradient(150deg, #131a2e 0%, #0a0f1e 55%, #070b16 100%)',
         border: '1px solid rgba(255,255,255,.09)',
         boxShadow: '0 24px 50px -18px rgba(7,11,22,.55), inset 0 1px 0 rgba(255,255,255,.08)',
@@ -109,7 +110,7 @@ export default function ActivityRings(p: RingsProps) {
         <span
           className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-bold"
           style={{
-            background: overall >= 100 ? 'rgba(52,211,153,.18)' : 'rgba(255,255,255,.08)',
+            background: overall >= 100 ? 'rgba(18,183,106,.18)' : 'rgba(255,255,255,.08)',
             color: overall >= 100 ? '#6ee7b7' : 'rgba(255,255,255,.75)',
             border: '1px solid rgba(255,255,255,.1)',
           }}
