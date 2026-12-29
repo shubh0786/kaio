@@ -534,7 +534,7 @@ function App() {
       <Suspense fallback={null}>
         <AskKaioChat
           staffMode={isStaff}
-          hidden={view === 'ask' || view === 'ask-customer' || isGuided}
+          hidden={view === 'ask' || view === 'ask-customer' || isGuided || isStaffHome}
           onOpenFullPage={() => go('ask')}
         />
       </Suspense>

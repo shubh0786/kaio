@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, Check, ChevronDown, ChevronLeft, ClipboardCheck,
+  ArrowLeft, Check, ChevronDown, ChevronLeft, ClipboardCheck,
   Info, Lock, PartyPopper, RotateCcw,
   SkipForward, SprayCan, Thermometer, CalendarCheck, CalendarOff,
-  Flame, Snowflake, ShieldAlert, ArrowUp, ArrowDown,
+  Flame, Snowflake, ShieldAlert, ArrowUp, ArrowDown, Minus, Plus, CheckCheck,
 } from 'lucide-react';
 import { load, save } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
@@ -32,6 +32,7 @@ import VoiceTempButton from './VoiceTempButton';
 import TempChips from './TempChips';
 import FridgeArt from './FridgeArt';
 import { smartTempChips } from '../lib/tempChips';
+import { MAJESTIC_GROUPS, type ChompGroup } from '../lib/chompTemplate';
 import { isInRange } from '../lib/chillerGrid';
 import EmptyState from './EmptyState';
 import { BetaDrawCheck } from './BetaTransitions';
@@ -119,6 +120,117 @@ function StepFooter({ active }: { active: number }) {
         );
       })}
     </ol>
+  );
+}
+
+
+/** Sticky thumb-reachable footer: Skip left, big lime Done right. */
+function StickyDone({ doneLabel, onDone, doneDisabled, onSkip, skipLabel = 'Skip' }: {
+  doneLabel: string; onDone: () => void; doneDisabled?: boolean;
+  onSkip?: () => void; skipLabel?: string;
+}) {
+  return (
+    <div className="fixed left-0 right-0 bottom-0 z-40 px-4 pt-3"
+      style={{ paddingBottom: 'calc(0.85rem + env(safe-area-inset-bottom, 0px))',
+        background: 'linear-gradient(180deg, transparent, var(--fl-paper, #f6f7f0) 35%)' }}>
+      <div className="max-w-[1100px] mx-auto flex gap-3">
+        {onSkip && (
+          <button type="button" onClick={onSkip}
+            className="min-h-[60px] px-6 rounded-full text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+            style={{ background: FL.white, border: `1px solid ${FL.border}`, color: FL.ink }}>
+            {skipLabel}
+          </button>
+        )}
+        <button type="button" onClick={onDone} disabled={doneDisabled}
+          className="flex-1 min-h-[60px] rounded-full flex items-center justify-center gap-2 text-[18px] font-extrabold shadow-lg focus-visible:outline-2 focus-visible:outline-[#4d7c0f] disabled:opacity-40"
+          style={{ background: FL.lime, color: FL.ink }}>
+          <Check size={21} strokeWidth={3} aria-hidden="true" /> {doneLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Grouped checklist (Facility / Staffing / Cleaning): every job as a
+ * big tick row, Complete All ticks the lot, sticky Done records and
+ * auto-advances. Kaio flat-lime rows — own look, Chomp-level ease.
+ */
+function GroupChecklist({ group, onComplete, onSkip }: {
+  group: ChompGroup;
+  onComplete: (tickedLabels: string[]) => void;
+  onSkip: () => void;
+}) {
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const all = ticked.size === group.items.length;
+  const toggle = (id: string) => setTicked((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  return (
+    <section aria-label={`${group.label} checklist`} className="fl-card p-4 sm:p-6" style={flCard}>
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <div className="flex-1 min-w-[180px]">
+          <h2 className="text-[22px] font-extrabold leading-tight" style={{ color: FL.ink }}>{group.label}</h2>
+          <p className="text-sm mt-0.5" style={{ color: FL.muted }}>
+            Tick each job as you do it — {ticked.size} of {group.items.length} done.
+          </p>
+        </div>
+        <button type="button"
+          onClick={() => setTicked(all ? new Set() : new Set(group.items.map((i) => i.id)))}
+          aria-pressed={all}
+          className="min-h-[52px] px-5 rounded-full flex items-center gap-2 text-[15px] font-extrabold focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+          style={all
+            ? { background: FL.white, border: `1.5px solid ${FL.border}`, color: FL.ink }
+            : { background: FL.pale, color: FL.deep, border: `1.5px solid ${FL.lime}` }}>
+          <CheckCheck size={19} aria-hidden="true" /> {all ? 'Untick all' : 'Complete All'}
+        </button>
+      </div>
+      <div className="h-2 rounded-full overflow-hidden mb-4" style={{ background: FL.border }}
+        role="progressbar" aria-valuenow={ticked.size} aria-valuemin={0} aria-valuemax={group.items.length}
+        aria-label={`${group.label} progress`}>
+        <div className="h-full rounded-full" style={{ width: `${(ticked.size / group.items.length) * 100}%`, background: FL.lime, transition: 'width 300ms ease' }} />
+      </div>
+      <ul className="grid grid-cols-1 md:grid-cols-2 gap-2.5 list-none p-0 m-0">
+        {group.items.map((item) => {
+          const on = ticked.has(item.id);
+          return (
+            <li key={item.id}>
+              <button type="button" onClick={() => toggle(item.id)} aria-pressed={on}
+                aria-label={`${item.label}${on ? ', done' : ''}`}
+                className="w-full min-h-[64px] text-left rounded-2xl px-4 py-3 flex items-center gap-3.5 focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+                style={{
+                  background: on ? FL.pale : FL.white,
+                  border: `1.5px solid ${on ? FL.lime : FL.border}`,
+                  color: FL.ink, transition: 'background 150ms ease, border-color 150ms ease',
+                }}>
+                <span aria-hidden="true" className="grid place-items-center w-9 h-9 rounded-full shrink-0"
+                  style={on
+                    ? { background: FL.lime, color: FL.ink }
+                    : { background: FL.white, border: `2px solid ${FL.border}`, color: 'transparent' }}>
+                  <Check size={20} strokeWidth={3.5} />
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[16px] font-bold leading-snug" style={on ? { textDecoration: 'line-through', opacity: 0.65 } : undefined}>
+                    {item.label}
+                  </span>
+                  <span className="block text-xs mt-0.5" style={{ color: FL.muted }}>
+                    {item.frequency === 'weekly' ? 'Weekly' : 'Daily'} · due {item.dueTime}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <StickyDone
+        doneLabel={all ? 'Done — all complete' : ticked.size ? `Done · ${ticked.size}/${group.items.length}` : 'Tick jobs, then Done'}
+        doneDisabled={ticked.size === 0}
+        onDone={() => onComplete(group.items.filter((i) => ticked.has(i.id)).map((i) => i.label))}
+        onSkip={onSkip}
+      />
+    </section>
   );
 }
 
@@ -400,6 +512,22 @@ export default function GuidedFlow({
     advance(result, `${unit.name} ${temperature.toFixed(1)}°C saved`);
   };
 
+  // Exact temperature: no Next/Continue tap — auto-save after a short
+  // typing pause (Enter also saves immediately). New design starts exact
+  // empty, so a pre-filled last value never auto-saves.
+  const exactTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (phase !== 'flow' || current?.kind !== 'temp' || exact === '') return;
+    const n = parseFloat(exact);
+    if (!isNew && current.lastValue && exact === current.lastValue.temperature) return;
+    if (isNaN(n) || n < -40 || n > 60) return;
+    if (exactTimer.current) clearTimeout(exactTimer.current);
+    const unit = current.unit;
+    exactTimer.current = setTimeout(() => tapTemp(unit, n), 1200);
+    return () => { if (exactTimer.current) clearTimeout(exactTimer.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exact, currentId, phase, isNew]);
+
   const applyCorrectiveDone = () => {
     if (current?.kind === 'temp') {
       const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
@@ -527,6 +655,32 @@ export default function GuidedFlow({
     advance({ itemId: 'cleaning', kind: 'cleaning', label: 'Cleaning', outcome: 'done' }, 'Cleaning saved');
   };
 
+
+  /** Grouped checklist Done: record ticked jobs, audit, auto-next. */
+  const groupComplete = (group: ChompGroup, tickedLabels: string[]) => {
+    const so = ensureSignOff('flow');
+    if (!so || !current) return;
+    const log = load<CleaningEntry[]>(STORAGE_KEYS.cleaningLog, []);
+    const task = `${group.label} checklist (guided): ${tickedLabels.length}/${group.items.length} — ${tickedLabels.join('; ')}`;
+    if (!log.some((c) => c.date === today && c.task === task)) {
+      const entry: CleaningEntry = {
+        id: crypto.randomUUID(), date: today, task,
+        cleanedBy: so.staffName || recorder,
+      };
+      if (!save(STORAGE_KEYS.cleaningLog, [entry, ...log])) {
+        toast.error('Checklist could not be saved on this device — nothing was recorded. Ask a manager to download a backup export and free up space, then try again.', { duration: 8000 });
+        return;
+      }
+      appendAuditChecked(so, 'cleaning', entry.id, 'complete',
+        `${group.label} checklist completed: ${tickedLabels.length}/${group.items.length} jobs (${today}, by ${entry.cleanedBy || 'not recorded'})`);
+    }
+    setSignOffConsumed(true);
+    advance(
+      { itemId: current.id, kind: current.kind, label: `${group.label} checklist`, outcome: 'done', detail: `${tickedLabels.length}/${group.items.length} jobs` },
+      `${group.label} saved`,
+    );
+  };
+
   /* Single-header video layout: while guided checks are mounted in the
    * new design, the shell's own "Back · Guided checks" detail/top bar is
    * hidden (it duplicated the guided header); the guided header's chevron
@@ -556,8 +710,8 @@ export default function GuidedFlow({
 
   const wrap = (children: React.ReactNode) => (
     <div className={isNew
-      ? 'w-full min-w-0 max-w-[1100px] mx-auto px-4 md:px-6 pt-5 md:pt-8 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] md:pb-10'
-      : 'w-full min-w-0 max-w-2xl mx-auto px-3 min-[400px]:px-4 sm:px-6 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] md:pb-10'}>{shellStyle}{children}</div>
+      ? 'w-full min-w-0 max-w-[1100px] mx-auto px-4 md:px-6 pt-5 md:pt-8 pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] md:pb-32'
+      : 'w-full min-w-0 max-w-2xl mx-auto px-3 min-[400px]:px-4 sm:px-6 pt-5 pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] md:pb-32'}>{shellStyle}{children}</div>
   );
 
   // ---- Closed today: no queue ----
@@ -984,7 +1138,7 @@ export default function GuidedFlow({
                   fontVariantNumeric: 'tabular-nums',
                   transition: 'background 0.15s ease, border-color 0.15s ease, transform 0.15s ease',
                 }}
-                onClick={() => { setPicked(n); setExact(''); }}
+                onClick={() => { setPicked(n); setExact(''); tapTemp(unit, n); }}
               >
                 {isSelected && (
                   <span aria-hidden="true"
@@ -1025,7 +1179,7 @@ export default function GuidedFlow({
                     What is the temperature?
                   </h2>
                   <p className="text-sm leading-snug mt-1" style={{ color: FL.muted }}>
-                    Tap the reading closest to the fridge display.
+                    Tap the reading closest to the fridge display — it saves and moves to the next check automatically.
                   </p>
                 </div>
 
@@ -1033,6 +1187,37 @@ export default function GuidedFlow({
                   {/* 2x2 giant chips: tap to select, Continue to save */}
                   <div className="grid grid-cols-2 gap-3 max-w-[600px]" role="group" aria-label={`${unit.name} temperature`}>
                     {primary.map((n) => chip(n, true))}
+                  </div>
+
+
+                  {/* Stepper picker: nudge by 0.1, Done saves + auto-next */}
+                  <div className="flex items-center gap-3 mt-4 max-w-[600px]" role="group" aria-label={`${unit.name} temperature picker`}>
+                    <button type="button" aria-label="Decrease temperature by 0.1 degrees"
+                      onClick={() => { const v = round1((selected ?? anchor) - 0.1); setPicked(v); setExact(''); }}
+                      className="grid place-items-center w-14 h-14 rounded-full shrink-0 focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+                      style={{ background: FL.white, border: `1.5px solid ${FL.border}`, color: FL.ink }}>
+                      <Minus size={24} aria-hidden="true" />
+                    </button>
+                    <div className="flex-1 text-center min-w-0" aria-live="polite">
+                      <span className="block text-[28px] leading-none font-extrabold tabular-nums whitespace-nowrap" style={{ color: selected !== null && !isInRange(selected, unit) ? FL.failText : FL.ink }}>
+                        {(selected ?? anchor).toFixed(1)} °C
+                      </span>
+                      <span className="block text-xs font-semibold mt-1" style={{ color: FL.muted }}>
+                        {selected === null ? 'Tap a chip, or nudge then Done' : isInRange(selected, unit) ? 'In safe range' : 'Out of range — corrective opens'}
+                      </span>
+                    </div>
+                    <button type="button" aria-label="Increase temperature by 0.1 degrees"
+                      onClick={() => { const v = round1((selected ?? anchor) + 0.1); setPicked(v); setExact(''); }}
+                      className="grid place-items-center w-14 h-14 rounded-full shrink-0 focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+                      style={{ background: FL.white, border: `1.5px solid ${FL.border}`, color: FL.ink }}>
+                      <Plus size={24} aria-hidden="true" />
+                    </button>
+                    <button type="button" disabled={selected === null}
+                      onClick={() => { if (selected !== null) tapTemp(unit, selected); }}
+                      className="min-h-[56px] px-5 rounded-full flex items-center gap-2 text-[17px] font-extrabold shrink-0 focus-visible:outline-2 focus-visible:outline-[#4d7c0f] disabled:opacity-40"
+                      style={{ background: FL.lime, color: FL.ink }}>
+                      <Check size={20} strokeWidth={3} aria-hidden="true" /> Done
+                    </button>
                   </div>
 
                   {/* Exact entry / other readings / voice / skip, tucked away */}
@@ -1065,7 +1250,7 @@ export default function GuidedFlow({
                         {smartTempChips(unit).map((n) => chip(n, false))}
                       </div>
                       <p className="text-xs leading-snug mt-2" style={{ color: FL.muted }}>
-                        Red = out of range (corrective action opens after Continue).
+                        Red = out of range (corrective action opens automatically).
                         {current.alreadyLogged
                           ? ` Logged today ${current.alreadyLogged} °C.`
                           : current.lastValue
@@ -1086,13 +1271,13 @@ export default function GuidedFlow({
                         onKeyDown={(e) => { if (e.key === 'Enter' && exactNum !== null) tapTemp(unit, exactNum); }}
                       />
                       <p className="text-xs leading-snug mt-2" style={{ color: FL.muted }}>
-                        Type the exact reading, then tap Continue below.
+                        Type the exact reading — it saves and moves on automatically.
                       </p>
 
                       <div className="mt-4">
                         <VoiceTempButton
                           units={[unit]}
-                          confirmLabel="Save & next"
+                          confirmLabel="Save temperature"
                           onConfirm={(unitId, temp) => { if (unitId === unit.id) tapTemp(unit, temp); }}
                         />
                       </div>
@@ -1118,24 +1303,12 @@ export default function GuidedFlow({
               <button
                 type="button"
                 onClick={index === 0 ? onDone : undoLast}
-                className="flex-[0.9] min-h-[56px] rounded-2xl flex items-center justify-center gap-2 text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+                className="flex-1 min-h-[56px] rounded-2xl flex items-center justify-center gap-2 text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
                 style={{ background: FL.white, border: `1px solid ${FL.border}`, color: FL.ink }}
               >
                 <ArrowLeft size={18} aria-hidden="true" /> Back
               </button>
-              <button
-                type="button"
-                disabled={selected === null || flash !== null}
-                onClick={() => { if (selected !== null) tapTemp(unit, selected); }}
-                className="flex-[1.1] min-h-[56px] rounded-2xl flex items-center justify-center gap-2 text-[15px] font-extrabold focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
-                style={{
-                  background: selected === null ? FL.border : FL.lime,
-                  color: selected === null ? FL.muted : FL.ink,
-                  cursor: selected === null ? 'not-allowed' : 'pointer',
-                }}
-              >
-                Continue <ArrowRight size={18} aria-hidden="true" />
-              </button>
+
             </div>
             <StepFooter active={1} />
             </>
@@ -1187,27 +1360,20 @@ export default function GuidedFlow({
               aria-label={`${current.unit.name} exact temperature`}
               value={exact}
               onChange={(e) => setExact(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && exact !== '' && !isNaN(parseFloat(exact))) tapTemp(current.unit, parseFloat(exact)); }}
             />
-            <Button
-              size="lg"
-              className="w-full min-[400px]:w-auto shrink-0 whitespace-nowrap"
-              disabled={exact === '' || isNaN(parseFloat(exact))}
-              onClick={() => tapTemp(current.unit, parseFloat(exact))}
-            >
-              Save & next
-            </Button>
           </div>
 
           {current.lastValue && exact === current.lastValue.temperature && (
             <p className="text-xs text-center leading-snug break-words mt-2 px-1" style={{ color: 'var(--text-faint)' }}>
-              Last value pre-filled — change it if today's reading is different, then Save &amp; next.
+              Last value shown — type today's reading and it saves automatically, or tap a temperature above.
             </p>
           )}
 
           <div className="mt-4">
             <VoiceTempButton
               units={[current.unit]}
-              confirmLabel="Save & next"
+              confirmLabel="Save temperature"
               onConfirm={(unitId, temp) => { if (unitId === current.unit.id) tapTemp(current.unit, temp); }}
             />
           </div>
@@ -1223,10 +1389,7 @@ export default function GuidedFlow({
             </p>
             <h2 className="text-xl font-semibold leading-tight break-words [overflow-wrap:anywhere] max-w-full" style={{ color: 'var(--text)' }}>{current.label}</h2>
           </div>
-          <div className="space-y-2">
-            <Button block size="lg" icon={Check} onClick={() => diaryYes(current)} className="whitespace-normal text-center leading-snug">Yes — done</Button>
-            <Button block size="lg" variant="secondary" onClick={skip} className="whitespace-normal text-center leading-snug">Not yet — skip</Button>
-          </div>
+          <StickyDone doneLabel="Yes — done" onDone={() => diaryYes(current)} onSkip={skip} skipLabel="Not yet" />
         </Card>
       ) : current.kind === 'cleaning' ? (
         <Card key={current.id} size="lg" className={`${dir === 'back' ? 'g-slide-back' : 'g-slide-fwd'}${isNew ? ' fl-card' : ''}`} style={isNew ? flCard : undefined}>
@@ -1237,11 +1400,16 @@ export default function GuidedFlow({
             <h2 className="text-xl font-semibold leading-tight break-words max-w-full" style={{ color: 'var(--text)' }}>Cleaning done today?</h2>
             <p className="text-sm leading-snug break-words max-w-full" style={{ color: 'var(--text-muted)' }}>Tap yes and it logs today's cleaning, then you're finished.</p>
           </div>
-          <div className="space-y-2">
-            <Button block size="lg" icon={Check} onClick={cleaningYes} className="whitespace-normal text-center leading-snug">Yes — cleaning done</Button>
-            <Button block size="lg" variant="secondary" onClick={skip} className="whitespace-normal text-center leading-snug">Not yet — skip</Button>
-          </div>
+          <StickyDone doneLabel="Yes — cleaning done" onDone={cleaningYes} onSkip={skip} skipLabel="Not yet" />
         </Card>
+      ) : current.kind === 'due' && current.dueKind === 'chomp-group' && MAJESTIC_GROUPS.some((g) => current.id === `due-chomp-${g.id}`) ? (
+        <div key={current.id} className={dir === 'back' ? 'g-slide-back' : 'g-slide-fwd'}>
+          <GroupChecklist
+            group={MAJESTIC_GROUPS.find((g) => current.id === `due-chomp-${g.id}`)!}
+            onComplete={(labels) => groupComplete(MAJESTIC_GROUPS.find((g) => current.id === `due-chomp-${g.id}`)!, labels)}
+            onSkip={skip}
+          />
+        </div>
       ) : current.kind === 'due' ? (
         <Card key={current.id} size="lg" className={`${dir === 'back' ? 'g-slide-back' : 'g-slide-fwd'}${isNew ? ' fl-card' : ''}`} style={isNew ? flCard : undefined}>
           <div className="flex flex-col items-center text-center gap-3 py-4">
