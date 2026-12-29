@@ -1,0 +1,1 @@
+import{n as i,Z as r,d as c}from"./VerifierShare-BgL2g6Eo.js";import{i as e}from"./App-iCirH_0c.js";function m(t,o,n){const[s,a]=i(n?.in,t,o);return+r(s)==+r(a)}function p(t,o){return m(c(t,t),e(t))}export{p as i};
