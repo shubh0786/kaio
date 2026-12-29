@@ -1,19 +1,19 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Sunrise, Thermometer, Building2, Users, SprayCan, Sparkles, Flame,
   Snowflake, Gauge, MoonStar, Truck, NotebookPen, Bug, Wrench,
   Undo2, Soup, MessageSquareWarning, HeartPulse, CalendarOff,
-  Play, ChevronRight, PartyPopper, Check,
+  Play, PartyPopper,
 } from 'lucide-react';
 import { loadGuidedQueue } from '../lib/guidedQueue';
 import { buildStaffCards, type StaffGroupId } from '../lib/staffGroups';
 import {
-  orderStaffCards, shiftGreeting, shiftPhase, shiftProgressPct, shiftSubline,
+  orderStaffCards, shiftGreeting, shiftProgressPct,
 } from '../lib/staffShift';
 import type { ChompKind } from '../lib/chompRecords';
 import { loadStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
-import ItemIcon, { FL, FlPill } from './ItemIcon';
+import ItemIcon, { FL } from './ItemIcon';
 import { MAJESTIC_GROUPS } from '../lib/chompTemplate';
 import { dueTimeLabel } from '../lib/dueTime';
 
@@ -57,7 +57,7 @@ const EVENTS: { label: string; icon: typeof Truck; event: StaffEvent }[] = [
 export default function StaffHome({
   onGroup,
   onEvent,
-  onStartShift,
+  onStartShift: _onStartShift,
   onExitStaff,
 }: {
   onGroup: (group: StaffGroupId) => void;
@@ -65,6 +65,7 @@ export default function StaffHome({
   onStartShift: () => void;
   onExitStaff?: () => void;
 }) {
+  const [showEvents, setShowEvents] = useState(false);
   const now = useMemo(() => new Date(), []);
   const loaded = useMemo(() => loadGuidedQueue(), []);
   const cards = orderStaffCards(buildStaffCards(loaded.queue.items), now.getHours());
@@ -73,7 +74,6 @@ export default function StaffHome({
   const totalDue = cards.reduce((n, c) => n + c.due, 0);
   const doneCount = loaded.queue.doneUnits.length;
   const pct = shiftProgressPct(doneCount, totalDue);
-  const phase = shiftPhase(now.getHours());
   const dateLabel = now.toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short' });
 
   return (
@@ -107,125 +107,59 @@ export default function StaffHome({
       >
         <div className="h-full rounded-full" style={{ width: `${pct}%`, background: FL.lime, transition: 'width 600ms ease' }} />
       </div>
-      <div className="flex items-center justify-between gap-3 mt-2.5 min-w-0">
-        <p className="text-sm font-medium min-w-0 truncate" style={{ color: FL.muted }}>
-          {loaded.closed ? 'Closed today — enjoy the break.' : shiftSubline(phase, totalDue)}
-        </p>
-        {onExitStaff && (
-          <button type="button" onClick={onExitStaff}
-            className="shrink-0 min-h-11 px-4 rounded-full text-sm font-extrabold focus-visible:outline-2 focus-visible:outline-[#171717]"
-            style={{ background: FL.surface, border: `1.5px solid ${FL.border}`, color: FL.ink }}>
-            Exit staff mode
-          </button>
-        )}
-      </div>
 
-      {/* Due Now — big cards, one tap each */}
-      <h2 className="mt-7 mb-3 flex items-baseline gap-2">
-        <span className="text-[13px] font-extrabold uppercase tracking-[0.14em]" style={{ color: FL.limeDeep }}>Due now</span>
-        {totalDue > 0 && <FlPill tone="warn">{totalDue} to do</FlPill>}
-      </h2>
-
+      {/* One thing only: the next check. Everything else waits. */}
       {loaded.closed ? (
-        <div className="fl-card rounded-[20px] p-6 text-center" style={{ background: FL.surface, border: `1px solid ${FL.border}` }}>
-          <CalendarOff size={36} className="mx-auto" style={{ color: FL.limeDeep }} />
-          <p className="mt-3 font-bold text-lg" style={{ color: FL.ink }}>Closed today</p>
-          <p className="text-sm mt-1" style={{ color: FL.muted }}>No checks due while the venue is closed.</p>
+        <div className="mt-10 rounded-[24px] p-8 text-center" style={{ background: FL.surface, border: `1px solid ${FL.border}` }}>
+          <CalendarOff size={40} className="mx-auto" style={{ color: FL.limeDeep }} />
+          <p className="mt-4 font-extrabold text-2xl" style={{ color: FL.ink }}>Closed today</p>
+          <p className="mt-2" style={{ color: FL.muted }}>No checks to do.</p>
         </div>
       ) : cards.length === 0 ? (
-        <div className="fl-card rounded-[20px] p-6 text-center" style={{ background: FL.surface, border: `1px solid ${FL.border}` }}>
-          <div className="flex justify-center"><ItemIcon icon={PartyPopper} size={26} /></div>
-          <p className="mt-3 text-2xl font-extrabold" style={{ color: FL.ink }}>Shift sorted</p>
-          <div className="mt-2 flex justify-center"><FlPill tone="pass">All checks done</FlPill></div>
-          <p className="text-sm mt-2" style={{ color: FL.muted }}>
-            Every check due right now is done. Ka pai, team.
-            {loaded.queue.nextDueLabel ? ` Next due: ${loaded.queue.nextDueLabel}.` : ''}
-          </p>
+        <div className="mt-10 rounded-[24px] p-8 text-center" style={{ background: FL.surface, border: `1px solid ${FL.border}` }}>
+          <div className="flex justify-center"><ItemIcon icon={PartyPopper} size={30} /></div>
+          <p className="mt-4 text-3xl font-extrabold" style={{ color: FL.ink }}>All done</p>
+          <p className="mt-2" style={{ color: FL.muted }}>Nothing due right now.{loaded.queue.nextDueLabel ? ` Next: ${loaded.queue.nextDueLabel}.` : ''}</p>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {cards.map((card) => {
-            const Icon = GROUP_ICONS[card.id];
-            return (
-              <button
-                key={card.id}
-                type="button"
-                onClick={() => onGroup(card.id)}
-                aria-label={`${card.label}, ${card.due} due — start`}
-                className="fl-card motion-tap w-full min-w-0 text-left rounded-[20px] p-4 sm:p-5 flex items-center gap-4 min-h-[80px] focus-visible:outline-2 focus-visible:outline-[#171717]"
-                style={{ background: FL.surface, border: `1px solid ${FL.border}`, color: FL.ink }}
-              >
-                <ItemIcon icon={Icon} size={26} />
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[17px] font-extrabold leading-tight [overflow-wrap:anywhere]">{card.label}</span>
-                  <span className="block text-sm mt-0.5 leading-snug" style={{ color: FL.muted }}>{card.sub}</span>
-                  {(() => { const g = MAJESTIC_GROUPS.find((x) => x.id === card.id); if (!g) return null; const d = dueTimeLabel(g.dueTime, now); return (
-                    <span className="inline-block text-[11px] font-extrabold rounded-full px-2 py-0.5 mt-1.5"
-                      style={d.overdue ? { background: 'var(--fl-fail-bg)', color: 'var(--fl-fail-text)' } : { background: FL.pale, color: FL.limeDeep }}>
-                      {d.overdue ? `Overdue · ${card.due} to do` : d.text}
-                    </span> ); })()}
-                </span>
-                <span className="text-right shrink-0">
-                  <span className="block text-[23px] leading-none font-extrabold tabular-nums">{card.due}</span>
-                  <span className="block text-[11px] font-bold uppercase tracking-wide mt-1" style={{ color: FL.muted }}>
-                    {card.due === 1 ? 'check' : 'checks'}
-                  </span>
-                </span>
-                <ChevronRight size={22} className="shrink-0" style={{ color: FL.muted }} aria-hidden="true" />
-              </button>
-            );
-          })}
+      ) : (() => { const card=cards[0]; const Icon=GROUP_ICONS[card.id]; const g=MAJESTIC_GROUPS.find((x)=>x.id===card.id); const d=g?dueTimeLabel(g.dueTime,now):null; return (
+        <button type="button" onClick={() => onGroup(card.id)} aria-label={`Start ${card.label}`}
+          className="motion-tap mt-8 w-full text-left rounded-[24px] p-6 sm:p-8 focus-visible:outline-2 focus-visible:outline-[#171717]"
+          style={{ background: FL.surface, border: `1px solid ${FL.border}`, color: FL.ink }}>
+          <span className="text-[12px] font-extrabold uppercase tracking-[0.16em]" style={{ color: FL.limeDeep }}>Do this next</span>
+          <span className="mt-5 flex items-center gap-4">
+            <ItemIcon icon={Icon} size={34} />
+            <span className="min-w-0">
+              <span className="block text-[28px] sm:text-[34px] font-extrabold leading-tight">{card.label}</span>
+              <span className="block mt-1 text-[16px]" style={{ color: FL.muted }}>{card.due} {card.due===1?'check':'checks'}{d ? ` · ${d.overdue?'Overdue':d.text}`:''}</span>
+            </span>
+          </span>
+          <span className="mt-7 flex min-h-[64px] items-center justify-center gap-2 rounded-full text-[18px] font-extrabold" style={{ background: FL.lime, color: FL.onLime }}>
+            <Play size={22} fill="currentColor" aria-hidden="true" /> Start
+          </span>
+          {totalDue>card.due && <span className="block mt-4 text-center text-sm" style={{ color: FL.muted }}>{totalDue-card.due} more after this — one at a time.</span>}
+        </button> ); })()}
+
+      {/* Secondary, hidden until needed */}
+      <button type="button" onClick={() => setShowEvents(v=>!v)} aria-expanded={showEvents}
+        className="mt-6 w-full min-h-[56px] rounded-full font-extrabold text-[16px] focus-visible:outline-2 focus-visible:outline-[#171717]"
+        style={{ background: FL.surface, border: `1px solid ${FL.border}`, color: FL.ink }}>
+        Something happened?
+      </button>
+      {showEvents && (
+        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {EVENTS.map((e) => { const Icon=e.icon; return (
+            <button key={e.label} type="button" onClick={() => onEvent(e.event)}
+              className="motion-tap flex items-center gap-3 min-h-[60px] rounded-2xl px-4 font-bold text-left focus-visible:outline-2 focus-visible:outline-[#171717]"
+              style={{ background: FL.surface, color: FL.ink, border: `1px solid ${FL.border}` }}>
+              <Icon size={20} style={{ color: FL.limeDeep }} />{e.label}
+            </button> ); })}
         </div>
       )}
 
-      {/* Events */}
-      <h2 className="mt-8 mb-3 text-[13px] font-extrabold uppercase tracking-[0.14em]" style={{ color: FL.limeDeep }}>
-        Something happened?
-      </h2>
-      <div className="flex flex-wrap gap-2.5">
-        {EVENTS.map((e) => {
-          const Icon = e.icon;
-          return (
-            <button
-              key={e.label}
-              type="button"
-              onClick={() => onEvent(e.event)}
-              className="motion-tap flex items-center gap-2 min-h-[52px] rounded-full pl-3 pr-4 py-2 font-bold text-[15px] focus-visible:outline-2 focus-visible:outline-[#171717]"
-              style={{ background: FL.surface, color: FL.ink, border: `1px solid ${FL.border}` }}
-            >
-              <span className="grid place-items-center w-9 h-9 shrink-0 rounded-full" style={{ background: FL.pale, color: FL.limeDeep }}>
-                <Icon size={18} />
-              </span>
-              {e.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Sticky start — always thumb-reachable */}
-      {!loaded.closed && totalDue > 0 && (
-        <div
-          className="fixed left-0 right-0 bottom-0 z-[60] px-4 pt-3"
-          style={{
-            paddingBottom: 'calc(0.85rem + env(safe-area-inset-bottom, 0px))',
-            background: 'linear-gradient(180deg, transparent, var(--fl-paper, #f6f7f0) 35%)',
-          }}
-        >
-          <div className="max-w-3xl mx-auto">
-            <button
-              type="button"
-              onClick={onStartShift}
-              className="motion-tap w-full min-h-[56px] rounded-full flex items-center justify-center gap-2.5 text-[16px] font-extrabold shadow-lg focus-visible:outline-2 focus-visible:outline-[#171717]"
-              style={{ background: FL.lime, color: FL.onLime }}
-            >
-              <Play size={21} fill="currentColor" aria-hidden="true" />
-              Start all checks · {totalDue} to do
-            </button>
-            <p className="text-center text-xs mt-2 flex items-center justify-center gap-1" style={{ color: FL.muted }}>
-              <Check size={13} aria-hidden="true" /> One check at a time — tap, saved, next.
-            </p>
-          </div>
-        </div>
+      {onExitStaff && (
+        <button type="button" onClick={onExitStaff} className="mt-8 mx-auto block min-h-11 px-4 text-sm font-bold underline" style={{ color: FL.muted }}>
+          Manager? Exit staff mode
+        </button>
       )}
     </div>
   );
