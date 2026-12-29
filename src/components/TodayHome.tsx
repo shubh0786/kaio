@@ -25,6 +25,7 @@ import { gatherVerifierScore } from '../lib/verifierScore';
 import { expiryAlerts, loadCertificates } from '../lib/expiry';
 import { listCorrectiveActions } from '../lib/correctiveActions';
 import ExceptionBoard from './ExceptionBoard';
+import ActivityRings from './ActivityRings';
 import EscalationCard from './EscalationCard';
 import { assignmentCounts, loadTrainingAssignments } from '../lib/chompAdmin';
 import { equipmentCounts, loadEquipment } from '../lib/equipment';
@@ -400,24 +401,13 @@ export default function TodayHome({
         </div>
 
         {/* ---- Apple activity rings: manager dashboard ---- */}
-        <section aria-label="Activity rings" className="kaio-rings mt-6 rounded-[28px] p-5 md:p-7 text-white overflow-hidden" style={{background:'#000',boxShadow:'0 18px 40px rgba(0,0,0,.18)'}}>
-          <div className="flex flex-col min-[640px]:flex-row items-center gap-6 md:gap-10">
-            <div className="relative shrink-0" style={{width:248,height:248}} role="img" aria-label={`Checks ${c.pct} percent, temperatures ${tempsPct} percent, verifier ${verifier.score} percent`}>
-              <svg width="248" height="248" viewBox="0 0 248 248" aria-hidden="true" style={{transform:'rotate(-90deg)'}}>
-                {[{r:104,pct:closedToday?100:c.pct,color:'#fa114f',track:'rgba(250,17,79,.22)'},{r:76,pct:tempsPct,color:'#a6ff00',track:'rgba(166,255,0,.20)'},{r:48,pct:verifier.score,color:'#04c7dd',track:'rgba(4,199,221,.22)'}].map(ring=>{const circ=2*Math.PI*ring.r;return(<g key={ring.r}><circle cx="124" cy="124" r={ring.r} fill="none" stroke={ring.track} strokeWidth="22"/><circle cx="124" cy="124" r={ring.r} fill="none" stroke={ring.color} strokeWidth="22" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ-(Math.min(100,Math.max(0,ring.pct))/100)*circ} style={{transition:'stroke-dashoffset .9s cubic-bezier(.22,1,.36,1)'}}/></g>)})}
-              </svg>
-              <div className="absolute inset-0 grid place-items-center text-center"><div><div className="text-[34px] font-extrabold leading-none">{closedToday?'—':`${c.pct}%`}</div><div className="text-[11px] font-bold tracking-widest text-white/60 mt-1">TODAY</div></div></div>
-            </div>
-            <div className="flex-1 w-full min-w-0 space-y-5">
-              {[{label:'Checks',value:closedToday?'Paused':`${c.completed}/${c.total} done`,pct:c.pct,color:'#fa114f'},{label:'Temperatures',value:fridgeTemps.length?`${tempsDone}/${fridgeTemps.length} recorded`:'No fridges set up',pct:tempsPct,color:'#a6ff00'},{label:'Verifier',value:`${verifier.score}/100 · ${verifier.score>=90?'Ready':verifier.label}`,pct:verifier.score,color:'#04c7dd'}].map(r=>(
-                <div key={r.label} className="flex items-baseline justify-between gap-4 border-b border-white/10 pb-4 last:border-0 last:pb-0">
-                  <div className="min-w-0"><p className="text-[13px] font-bold uppercase tracking-wider" style={{color:r.color}}>{r.label}</p><p className="text-[15px] text-white/70 truncate mt-0.5">{r.value}</p></div>
-                  <p className="text-[30px] font-extrabold leading-none shrink-0">{r.pct}<span className="text-base text-white/50">%</span></p>
-                </div>))}
-              <p className="text-[13px] text-white/60">{c.overdue>0?`${c.overdue} overdue · `:''}{remainingText}{critical?` · ${critical} critical`:''}</p>
-            </div>
-          </div>
-        </section>
+        <ActivityRings
+          checksPct={c.pct} checksDone={c.completed} checksTotal={c.total}
+          tempsPct={tempsPct} tempsDone={tempsDone} tempsTotal={fridgeTemps.length}
+          verifierScore={verifier.score} verifierLabel={verifier.label}
+          overdue={c.overdue} critical={critical}
+          remainingText={remainingText} closedToday={closedToday}
+        />
 
         {/* ---- Direct delivery access (was buried in Records > Suppliers) ---- */}
         <button type="button" onClick={() => onOpen('suppliers')}
