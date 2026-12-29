@@ -154,10 +154,9 @@ function StickyDone({ doneLabel, onDone, doneDisabled, onSkip, skipLabel = 'Skip
 
 /**
  * Task checklist — the easy pattern staff know: every job is a row with
- * a square checkbox. Tick one job, or Select all, then Done saves the
- * ticked jobs and brings you back to your checks. Unticked jobs are
- * NOT marked done — they stay due and come back. Neutral Kaio look,
- * deliberately not a coloured task-list replica.
+ * a square checkbox. Select all saves every job straight away (no Done
+ * tap); Clear all unticks straight away. Done is only for a partial
+ * tick. Unticked jobs are NOT marked done — they stay due and come back.
  */
 export interface ChecklistItem { id: string; label: string; sub?: string; dueTime?: string; description?: string }
 
@@ -185,12 +184,17 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
         <div className="flex-1 min-w-[200px]">
           <h2 className="text-[20px] font-extrabold leading-tight" style={{ color: FL.ink }}>{title}</h2>
           <p className="text-sm mt-0.5 leading-snug" style={{ color: FL.muted }}>
-            Tick each job as you do it, or select all. Done saves ticked jobs and
-            brings you back — unticked jobs stay due. {ticked.size} of {items.length} ticked.
+            Tick jobs you have done, then Done. Or tap Select all — it saves
+            everything straight away, no Done needed. {ticked.size} of {items.length} ticked.
           </p>
         </div>
         <button type="button"
-          onClick={() => setTicked(all ? new Set() : new Set(items.map((i) => i.id)))}
+          onClick={() => {
+            if (all) { setTicked(new Set()); return; } // Clear all: unticks instantly, no Done
+            const ids = items.map((i) => i.id);
+            setTicked(new Set(ids));
+            onComplete(ids); // Select all: saves + auto-next, no Done tap
+          }}
           aria-pressed={all}
           className="min-h-[56px] px-5 rounded-full flex items-center gap-2.5 text-[16px] font-extrabold focus-visible:outline-2 focus-visible:outline-[#171717]"
           style={all
@@ -202,7 +206,7 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
               : { background: 'transparent', border: `2px solid ${FL.onLime}`, color: 'transparent' }}>
             <Check size={16} strokeWidth={3.5} />
           </span>
-          {all ? 'Clear all' : 'Select all'}
+          {all ? 'Clear all' : 'Select all — done'}
         </button>
       </div>
       <div className="h-2 rounded-full overflow-hidden mb-4" style={{ background: FL.border }}
@@ -1146,20 +1150,28 @@ export default function GuidedFlow({
   /* Single guided header (video): eyebrow / H1 / sub for the current item,
    * Step pill + avatar on the right. The shell bar is hidden above, so
    * this is the only header on screen. */
+  const dueGroup = current.kind === 'due'
+    ? MAJESTIC_GROUPS.find((g) => current.id === `due-chomp-${g.id}`) : undefined;
   const headerTitle =
     current.kind === 'temp' ? current.unit.name
-    : current.kind === 'diary' ? 'Daily diary'
+    : current.kind === 'diary' ? `${current.phase === 'opening' ? 'Opening' : 'Closing'} checks`
     : current.kind === 'cleaning' ? 'Cleaning'
+    : dueGroup ? dueGroup.label
     : current.kind === 'due' ? current.label
     : '4-week review';
   const headerSub =
     current.kind === 'temp'
-      ? `Daily temperature check · ${current.unit.name}` +
+      ? `Temperature check · ${current.unit.name}` +
         (current.alreadyLogged ? ` · logged today ${current.alreadyLogged}°C` : '')
-      : current.kind === 'diary' ? `Visual check · ${current.phase} checks`
+      : current.kind === 'diary' ? `Daily diary · visual check · ${current.phase}`
       : current.kind === 'cleaning' ? 'Daily cleaning check'
       : current.kind === 'due' ? GUIDED_PERIOD_LABELS[queue.period]
       : `${current.daysOverdue} days since the last review`;
+  const bannerKicker =
+    current.kind === 'temp' ? 'Now checking temperature'
+    : current.kind === 'diary' ? 'Now doing'
+    : current.kind === 'cleaning' ? 'Now doing'
+    : 'Now doing';
   const recordLabel =
     current.kind === 'temp' ? 'Record temperature'
     : current.kind === 'diary' || current.kind === 'cleaning' ? 'Visual check'
@@ -1176,29 +1188,35 @@ export default function GuidedFlow({
     <div>
       {isNew ? (
         <header style={{ color: FL.ink }}>
+          {/* Big banner: staff instantly see WHICH check they are doing. */}
+          <div className="kaio-banner rounded-[24px] px-5 py-5 md:px-7 md:py-6 mb-4"
+            style={{
+              background: 'linear-gradient(135deg, #0f2e2b 0%, #0f766e 58%, #14b8a6 100%)',
+              color: '#fff', boxShadow: '0 12px 28px rgba(15,118,110,0.28)',
+            }}>
           <div className="flex items-start gap-3 min-w-0">
             <button
               type="button"
               onClick={onDone}
               aria-label="Exit guided checks"
-              className="grid place-items-center w-11 h-11 rounded-full shrink-0 mt-1 focus-visible:outline-2 focus-visible:outline-[#171717]"
-              style={{ background: FL.white, border: `1px solid ${FL.border}`, color: FL.ink }}
+              className="grid place-items-center w-11 h-11 rounded-full shrink-0 mt-1 focus-visible:outline-2 focus-visible:outline-white"
+              style={{ background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.35)', color: '#fff' }}
             >
               <ChevronLeft size={20} />
             </button>
             <div className="flex-1 min-w-0">
-              <p className="text-[13px] font-semibold leading-snug" style={{ color: FL.muted }}>Guided Checks</p>
-              <h1 className="text-[28px] md:text-[36px] font-extrabold tracking-tight leading-tight [overflow-wrap:anywhere]">
+              <p className="text-[12px] font-extrabold uppercase tracking-[0.14em] leading-snug" style={{ color: '#99f6e4' }}>{bannerKicker}</p>
+              <h1 className="text-[34px] md:text-[44px] font-extrabold tracking-tight leading-[1.05] mt-1 [overflow-wrap:anywhere]">
                 {headerTitle}
               </h1>
-              <p className="text-[14px] md:text-[15px] leading-snug mt-0.5 [overflow-wrap:anywhere]" style={{ color: FL.muted }}>
+              <p className="text-[15px] md:text-[16px] font-semibold leading-snug mt-1.5 [overflow-wrap:anywhere]" style={{ color: 'rgba(255,255,255,0.88)' }}>
                 {headerSub}
               </p>
             </div>
             <div className="flex items-start gap-2 shrink-0 mt-1">
               <div
                 className="rounded-full px-3.5 py-1.5"
-                style={{ background: FL.white, border: `1px solid ${FL.border}` }}
+                style={{ background: '#fff', border: '1px solid rgba(255,255,255,0.4)', color: '#171717' }}
                 aria-label={`Step ${index + 1} of ${items.length}`}
               >
                 <span className="block text-[12px] md:text-[13px] font-bold whitespace-nowrap leading-tight">
@@ -1230,7 +1248,8 @@ export default function GuidedFlow({
               ) : null}
             </div>
           </div>
-          {/* Vivid lime progress (video): fill = current step, % right. */}
+          </div>
+          {/* Progress: fill = current step, % right. */}
           <div
             className="h-2 rounded-full overflow-hidden mt-4"
             style={{ background: FL.border }}

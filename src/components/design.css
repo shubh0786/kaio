@@ -297,15 +297,15 @@ html[data-design="new"] .ksection-title { color: var(--fl-lime-deep); }
 
 /* ---------- Inline gradient / navy killers (flat, no tint) ---------- */
 /* Non-absolute inline-gradient panels/tiles become flat pale, ink text. */
-html[data-design="new"] [style*="linear-gradient"]:not(.absolute):not(.ask-chat-fab):not(.kaio-rings):not(.kaio-rings *) {
+html[data-design="new"] [style*="linear-gradient"]:not(.absolute):not(.ask-chat-fab):not(.kaio-rings):not(.kaio-rings *):not(.kaio-banner):not(.kaio-banner *) {
   background: var(--fl-pale) !important;
   color: var(--fl-ink) !important;
   box-shadow: none !important;
 }
-html[data-design="new"] [style*="linear-gradient"]:not(.absolute):not(.kaio-rings) .text-white {
+html[data-design="new"] [style*="linear-gradient"]:not(.absolute):not(.kaio-rings):not(.kaio-banner) .text-white {
   color: var(--fl-ink) !important;
 }
-html[data-design="new"] [style*="linear-gradient"]:not(.absolute):not(.kaio-rings) [class*="text-white/"] {
+html[data-design="new"] [style*="linear-gradient"]:not(.absolute):not(.kaio-rings):not(.kaio-banner) [class*="text-white/"] {
   color: var(--fl-muted) !important;
 }
 html[data-design="new"] [style*="#0a5e5e"]:not(.absolute),
