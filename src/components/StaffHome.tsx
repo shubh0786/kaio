@@ -14,6 +14,8 @@ import type { ChompKind } from '../lib/chompRecords';
 import { loadStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import ItemIcon, { FL, FlPill } from './ItemIcon';
+import { MAJESTIC_GROUPS } from '../lib/chompTemplate';
+import { dueTimeLabel } from '../lib/dueTime';
 
 const GROUP_ICONS: Record<StaffGroupId, typeof Thermometer> = {
   opening: Sunrise,
@@ -78,7 +80,7 @@ export default function StaffHome({
       <div className="flex items-center gap-3 min-w-0">
         <span
           className="grid place-items-center w-12 h-12 rounded-full text-lg font-extrabold shrink-0"
-          style={{ background: FL.lime, color: FL.ink }}
+          style={{ background: FL.lime, color: FL.onLime }}
           aria-hidden="true"
         >
           {(recorder.trim()[0] ?? 'K').toUpperCase()}
@@ -139,13 +141,18 @@ export default function StaffHome({
                 type="button"
                 onClick={() => onGroup(card.id)}
                 aria-label={`${card.label}, ${card.due} due — start`}
-                className="fl-card motion-tap w-full min-w-0 text-left rounded-[20px] p-4 sm:p-5 flex items-center gap-4 min-h-[96px] focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+                className="fl-card motion-tap w-full min-w-0 text-left rounded-[20px] p-4 sm:p-5 flex items-center gap-4 min-h-[96px] focus-visible:outline-2 focus-visible:outline-[#171717]"
                 style={{ background: FL.surface, border: `1px solid ${FL.border}`, color: FL.ink }}
               >
                 <ItemIcon icon={Icon} size={26} />
                 <span className="flex-1 min-w-0">
                   <span className="block text-[19px] font-extrabold leading-tight [overflow-wrap:anywhere]">{card.label}</span>
                   <span className="block text-sm mt-0.5 leading-snug" style={{ color: FL.muted }}>{card.sub}</span>
+                  {(() => { const g = MAJESTIC_GROUPS.find((x) => x.id === card.id); if (!g) return null; const d = dueTimeLabel(g.dueTime, now); return (
+                    <span className="inline-block text-[11px] font-extrabold rounded-full px-2 py-0.5 mt-1.5"
+                      style={d.overdue ? { background: 'var(--fl-fail-bg)', color: 'var(--fl-fail-text)' } : { background: FL.pale, color: FL.limeDeep }}>
+                      {d.overdue ? `Overdue · ${card.due} to do` : d.text}
+                    </span> ); })()}
                 </span>
                 <span className="text-right shrink-0">
                   <span className="block text-[28px] leading-none font-extrabold tabular-nums">{card.due}</span>
@@ -172,7 +179,7 @@ export default function StaffHome({
               key={e.label}
               type="button"
               onClick={() => onEvent(e.event)}
-              className="motion-tap flex items-center gap-2 min-h-[52px] rounded-full pl-3 pr-4 py-2 font-bold text-[15px] focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+              className="motion-tap flex items-center gap-2 min-h-[52px] rounded-full pl-3 pr-4 py-2 font-bold text-[15px] focus-visible:outline-2 focus-visible:outline-[#171717]"
               style={{ background: FL.surface, color: FL.ink, border: `1px solid ${FL.border}` }}
             >
               <span className="grid place-items-center w-9 h-9 shrink-0 rounded-full" style={{ background: FL.pale, color: FL.limeDeep }}>
@@ -197,8 +204,8 @@ export default function StaffHome({
             <button
               type="button"
               onClick={onStartShift}
-              className="motion-tap w-full min-h-[64px] rounded-full flex items-center justify-center gap-2.5 text-[18px] font-extrabold shadow-lg focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
-              style={{ background: FL.lime, color: FL.ink }}
+              className="motion-tap w-full min-h-[64px] rounded-full flex items-center justify-center gap-2.5 text-[18px] font-extrabold shadow-lg focus-visible:outline-2 focus-visible:outline-[#171717]"
+              style={{ background: FL.lime, color: FL.onLime }}
             >
               <Play size={21} fill="currentColor" aria-hidden="true" />
               Start all checks · {totalDue} to do

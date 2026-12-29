@@ -78,7 +78,7 @@ function useNewDesign(): boolean {
  * lime-deep carries every lime word/icon for contrast on white/paper. */
 const FL = {
   paper: 'var(--fl-paper)', white: 'var(--fl-surface)', ink: 'var(--fl-ink)', muted: 'var(--fl-muted)',
-  lime: 'var(--fl-lime)', deep: 'var(--fl-lime-deep)', pale: 'var(--fl-pale)', paleSoft: 'var(--fl-pale-soft)',
+  lime: 'var(--fl-lime)', onLime: 'var(--fl-on-lime)', deep: 'var(--fl-lime-deep)', pale: 'var(--fl-pale)', paleSoft: 'var(--fl-pale-soft)',
   border: 'var(--fl-border)', failBg: 'var(--fl-fail-bg)', failText: 'var(--fl-fail-text)',
   warnBg: 'var(--fl-warn-bg)', warnText: 'var(--fl-warn-text)',
 } as const;
@@ -220,7 +220,7 @@ export default function TodayHome({
       <div className="grid grid-cols-1 min-[560px]:grid-cols-2 gap-3 mb-4">
         <button type="button"
           onClick={() => { try { sessionStorage.setItem('kaio-open-staff-tab', 'assignments'); } catch { /* ignore */ } onOpen('staff'); }}
-          className="fl-card w-full min-h-[72px] p-4 flex items-center gap-3.5 text-left focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+          className="fl-card w-full min-h-[72px] p-4 flex items-center gap-3.5 text-left focus-visible:outline-2 focus-visible:outline-[#171717]"
           style={flCard} aria-label={`Training assignments: ${trainingDue.pending} pending, ${trainingDue.overdue} overdue, ${trainingDue.dueSoon} due within 7 days`}>
           <span className="grid shrink-0 place-items-center" aria-hidden="true"
             style={{ width: 48, height: 48, borderRadius: 14, background: trainingDue.overdue > 0 ? FL.failBg : FL.lime, color: trainingDue.overdue > 0 ? FL.failText : '#101410' }}>
@@ -238,7 +238,7 @@ export default function TodayHome({
         </button>
         <button type="button"
           onClick={() => { try { sessionStorage.setItem('kaio-open-admin-section', 'equipment'); } catch { /* ignore */ } onOpen('admin'); }}
-          className="fl-card w-full min-h-[72px] p-4 flex items-center gap-3.5 text-left focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+          className="fl-card w-full min-h-[72px] p-4 flex items-center gap-3.5 text-left focus-visible:outline-2 focus-visible:outline-[#171717]"
           style={flCard} aria-label={`Equipment service: ${equipmentDue.overdue} overdue, ${equipmentDue.dueSoon} due within 30 days`}>
           <span className="grid shrink-0 place-items-center" aria-hidden="true"
             style={{ width: 48, height: 48, borderRadius: 14, background: equipmentDue.overdue > 0 ? FL.failBg : FL.lime, color: equipmentDue.overdue > 0 ? FL.failText : '#101410' }}>
@@ -379,7 +379,7 @@ export default function TodayHome({
               type="button"
               onClick={onChecks}
               aria-label={bellCount > 0 ? `${bellCount} alerts — view checks` : 'No alerts — view checks'}
-              className="relative w-11 h-11 rounded-full flex items-center justify-center focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+              className="relative w-11 h-11 rounded-full flex items-center justify-center focus-visible:outline-2 focus-visible:outline-[#171717]"
               style={{ background: FL.white, border: `1px solid ${FL.border}`, color: FL.ink }}
             >
               <Bell size={19} />
@@ -393,7 +393,7 @@ export default function TodayHome({
             <span
               aria-hidden="true"
               className="w-11 h-11 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0"
-              style={{ background: FL.lime, color: FL.ink }}
+              style={{ background: FL.lime, color: FL.onLime }}
             >
               {initials(recorder || venue || 'Kaio')}
             </span>
@@ -484,10 +484,10 @@ export default function TodayHome({
 
         {/* ---- Direct delivery access (was buried in Records > Suppliers) ---- */}
         <button type="button" onClick={() => onOpen('suppliers')}
-          className="fl-card mt-4 w-full min-h-[72px] p-4 flex items-center gap-3.5 text-left focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+          className="fl-card mt-4 w-full min-h-[72px] p-4 flex items-center gap-3.5 text-left focus-visible:outline-2 focus-visible:outline-[#171717]"
           style={flCard} aria-label="Delivery arrived — record a delivery">
           <span className="grid shrink-0 place-items-center" aria-hidden="true"
-            style={{ width: 48, height: 48, borderRadius: 14, background: FL.lime, color: '#101410' }}>
+            style={{ width: 48, height: 48, borderRadius: 14, background: FL.lime, color: FL.onLime }}>
             <Truck size={24} strokeWidth={2} />
           </span>
           <span className="flex-1 min-w-0">
@@ -540,7 +540,7 @@ export default function TodayHome({
                 return (
                   <button
                     key={t.id} type="button" onClick={() => onOpen(t.tab)}
-                    className="relative min-w-0 min-h-[92px] px-3.5 py-3 text-left flex items-start gap-2.5 rounded-2xl focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+                    className="relative min-w-0 min-h-[92px] px-3.5 py-3 text-left flex items-start gap-2.5 rounded-2xl focus-visible:outline-2 focus-visible:outline-[#171717]"
                     style={{
                       background: done ? FL.paleSoft : FL.white,
                       border: `1.5px solid ${done ? FL.lime : FL.border}`,
@@ -597,7 +597,7 @@ export default function TodayHome({
                 return (
                   <button
                     key={unit.id} type="button" onClick={onChillerGrid}
-                    className="min-w-0 min-h-[72px] px-3.5 py-3 text-left flex items-center gap-2.5 rounded-2xl focus-visible:outline-2 focus-visible:outline-[#4d7c0f]"
+                    className="min-w-0 min-h-[72px] px-3.5 py-3 text-left flex items-center gap-2.5 rounded-2xl focus-visible:outline-2 focus-visible:outline-[#171717]"
                     style={{
                       background: logged && inRange ? FL.paleSoft : FL.white,
                       border: `1px solid ${logged && !inRange ? '#fecaca' : FL.border}`,

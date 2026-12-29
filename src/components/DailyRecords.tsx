@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import {
   AlertTriangle, ArrowRight, Camera, CheckCircle2, ChevronDown, ClipboardList, Flame, Plus,
@@ -12,7 +12,7 @@ import { STORAGE_KEYS } from '../lib/storageKeys';
 import { pinsEnabled, pinSessionSignOff, unsignedSignOff, type SignOff } from '../lib/pinAuth';
 import PinSignOff from './PinSignOff';
 import { useSheetA11y } from './useSheetA11y';
-import { completeSupplierOrder, openSupplierOrders, receivingItemsFromOrder } from '../lib/supplierOrders';
+import { completeSupplierOrder, openSupplierOrders, ordersForSupplier, receivingItemsFromOrder, resolveOrderSupplierId, type SupplierOrder } from '../lib/supplierOrders';
 import { Reveal } from './motion';
 import {
   CHOMP_KEYS, CHOMP_KIND_LABELS, DIARY_TOPICS, RECEIVING_CATEGORIES, RECEIVING_CORRECTIVE_ACTIONS,
@@ -136,10 +136,37 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const [orders, setOrders] = useState(() => openSupplierOrders());
   const [selectedOrderId, setSelectedOrderId] = useState('');
+  const [showOrderPicker, setShowOrderPicker] = useState(false);
+  const [pickerOrderIds, setPickerOrderIds] = useState<string[] | null>(null);
   const suppliers = useMemo<StoredSupplier[]>(() => {
     const stored = load<StoredSupplier[]>(STORAGE_KEYS.suppliers, []);
     return Array.isArray(stored) ? stored.filter((s) => s?.id && s?.name) : [];
   }, []);
+
+  const applyOrder = useCallback((order: SupplierOrder) => {
+    setSelectedOrderId(order.id);
+    setItems(receivingItemsFromOrder(order));
+    setExpandedItemId(null);
+    setProblems(null);
+    setF((prev) => ({ ...prev, supplierId: resolveOrderSupplierId(order, suppliers), supplierName: order.supplierName }));
+  }, [suppliers]);
+  const chooseSupplier = (supplierId: string) => {
+    set('supplierId', supplierId);
+    if (!supplierId || supplierId === '__other') return;
+    const supplier = suppliers.find((x) => x.id === supplierId);
+    const matches = ordersForSupplier(orders, supplierId, supplier?.name ?? '');
+    if (matches.length === 1) applyOrder(matches[0]);
+    else if (matches.length > 1) { setPickerOrderIds(matches.map((o) => o.id)); setShowOrderPicker(true); }
+  };
+  // Opening Receiving with an imported/expected order: populate supplier
+  // AND delivered items automatically; multiple orders -> popup to select.
+  const autoOrderDone = useRef(false);
+  useEffect(() => {
+    if (autoOrderDone.current || initialKind !== 'receivingSending' || !orders.length) return;
+    autoOrderDone.current = true;
+    if (orders.length === 1) applyOrder(orders[0]);
+    else { setPickerOrderIds(null); setShowOrderPicker(true); }
+  }, [orders, initialKind, applyOrder]);
 
   const switchKind = (next: ChompKind) => {
     kindRef.current = next;
@@ -488,12 +515,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                   <div className="mt-3.5 space-y-2.5 pt-3.5" style={{ borderTop: '1px solid var(--fl-border)' }}>
                     {!sending && orders.length > 0 && (
                       <select value={selectedOrderId} aria-label="Expected supplier order" className={inputCls} style={inputStyle}
-                        onChange={(e) => {
-                          const id = e.target.value; setSelectedOrderId(id); setExpandedItemId(null);
-                          const order = orders.find((o) => o.id === id);
-                          if (order) { setItems(receivingItemsFromOrder(order)); set('supplierId', order.supplierId); setProblems(null); }
-                          else setItems([emptyItem()]);
-                        }}>
+                        onChange={(e) => { const order = orders.find((o) => o.id === e.target.value); if (order) applyOrder(order); else { setSelectedOrderId(''); setItems([emptyItem()]); } }}>
                         <option value="">No expected order — enter manually</option>
                         {orders.map((o) => <option key={o.id} value={o.id}>{o.supplierName} · expected {o.expectedDate}{o.reference ? ` · ${o.reference}` : ''} · {o.items.length} items</option>)}
                       </select>
@@ -501,7 +523,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                     <div className="grid grid-cols-1 min-[430px]:grid-cols-2 gap-2.5">
                       {suppliers.length > 0 ? (
                         <select value={val('supplierId')} aria-label="Supplier" className={inputCls} style={inputStyle}
-                          onChange={(e) => set('supplierId', e.target.value)}>
+                          onChange={(e) => chooseSupplier(e.target.value)}>
                           <option value="">Select supplier… *</option>
                           {suppliers.map((sup) => <option key={sup.id} value={sup.id}>{sup.name}</option>)}
                           <option value="__other">Other / not listed…</option>
@@ -542,12 +564,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
               {val('direction') !== 'sending' && orders.length > 0 && (
                 <Field label="Expected supplier order" hint="Pick the order that arrived — items, quantities and categories fill in for item-by-item checking.">
                   <select value={selectedOrderId} aria-label="Expected supplier order" className={inputCls} style={inputStyle}
-                    onChange={(e) => {
-                      const id = e.target.value; setSelectedOrderId(id); setExpandedItemId(null);
-                      const order = orders.find((o) => o.id === id);
-                      if (order) { setItems(receivingItemsFromOrder(order)); set('supplierId', order.supplierId); setProblems(null); }
-                      else setItems([emptyItem()]);
-                    }}>
+                    onChange={(e) => { const order = orders.find((o) => o.id === e.target.value); if (order) applyOrder(order); else { setSelectedOrderId(''); setItems([emptyItem()]); } }}>
                     <option value="">No expected order — enter manually</option>
                     {orders.map((o) => <option key={o.id} value={o.id}>{o.supplierName} · expected {o.expectedDate}{o.reference ? ` · ${o.reference}` : ''} · {o.items.length} items</option>)}
                   </select>
@@ -555,16 +572,25 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
               )}
               {suppliers.length > 0 ? (
                 <>
-                  {select('supplierId', 'Supplier *', [
-                    { value: '', label: 'Select supplier…' },
-                    ...suppliers.map((sup) => ({ value: sup.id, label: sup.name })),
-                    { value: '__other', label: 'Other / not listed…' },
-                  ])}
+                  <Field label="Supplier *">
+                    <select value={val('supplierId')} onChange={(e) => chooseSupplier(e.target.value)} className={inputCls} style={inputStyle} aria-label="Supplier *">
+                      <option value="">Select supplier…</option>
+                      {suppliers.map((sup) => <option key={sup.id} value={sup.id}>{sup.name}</option>)}
+                      <option value="__other">Other / not listed…</option>
+                    </select>
+                  </Field>
                   {val('supplierId') === '__other' &&
                     text('supplierName', 'Supplier name *', { placeholder: 'e.g. Bidfood, Gilmours' })}
                 </>
               ) : text('supplierName', 'Supplier *', { placeholder: 'e.g. Bidfood, Gilmours', hint: 'Add suppliers in Suppliers & Deliveries to get a dropdown next time.' })}
               </>)}
+              {!sending && orders.length > 0 && (
+                <button type="button" onClick={() => { setPickerOrderIds(null); setShowOrderPicker(true); }}
+                  className="w-full min-h-[48px] rounded-full text-sm font-bold active:scale-[0.99]"
+                  style={{ background: 'var(--fl-lime, #171717)', color: 'var(--fl-on-lime, #ffffff)', border: '1px solid var(--fl-lime, #171717)' }}>
+                  Select delivered items from order ({orders.length})
+                </button>
+              )}
               <div className={videoReceiving ? 'fl-card rounded-[18px] px-4 pt-4 pb-2' : 'space-y-3'}
                 style={videoReceiving ? { background: 'var(--fl-surface)', border: '1px solid var(--fl-border)', boxShadow: 'var(--fl-shadow)' } : undefined}>
                 {videoReceiving ? (
@@ -1053,6 +1079,31 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
         ))}
       </div>
 
+
+      {showOrderPicker && (
+        <>
+          <div className="sheet-overlay" onClick={() => setShowOrderPicker(false)} aria-hidden />
+          <div className="sheet p-5" role="dialog" aria-modal="true" aria-label="Select delivered items">
+            <div className="sheet-handle" />
+            <h3 className="text-lg font-bold mb-1" style={{ color: 'var(--text)' }}>Select delivered items</h3>
+            <p className="text-sm mb-4" style={{ color: 'var(--text-muted)' }}>Tap an order — supplier and all its items fill in automatically. No typing needed.</p>
+            <div className="space-y-3 max-h-[65vh] overflow-y-auto">
+              {(pickerOrderIds ? orders.filter((o) => pickerOrderIds.includes(o.id)) : orders).map((o) => (
+                <button key={o.id} type="button" onClick={() => { applyOrder(o); setShowOrderPicker(false); }}
+                  className="w-full text-left rounded-2xl p-4 active:scale-[0.99]"
+                  style={{ background: 'var(--bg-alt)', border: selectedOrderId === o.id ? '2px solid var(--fl-lime, #171717)' : '1px solid var(--border)' }}>
+                  <span className="block font-bold" style={{ color: 'var(--text)' }}>{o.supplierName} · {o.items.length} items</span>
+                  <span className="block text-xs mb-2" style={{ color: 'var(--text-muted)' }}>Expected {o.expectedDate}{o.reference ? ` · ${o.reference}` : ''}</span>
+                  <span className="block text-sm leading-relaxed" style={{ color: 'var(--text)' }}>
+                    {o.items.map((i) => `${i.name} ×${i.quantity} ${i.unit}`).join(' · ')}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => setShowOrderPicker(false)} className="btn-outline w-full min-h-[48px] rounded-full mt-4 text-sm font-semibold">Enter manually instead</button>
+          </div>
+        </>
+      )}
       {pending && (
         <div className="modal-overlay" style={{ background: 'rgba(0,0,0,0.5)' }} {...pinSheetProps} aria-label={`Sign off ${CHOMP_KIND_LABELS[kind]} record`}>
           <PinSignOff

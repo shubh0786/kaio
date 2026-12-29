@@ -38,7 +38,7 @@ export default function RecordsHome({ onOpen, onChillerGrid }: { onOpen: (tab: T
               const updated = relativeDate(st.lastUpdated);
               return (
                 <button key={id} onClick={() => onOpen(id)} className={`${isNew ? 'fl-card' : 'record-card'} w-full min-w-0 flex-wrap motion-tap motion-tap--lg ${isNew ? 'flex items-center gap-3 p-4 text-left' : ''}`}
-                  style={isNew ? { background: st.status === 'completed' ? '#f7fee7' : FL.surface, border: `1px solid ${FL.border}`, borderRadius: 18, boxShadow: '0 1px 2px rgba(16,20,16,0.04)' } : undefined}>
+                  style={isNew ? { background: st.status === 'completed' ? FL.paleSoft : FL.surface, border: `1px solid ${FL.border}`, borderRadius: 18, boxShadow: '0 1px 2px rgba(16,20,16,0.04)' } : undefined}>
                   <span className={isNew ? 'fl-icon-tile grid shrink-0 place-items-center' : 'record-card-icon shrink-0'}
                     style={isNew ? { width: 44, height: 44, borderRadius: 14, background: FL.pale, color: FL.limeDeep, border: `1px solid ${FL.border}` } : undefined}>
                     <Icon size={20} strokeWidth={2} />

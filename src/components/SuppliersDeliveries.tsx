@@ -10,7 +10,7 @@ import { toast } from '../lib/toast';
 import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 import { RECEIVING_CATEGORIES, RECEIVING_UNITS, newRecordId } from '../lib/chompRecords';
-import { addSupplierOrder, cancelSupplierOrder, listSupplierOrders, type SupplierOrder, type SupplierOrderItem } from '../lib/supplierOrders';
+import { addSupplierOrder, cancelSupplierOrder, listSupplierOrders, ordersForSupplier, type SupplierOrder, type SupplierOrderItem } from '../lib/supplierOrders';
 import { parseBidfoodCsv, ordersFromRows, importSupplierOrders, bidfoodImportSizeError, MAX_BIDFOOD_IMPORT_ROWS, type ParsedImport } from '../lib/bidfoodImport';
 import { listReceivingDeliveries, receivingSummary } from '../lib/deliveryRecords';
 import { useSheetA11y } from './useSheetA11y';
@@ -148,7 +148,7 @@ function DetailRow({ label, value, icon }: { label: string; value: string; icon?
 }
 
 const flCard: React.CSSProperties = { background: FL.surface, border: `1px solid ${FL.border}`, borderRadius: 18, boxShadow: '0 1px 2px rgba(16,20,16,0.04)' };
-const limeCta: React.CSSProperties = { background: FL.lime, color: FL.ink, borderRadius: 999, minHeight: 56, fontWeight: 700 };
+const limeCta: React.CSSProperties = { background: FL.lime, color: FL.onLime, borderRadius: 999, minHeight: 56, fontWeight: 700 };
 const categoryLabel = (v: string) => RECEIVING_CATEGORIES.find((c) => c.value === v)?.label ?? v;
 const categoryLimit = (v: string) => RECEIVING_CATEGORIES.find((c) => c.value === v)?.limit ?? '';
 
@@ -164,6 +164,8 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const [supplierForm, setSupplierForm] = useState<Supplier>(emptySupplier());
   const [deliveryForm, setDeliveryForm] = useState<DeliveryRecord>(emptyDelivery(recorder));
+  const [deliveryOrderId, setDeliveryOrderId] = useState('');
+  const [selectedDeliveryItems, setSelectedDeliveryItems] = useState<string[]>([]);
   const [orders, setOrders] = useState<SupplierOrder[]>(() => listSupplierOrders());
   const [orderSupplierId, setOrderSupplierId] = useState('');
   const [orderDate, setOrderDate] = useState(format(new Date(), 'yyyy-MM-dd'));
@@ -223,7 +225,31 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
 
   const openAddSupplier = () => { setEditingSupplier(null); setSupplierForm(emptySupplier()); setShowSheet(true); };
   const openEditSupplier = (s: Supplier) => { setEditingSupplier(s); setSupplierForm({ ...s }); setShowSheet(true); };
-  const openAddDelivery = () => { setDeliveryForm(emptyDelivery(recorder)); setShowSheet(true); };
+  const openAddDelivery = () => {
+    const open = orders.filter((o) => o.status === 'expected');
+    if (open.length === 1) {
+      const o = open[0];
+      const supplier = suppliers.find((x) => x.id === o.supplierId) ?? suppliers.find((x) => x.name.trim().toLowerCase() === o.supplierName.trim().toLowerCase());
+      setDeliveryOrderId(o.id);
+      setSelectedDeliveryItems(o.items.map((i) => i.id));
+      setDeliveryForm({ ...emptyDelivery(recorder), supplierId: supplier?.id ?? '', itemsReceived: o.items.map((i) => `${i.name} ×${i.quantity} ${i.unit}`).join(', ') });
+    } else {
+      setDeliveryOrderId(''); setSelectedDeliveryItems([]);
+      setDeliveryForm(emptyDelivery(recorder));
+    }
+    setShowSheet(true);
+  };
+  const applyDeliveryOrder = (o: SupplierOrder, supplierId: string) => {
+    setDeliveryOrderId(o.id);
+    setSelectedDeliveryItems(o.items.map((i) => i.id));
+    setDeliveryForm((prev) => ({ ...prev, supplierId, itemsReceived: o.items.map((i) => `${i.name} ×${i.quantity} ${i.unit}`).join(', ') }));
+  };
+  const chooseDeliverySupplier = (supplierId: string) => {
+    const supplier = suppliers.find((x) => x.id === supplierId);
+    const matches = ordersForSupplier(orders.filter((o) => o.status === 'expected'), supplierId, supplier?.name ?? '');
+    if (matches.length >= 1) applyDeliveryOrder(matches[0], supplierId);
+    else { setDeliveryOrderId(''); setSelectedDeliveryItems([]); setDeliveryForm((prev) => ({ ...prev, supplierId })); }
+  };
 
   const saveSupplier = () => {
     if (!supplierForm.name.trim()) return;
@@ -324,17 +350,17 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
       <div className="flex gap-2">
         <button type="button" onClick={() => setActiveTab('deliveries')}
           className={isNew ? 'flex-1 min-h-[48px] px-4 py-3 rounded-full font-semibold text-sm flex items-center justify-center gap-2 transition-all' : `flex-1 min-h-[44px] px-4 py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-all ${activeTab === 'deliveries' ? 'btn-primary' : 'btn-outline'}`}
-          style={isNew ? (activeTab === 'deliveries' ? { background: FL.lime, color: FL.ink } : { background: FL.surface, color: FL.muted, border: `1px solid ${FL.border}` }) : undefined}>
+          style={isNew ? (activeTab === 'deliveries' ? { background: FL.lime, color: FL.onLime } : { background: FL.surface, color: FL.muted, border: `1px solid ${FL.border}` }) : undefined}>
           <Truck size={16} /> Deliveries{deliveries.length + receiving.length ? ` (${deliveries.length + receiving.length})` : ''}
         </button>
         <button type="button" onClick={() => setActiveTab('orders')}
           className={isNew ? 'flex-1 min-h-[48px] px-4 py-3 rounded-full font-semibold text-sm flex items-center justify-center gap-2 transition-all' : `flex-1 min-h-[44px] px-4 py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-all ${activeTab === 'orders' ? 'btn-primary' : 'btn-outline'}`}
-          style={isNew ? (activeTab === 'orders' ? { background: FL.lime, color: FL.ink } : { background: FL.surface, color: FL.muted, border: `1px solid ${FL.border}` }) : undefined}>
+          style={isNew ? (activeTab === 'orders' ? { background: FL.lime, color: FL.onLime } : { background: FL.surface, color: FL.muted, border: `1px solid ${FL.border}` }) : undefined}>
           <ClipboardList size={16} /> Orders{orders.filter(o=>o.status==='expected').length ? ` (${orders.filter(o=>o.status==='expected').length})` : ''}
         </button>
         <button type="button" onClick={() => setActiveTab('suppliers')}
           className={isNew ? 'flex-1 min-h-[48px] px-4 py-3 rounded-full font-semibold text-sm flex items-center justify-center gap-2 transition-all' : `flex-1 min-h-[44px] px-4 py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-all ${activeTab === 'suppliers' ? 'btn-primary' : 'btn-outline'}`}
-          style={isNew ? (activeTab === 'suppliers' ? { background: FL.lime, color: FL.ink } : { background: FL.surface, color: FL.muted, border: `1px solid ${FL.border}` }) : undefined}>
+          style={isNew ? (activeTab === 'suppliers' ? { background: FL.lime, color: FL.onLime } : { background: FL.surface, color: FL.muted, border: `1px solid ${FL.border}` }) : undefined}>
           <Building2 size={16} /> Suppliers
         </button>
       </div>
@@ -547,7 +573,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                 : <Truck size={32} className="mx-auto mb-2 opacity-30" />}
               <p className="font-semibold" style={{ color: isNew ? FL.ink : 'var(--text-muted)' }}>No delivery records yet</p>
               <p className="text-[13px] mt-1" style={{ color: isNew ? FL.muted : 'var(--text-faint)' }}>Record a delivery, or receive an expected order from Delivery arrived</p>
-              <button type="button" onClick={openAddDelivery} className="mt-4 inline-flex items-center gap-2 min-h-[52px] px-6 rounded-full text-[15px] font-bold" style={isNew ? { background: FL.lime, color: FL.ink } : undefined}>+ Record a delivery</button>
+              <button type="button" onClick={openAddDelivery} className="mt-4 inline-flex items-center gap-2 min-h-[52px] px-6 rounded-full text-[15px] font-bold" style={isNew ? { background: FL.lime, color: FL.onLime } : undefined}>+ Record a delivery</button>
             </div>
           ) : (<>
             {receiving.map(r => {
@@ -714,7 +740,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
       )}
 
       {activeTab !== 'orders' && <button type="button" onClick={activeTab === 'suppliers' ? openAddSupplier : openAddDelivery}
-        className="fab" style={isNew ? { background: FL.lime, color: FL.ink } : undefined} aria-label={activeTab === 'suppliers' ? 'Add supplier' : 'Record delivery'}>
+        className="fab" style={isNew ? { background: FL.lime, color: FL.onLime } : undefined} aria-label={activeTab === 'suppliers' ? 'Add supplier' : 'Record delivery'}>
         <Plus className="w-7 h-7" />
       </button>}
 
@@ -804,7 +830,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
               <NzDateField label="Date" value={deliveryForm.date} onChange={v => setDeliveryForm({ ...deliveryForm, date: v })} />
               <div>
                 <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>Supplier *</label>
-                <select value={deliveryForm.supplierId} onChange={e => setDeliveryForm({ ...deliveryForm, supplierId: e.target.value })}
+                <select value={deliveryForm.supplierId} onChange={e => chooseDeliverySupplier(e.target.value)}
                   className="glass-input w-full min-h-[44px] px-4 rounded-xl" style={{ color: 'var(--text)' }}>
                   <option value="">Select supplier</option>
                   {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -813,6 +839,40 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                   <p className="text-xs mt-1 text-amber-500">Add a supplier first in the Suppliers tab</p>
                 )}
               </div>
+
+              {(() => {
+                const matches = ordersForSupplier(orders.filter((o) => o.status === 'expected'), deliveryForm.supplierId, getSupplierName(deliveryForm.supplierId));
+                const active = matches.find((o) => o.id === deliveryOrderId) ?? matches[0];
+                if (!active) return null;
+                return (
+                  <div className="rounded-2xl p-3 space-y-2" style={{ background: 'var(--bg-alt)', border: '1px solid var(--border)' }}>
+                    <p className="text-sm font-bold" style={{ color: 'var(--text)' }}>Delivered items from order — tap to select</p>
+                    {matches.length > 1 && (
+                      <select value={active.id} aria-label="Expected order" className="glass-input w-full min-h-[44px] px-3 rounded-xl" style={{ color: 'var(--text)' }}
+                        onChange={(e) => { const o = matches.find((x) => x.id === e.target.value); if (o) applyDeliveryOrder(o, deliveryForm.supplierId); }}>
+                        {matches.map((o) => <option key={o.id} value={o.id}>{o.supplierName} · {o.expectedDate}{o.reference ? ` · ${o.reference}` : ''} · {o.items.length} items</option>)}
+                      </select>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {active.items.map((i) => {
+                        const on = selectedDeliveryItems.includes(i.id);
+                        return (
+                          <button key={i.id} type="button" aria-pressed={on}
+                            onClick={() => {
+                              const next = on ? selectedDeliveryItems.filter((x) => x !== i.id) : [...selectedDeliveryItems, i.id];
+                              setSelectedDeliveryItems(next);
+                              setDeliveryForm((prev) => ({ ...prev, itemsReceived: active.items.filter((x) => next.includes(x.id)).map((x) => `${x.name} ×${x.quantity} ${x.unit}`).join(', ') }));
+                            }}
+                            className="min-h-[44px] px-3 rounded-full text-sm font-semibold active:scale-95"
+                            style={on ? { background: 'var(--fl-lime, #171717)', color: 'var(--fl-on-lime, #ffffff)', border: '1px solid var(--fl-lime, #171717)' } : { background: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
+                            {on ? '✓ ' : ''}{i.name} ×{i.quantity} {i.unit}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
               <AreaField label="Items Received *" value={deliveryForm.itemsReceived} onChange={v => setDeliveryForm({ ...deliveryForm, itemsReceived: v })} placeholder="List items received..." />
 
               <div className={`${isNew ? 'fl-card' : 'card'} rounded-2xl p-3 space-y-2`} style={isNew ? flCard : undefined}>

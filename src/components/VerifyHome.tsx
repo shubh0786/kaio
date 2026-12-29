@@ -104,7 +104,7 @@ export default function VerifyHome({ onOpen }: { onOpen?: (tab: Tab) => void }) 
             <div className="space-y-2 min-w-0">
               {pack.sections.map((s) => (
                 <div key={s.id} className={`${isNew ? 'fl-check-row flex items-center gap-3 px-3 py-2.5' : 'verify-row'} flex-wrap min-w-0`}
-                  style={isNew ? { background: s.count > 0 ? '#f7fee7' : FL.surface, border: `1px solid ${s.count > 0 ? FL.lime : FL.border}`, borderRadius: 16 } : undefined}>
+                  style={isNew ? { background: s.count > 0 ? FL.paleSoft : FL.surface, border: `1px solid ${s.count > 0 ? FL.lime : FL.border}`, borderRadius: 16 } : undefined}>
                   {isNew ? <ItemIcon icon={FileCheck2} /> : <FileCheck2 size={18} className="shrink-0" style={{ color: 'var(--text-faint)' }} />}
                   <span className={`${isNew ? 'flex-1 text-[15px] font-medium' : 'verify-row-label'} min-w-[7rem] break-words leading-snug`} style={isNew ? { color: FL.ink } : undefined}>{s.label}</span>
                   {s.detail && <span className={`${isNew ? 'text-[13px]' : 'verify-row-detail'} min-w-0 break-words leading-snug`} style={isNew ? { color: FL.muted } : undefined}>{s.detail}</span>}
@@ -130,7 +130,7 @@ export default function VerifyHome({ onOpen }: { onOpen?: (tab: Tab) => void }) 
             </div>
           )}
 
-          <Button block size="lg" icon={ShieldCheck} onClick={generate} disabled={busy} className="max-w-full whitespace-normal break-words leading-snug [&>svg]:shrink-0" style={isNew ? { background: FL.lime, color: FL.ink, borderRadius: 999, minHeight: 56, fontWeight: 700 } : undefined}>
+          <Button block size="lg" icon={ShieldCheck} onClick={generate} disabled={busy} className="max-w-full whitespace-normal break-words leading-snug [&>svg]:shrink-0" style={isNew ? { background: FL.lime, color: FL.onLime, borderRadius: 999, minHeight: 56, fontWeight: 700 } : undefined}>
             {busy ? 'Generating…' : 'Generate Verification Pack'}
           </Button>
         </>
@@ -141,7 +141,7 @@ export default function VerifyHome({ onOpen }: { onOpen?: (tab: Tab) => void }) 
             title="Pick a date range to preview"
             description="See a summary of all records, missing days, and corrective actions, then generate a single PDF for your verifier."
           />
-          <Button block size="lg" icon={ShieldCheck} onClick={generate} disabled={busy} className="mt-4 max-w-full whitespace-normal break-words leading-snug [&>svg]:shrink-0" style={isNew ? { background: FL.lime, color: FL.ink, borderRadius: 999, minHeight: 56, fontWeight: 700 } : undefined}>
+          <Button block size="lg" icon={ShieldCheck} onClick={generate} disabled={busy} className="mt-4 max-w-full whitespace-normal break-words leading-snug [&>svg]:shrink-0" style={isNew ? { background: FL.lime, color: FL.onLime, borderRadius: 999, minHeight: 56, fontWeight: 700 } : undefined}>
             {busy ? 'Generating…' : 'Generate Verification Pack'}
           </Button>
         </>

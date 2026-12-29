@@ -20,9 +20,9 @@ export const FL = {
   surface: 'var(--fl-surface)',
   ink: 'var(--fl-ink)',
   muted: 'var(--fl-muted)',
-  lime: 'var(--fl-lime)',
+  lime: 'var(--fl-lime)', onLime: 'var(--fl-on-lime)',
   limeDeep: 'var(--fl-lime-deep)',
-  pale: 'var(--fl-pale)',
+  pale: 'var(--fl-pale)', paleSoft: 'var(--fl-pale-soft)', deep: 'var(--fl-lime-deep)',
   border: 'var(--fl-border)',
 } as const;
 

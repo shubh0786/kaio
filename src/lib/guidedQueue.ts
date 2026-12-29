@@ -153,12 +153,25 @@ export function loadGuidedQueue(opts: { recheck?: boolean; now?: Date } = {}): L
   // checklists join the guided queue as open/skip items.
   for (const g of MAJESTIC_GROUPS.filter((x) => ['facility', 'staffing', 'daily-cleaning', 'weekly-cleaning'].includes(x.id))) {
     const weekly = g.items.every((i) => i.frequency.startsWith('weekly'));
+    // A partial checklist (some jobs ticked, Done) must NOT clear the
+    // group — unticked jobs stay due and come back. Only a full
+    // checklist entry for this group clears it (daily-cleaning also
+    // clears on a plain daily-cleaning log entry, as before).
+    const fullChecklist = cleaning.filter((c) => {
+      const m = typeof c.task === 'string'
+        ? c.task.match(new RegExp(`^${g.label} checklist \\(guided\\): (\\d+)/(\\d+)`))
+        : null;
+      return m !== null && m[1] === m[2];
+    });
+    const plainCleaningToday = g.id === 'daily-cleaning' && cleaning.some(
+      (c) => c.date === today && !(typeof c.task === 'string' && c.task.includes('checklist (guided)')),
+    );
     dueExtras.push({
       id: `due-chomp-${g.id}`, dueKind: 'chomp-group',
       label: `${g.label} checklist due`,
-      detail: g.items.map((i) => i.label).slice(0, 4).join(' · ') + (g.completeAll ? ' — Complete All available.' : ''),
+      detail: g.items.map((i) => i.label).slice(0, 4).join(' · ') + (g.completeAll ? ' — Select all available.' : ''),
       tab: g.id.includes('cleaning') ? 'cleaning' : g.id === 'staffing' ? 'staff' : 'daily-records',
-      due: weekly ? !doneWithin(cleaning, today, 7) : !cleaning.some((c) => c.date === today),
+      due: weekly ? !doneWithin(fullChecklist, today, 7) : !(plainCleaningToday || fullChecklist.some((c) => c.date === today)),
     });
   }
   // Certificate / training / registration expiry: one queue item per

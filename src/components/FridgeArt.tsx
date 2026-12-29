@@ -31,8 +31,8 @@ export default function FridgeArt({
   className?: string;
   style?: CSSProperties;
 }) {
-  const tagStroke = tone === 'fail' ? '#dc2626' : '#a3e635';
-  const tagText = tone === 'fail' ? '#b91c1c' : '#4d7c0f';
+  const tagStroke = tone === 'fail' ? '#dc2626' : '#404040';
+  const tagText = tone === 'fail' ? '#b91c1c' : '#262626';
   const label = name
     ? `${name} illustration${tempLabel ? `, ${tempLabel}` : ''}`
     : 'Fridge illustration';
@@ -44,26 +44,26 @@ export default function FridgeArt({
    * so the cabinet reads stocked, not iconographic. */
   const bottle = (x: number, y: number, fill: string, delay: number) => (
     <g key={`${x}-${y}`} className="fl-fridge-item" style={{ animationDelay: `${delay}ms` }}>
-      <rect x={x + 6} y={y} width="10" height="7" rx="2" fill="#d9f99d" />
+      <rect x={x + 6} y={y} width="10" height="7" rx="2" fill="#e7e5e4" />
       <path
         d={`M${x + 5} ${y + 7} h12 l4 7 v30 a4 4 0 0 1 -4 4 h-12 a4 4 0 0 1 -4 -4 v-30 z`}
-        fill={fill} stroke="#c9dba8" strokeWidth="1.4"
+        fill={fill} stroke="#e7e5e4" strokeWidth="1.4"
       />
-      <rect x={x + 1} y={y + 28} width="20" height="9" fill="#ecfccb" opacity="0.85" />
+      <rect x={x + 1} y={y + 28} width="20" height="9" fill="#f0efed" opacity="0.85" />
       <line x1={x + 5} y1={y + 16} x2={x + 5} y2={y + 42} stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" opacity="0.9" />
     </g>
   );
   const carton = (x: number, y: number, fill: string, delay: number) => (
     <g key={`${x}-${y}`} className="fl-fridge-item" style={{ animationDelay: `${delay}ms` }}>
-      <path d={`M${x} ${y + 12} l11 -12 l11 12 v36 h-22 z`} fill={fill} stroke="#c9dba8" strokeWidth="1.4" />
-      <line x1={x} y1={y + 24} x2={x + 22} y2={y + 24} stroke="#d9f99d" strokeWidth="2" />
+      <path d={`M${x} ${y + 12} l11 -12 l11 12 v36 h-22 z`} fill={fill} stroke="#e7e5e4" strokeWidth="1.4" />
+      <line x1={x} y1={y + 24} x2={x + 22} y2={y + 24} stroke="#e7e5e4" strokeWidth="2" />
       <line x1={x + 4} y1={y + 16} x2={x + 4} y2={y + 44} stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" opacity="0.85" />
     </g>
   );
   const shelf = (y: number) => (
     <g key={y} aria-hidden="true">
-      <rect x="66" y={y} width="128" height="4" rx="2" fill="#ffffff" stroke="#d9e8c3" strokeWidth="1" />
-      <rect x="66" y={y + 4} width="128" height="5" fill="#e7f3d2" opacity="0.7" />
+      <rect x="66" y={y} width="128" height="4" rx="2" fill="#ffffff" stroke="#e7e5e4" strokeWidth="1" />
+      <rect x="66" y={y + 4} width="128" height="5" fill="#f5f5f4" opacity="0.7" />
     </g>
   );
 
@@ -95,86 +95,86 @@ export default function FridgeArt({
         style={{ display: 'block', width: '100%', height: 'auto', maxHeight: '100%' }}
       >
         {/* Floor shadow */}
-        <ellipse cx="130" cy="314" rx="88" ry="9" fill="#e3f0cb" />
+        <ellipse cx="130" cy="314" rx="88" ry="9" fill="#f5f5f4" />
         {/* Cabinet */}
-        <rect x="54" y="14" width="152" height="292" rx="14" fill="#fdfef8" stroke="#cfdfb2" strokeWidth="2" />
-        <rect x="54" y="14" width="152" height="292" rx="14" fill="none" stroke="#eef5dc" strokeWidth="6" opacity="0.6" />
+        <rect x="54" y="14" width="152" height="292" rx="14" fill="#ffffff" stroke="#e7e5e4" strokeWidth="2" />
+        <rect x="54" y="14" width="152" height="292" rx="14" fill="none" stroke="#fafaf9" strokeWidth="6" opacity="0.6" />
         {/* Header panel with small temperature display */}
-        <rect x="64" y="24" width="132" height="30" rx="8" fill="#f7fee7" stroke="#d9e8c3" strokeWidth="1.4" />
-        <line x1="76" y1="39" x2="104" y2="39" stroke="#bef264" strokeWidth="3" strokeLinecap="round" />
+        <rect x="64" y="24" width="132" height="30" rx="8" fill="#fafaf9" stroke="#e7e5e4" strokeWidth="1.4" />
+        <line x1="76" y1="39" x2="104" y2="39" stroke="#d6d3d1" strokeWidth="3" strokeLinecap="round" />
         {displayLabel && (
           <g aria-hidden="true">
-            <rect x="146" y="30" width="42" height="18" rx="5" fill="#ecfccb" />
-            <text x="167" y="43" textAnchor="middle" fontSize="11" fontWeight="800" fill="#4d7c0f" fontFamily="inherit">
+            <rect x="146" y="30" width="42" height="18" rx="5" fill="#f0efed" />
+            <text x="167" y="43" textAnchor="middle" fontSize="11" fontWeight="800" fill="#262626" fontFamily="inherit">
               {displayLabel}
             </text>
           </g>
         )}
         {/* Glass door + stocked interior */}
-        <rect x="64" y="62" width="132" height="196" rx="9" fill="#f2f8e4" stroke="#cfdfb2" strokeWidth="1.6" />
+        <rect x="64" y="62" width="132" height="196" rx="9" fill="#fafaf9" stroke="#e7e5e4" strokeWidth="1.6" />
         {freezer ? (
           <g aria-hidden="true">
             {/* Frosted boxes on shelves */}
             {shelf(124)}{shelf(186)}{shelf(248)}
             <g className="fl-fridge-item" style={{ animationDelay: '90ms' }}>
-              <rect x="76" y="88" width="42" height="34" rx="5" fill="#ffffff" stroke="#c9dba8" strokeWidth="1.4" />
-              <rect x="128" y="94" width="52" height="28" rx="5" fill="#eef6da" stroke="#c9dba8" strokeWidth="1.4" />
-              <line x1="76" y1="100" x2="118" y2="100" stroke="#d9f99d" strokeWidth="2" />
-              <line x1="128" y1="105" x2="180" y2="105" stroke="#d9f99d" strokeWidth="2" />
+              <rect x="76" y="88" width="42" height="34" rx="5" fill="#ffffff" stroke="#e7e5e4" strokeWidth="1.4" />
+              <rect x="128" y="94" width="52" height="28" rx="5" fill="#fafaf9" stroke="#e7e5e4" strokeWidth="1.4" />
+              <line x1="76" y1="100" x2="118" y2="100" stroke="#e7e5e4" strokeWidth="2" />
+              <line x1="128" y1="105" x2="180" y2="105" stroke="#e7e5e4" strokeWidth="2" />
             </g>
             <g className="fl-fridge-item" style={{ animationDelay: '150ms' }}>
-              <rect x="80" y="148" width="48" height="36" rx="5" fill="#eef6da" stroke="#c9dba8" strokeWidth="1.4" />
-              <rect x="138" y="154" width="42" height="30" rx="5" fill="#ffffff" stroke="#c9dba8" strokeWidth="1.4" />
-              <line x1="80" y1="161" x2="128" y2="161" stroke="#d9f99d" strokeWidth="2" />
+              <rect x="80" y="148" width="48" height="36" rx="5" fill="#fafaf9" stroke="#e7e5e4" strokeWidth="1.4" />
+              <rect x="138" y="154" width="42" height="30" rx="5" fill="#ffffff" stroke="#e7e5e4" strokeWidth="1.4" />
+              <line x1="80" y1="161" x2="128" y2="161" stroke="#e7e5e4" strokeWidth="2" />
             </g>
             {/* Snowflake, bottom shelf */}
-            <g className="fl-fridge-item" style={{ animationDelay: '210ms' }} stroke="#a3c585" strokeWidth="2.6" strokeLinecap="round">
+            <g className="fl-fridge-item" style={{ animationDelay: '210ms' }} stroke="#a8a29e" strokeWidth="2.6" strokeLinecap="round">
               <line x1="104" y1="202" x2="104" y2="240" />
               <line x1="88" y1="211" x2="120" y2="231" />
               <line x1="120" y1="211" x2="88" y2="231" />
-              <circle cx="104" cy="221" r="3.5" fill="#a3e635" stroke="none" />
+              <circle cx="104" cy="221" r="3.5" fill="#404040" stroke="none" />
             </g>
-            <rect x="138" y="208" width="44" height="38" rx="5" fill="#ffffff" stroke="#c9dba8" strokeWidth="1.4" />
+            <rect x="138" y="208" width="44" height="38" rx="5" fill="#ffffff" stroke="#e7e5e4" strokeWidth="1.4" />
           </g>
         ) : (
           <g aria-hidden="true">
             {shelf(124)}{shelf(186)}{shelf(248)}
             {/* Top shelf: milk bottles */}
             {bottle(74, 76, '#ffffff', 90)}
-            {bottle(104, 76, '#f4f9e8', 120)}
+            {bottle(104, 76, '#fafaf9', 120)}
             {bottle(134, 76, '#ffffff', 150)}
-            {carton(164, 76, '#eef6da', 180)}
+            {carton(164, 76, '#fafaf9', 180)}
             {/* Middle shelf */}
             {carton(74, 138, '#ffffff', 150)}
             {bottle(104, 138, '#ffffff', 180)}
-            {bottle(134, 138, '#eef6da', 210)}
+            {bottle(134, 138, '#fafaf9', 210)}
             {bottle(164, 138, '#ffffff', 240)}
             {/* Bottom shelf */}
-            {bottle(74, 200, '#f4f9e8', 210)}
+            {bottle(74, 200, '#fafaf9', 210)}
             {bottle(104, 200, '#ffffff', 240)}
             {carton(134, 200, '#ffffff', 270)}
-            {carton(164, 200, '#eef6da', 300)}
+            {carton(164, 200, '#fafaf9', 300)}
           </g>
         )}
         {/* Glass sheen + door handle */}
         <path d="M78 62 L118 62 L88 258 L64 258 L64 92 Z" fill="#ffffff" opacity="0.28" aria-hidden="true" />
-        <rect x="64" y="62" width="132" height="196" rx="9" fill="none" stroke="#cfdfb2" strokeWidth="1.6" />
-        <line x1="188" y1="86" x2="188" y2="150" stroke="#b7cc92" strokeWidth="4" strokeLinecap="round" />
+        <rect x="64" y="62" width="132" height="196" rx="9" fill="none" stroke="#e7e5e4" strokeWidth="1.6" />
+        <line x1="188" y1="86" x2="188" y2="150" stroke="#d6d3d1" strokeWidth="4" strokeLinecap="round" />
         {/* Base vent grille */}
-        <rect x="64" y="266" width="132" height="30" rx="8" fill="#f7fee7" stroke="#d9e8c3" strokeWidth="1.4" />
-        <g stroke="#c9dba8" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+        <rect x="64" y="266" width="132" height="30" rx="8" fill="#fafaf9" stroke="#e7e5e4" strokeWidth="1.4" />
+        <g stroke="#e7e5e4" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
           <line x1="78" y1="274" x2="182" y2="274" />
           <line x1="78" y1="281" x2="182" y2="281" />
           <line x1="78" y1="288" x2="182" y2="288" />
         </g>
         {/* Feet */}
-        <line x1="80" y1="306" x2="80" y2="312" stroke="#b7cc92" strokeWidth="5" strokeLinecap="round" />
-        <line x1="180" y1="306" x2="180" y2="312" stroke="#b7cc92" strokeWidth="5" strokeLinecap="round" />
+        <line x1="80" y1="306" x2="80" y2="312" stroke="#d6d3d1" strokeWidth="5" strokeLinecap="round" />
+        <line x1="180" y1="306" x2="180" y2="312" stroke="#d6d3d1" strokeWidth="5" strokeLinecap="round" />
 
         {/* Floating temperature tag overlapping the door's top-right */}
         {tempLabel && (
           <g className="fl-fridge-item" style={{ animationDelay: '260ms' }}>
-            <rect x="172" y="76" width="76" height="38" rx="12" fill="#3f6212" opacity="0.12" />
+            <rect x="172" y="76" width="76" height="38" rx="12" fill="#262626" opacity="0.12" />
             <rect x="170" y="72" width="76" height="38" rx="12" fill="#ffffff" stroke={tagStroke} strokeWidth="2" />
             <text
               x="208" y="97" textAnchor="middle"
