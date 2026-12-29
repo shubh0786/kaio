@@ -1,8 +1,59 @@
-/* Haptics helper — best-effort tactile feedback.
- * Android/Chrome: navigator.vibrate. iOS Safari has no Vibration API,
- * so every call is a safe no-op there (visual feedback carries it).
- * Respects prefers-reduced-motion as a proxy for "calm UI" preference. */
-let lastTick = 0;
+/* Haptics + tick sound helper — iOS-alarm-picker feedback, best effort.
+ *
+ * Sound: WebAudio click, created/resumed on first user gesture (browsers
+ * block audio before that). This is the tick you hear spinning the iPhone
+ * Clock alarm wheel. Respects the device silent switch on iOS where the
+ * platform routes WebAudio through the ringer channel.
+ * Vibration: Android/Chrome navigator.vibrate. iOS Safari has NO
+ * Vibration API and Apple blocks per-number web haptics, so on iPhone
+ * the tick sound + visual band pulse carry the feedback; a future
+ * Capacitor build can swap buzz() for real Taptic with no UI change.
+ * Respects prefers-reduced-motion as a "calm UI" proxy for vibration. */
+
+let ctx: AudioContext | null = null;
+let unlocked = false;
+
+function audio(): AudioContext | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const AC = window.AudioContext
+      || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return null;
+    if (!ctx) ctx = new AC();
+    if (ctx.state === 'suspended') void ctx.resume();
+    return ctx;
+  } catch { return null; }
+}
+
+/** Call from any pointerdown/tap handler so later ticks can sound. */
+export function unlockTickSound(): void {
+  if (unlocked) { audio(); return; }
+  unlocked = true;
+  audio();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', unlockTickSound, { passive: true });
+  window.addEventListener('touchstart', unlockTickSound, { passive: true });
+}
+
+/** Short filtered click — the alarm-wheel detent tick. */
+function click(freq = 3200, gain = 0.06, dur = 0.018): void {
+  const ac = audio(); if (!ac || ac.state !== 'running') return;
+  try {
+    const t = ac.currentTime;
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    const bp = ac.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 6;
+    osc.type = 'square'; osc.frequency.value = freq;
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(bp); bp.connect(g); g.connect(ac.destination);
+    osc.start(t); osc.stop(t + dur + 0.005);
+  } catch { /* never let sound break a save */ }
+}
+
 function buzz(pattern: number | number[]): void {
   try {
     if (typeof navigator === 'undefined' || !('vibrate' in navigator)) return;
@@ -11,13 +62,24 @@ function buzz(pattern: number | number[]): void {
     navigator.vibrate(pattern);
   } catch { /* never let haptics break a save */ }
 }
-/** Tiny detent tick while a wheel/stepper moves (throttled). */
+
+let lastTick = 0;
+/** Detent tick while a wheel moves: sound + vibration (throttled). */
 export function hapticTick(): void {
   const now = Date.now();
-  if (now - lastTick < 40) return;
+  if (now - lastTick < 35) return;
   lastTick = now;
+  click(3400, 0.05, 0.015);
   buzz(6);
 }
-export function hapticSelect(): void { buzz(12); }
-export function hapticSuccess(): void { buzz([18, 40, 28]); }
-export function hapticWarning(): void { buzz([45, 60, 45]); }
+export function hapticSelect(): void { click(2600, 0.07, 0.02); buzz(12); }
+export function hapticSuccess(): void {
+  click(2100, 0.08, 0.03);
+  setTimeout(() => click(2900, 0.08, 0.04), 70);
+  buzz([18, 40, 28]);
+}
+export function hapticWarning(): void {
+  click(900, 0.09, 0.05);
+  setTimeout(() => click(900, 0.09, 0.05), 110);
+  buzz([45, 60, 45]);
+}

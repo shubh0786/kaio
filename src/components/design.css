@@ -1013,3 +1013,59 @@ html[data-design="new"]{--kaio-primary:#007aff;--kaio-primary-strong:#007aff;
 html[data-design="new"].dark{--kaio-primary:#0a84ff;--kaio-primary-strong:#0a84ff;
   --kaio-primary-soft:#2c2c2e;--kaio-primary-text:#0a84ff;--mock-grad:#0a84ff;
   --mock-grad-soft:#2c2c2e;--navy:#0a84ff;--navy-light:#0a84ff;--navy-bright:#0a84ff}
+
+/* ===== TRUE Apple-native layer (30 Dec 2026, Shubh: "apple native
+   looking app"). SF system font, iOS grouped background, solid inset
+   cards radius 12 hairline no shadow, glass ONLY on tab bar / Ask pill.
+   No rings, no banner, no gradients in content. ===== */
+html[data-design="new"] body{
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",system-ui,sans-serif!important;
+  letter-spacing:-0.01em;background:#f2f2f7!important;color:#000}
+html[data-design="new"].dark body{background:#000!important;color:#fff}
+html[data-design="new"]{--bg:#f2f2f7;--bg-content:#f2f2f7;--bg-alt:#e5e5ea;--bg-card:#fff;
+  --bg-sidebar:#f2f2f7;--bg-input:#e5e5ea;--bg-sheet:#fff;--bg-bar:rgba(249,249,249,.82);
+  --border:#c6c6c8;--divider:#c6c6c8;--text:#000;--text-secondary:#3c3c43;--text-muted:#6e6e73;
+  --text-faint:#8e8e93;--text-nav:#8e8e93;--text-nav-active:#007aff;
+  --shadow-card:none;--shadow-sheet:0 -12px 40px rgba(0,0,0,.18);
+  --fl-paper:#f2f2f7;--fl-surface:#fff}
+html[data-design="new"].dark{--bg:#000;--bg-content:#000;--bg-alt:#1c1c1e;--bg-card:#1c1c1e;
+  --bg-sidebar:#000;--bg-input:#1c1c1e;--bg-sheet:#1c1c1e;--bg-bar:rgba(28,28,30,.82);
+  --border:#38383a;--divider:#38383a;--text:#fff;--text-secondary:#ebebf5;--text-muted:#98989f;
+  --text-faint:#636366;--text-nav:#8e8e93;--text-nav-active:#0a84ff;
+  --fl-paper:#000;--fl-surface:#1c1c1e}
+html[data-design="new"] .fl-card,html[data-design="new"] .card{
+  border-radius:12px!important;box-shadow:none!important;
+  border:0.5px solid var(--border)!important;background:var(--bg-card)!important}
+html[data-design="new"] h1{letter-spacing:-0.022em}
+html[data-design="new"] .bottom-bar{
+  left:14px!important;right:14px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 10px)!important;
+  border-radius:999px!important;border:0.5px solid rgba(0,0,0,.08)!important;
+  background:rgba(249,249,249,.78)!important;backdrop-filter:blur(22px) saturate(1.7);
+  -webkit-backdrop-filter:blur(22px) saturate(1.7);
+  box-shadow:0 10px 34px rgba(0,0,0,.16)!important;overflow:hidden}
+html[data-design="new"].dark .bottom-bar{background:rgba(28,28,30,.78)!important;
+  border-color:rgba(255,255,255,.12)!important;box-shadow:0 10px 34px rgba(0,0,0,.5)!important}
+html[data-design="new"] .bottom-bar .bar-icon{background:transparent!important;border:0!important}
+html[data-design="new"] .ask-chat-fab{
+  background:rgba(255,255,255,.82)!important;color:#007aff!important;
+  backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);
+  border:0.5px solid rgba(0,0,0,.08)!important;box-shadow:0 8px 26px rgba(0,0,0,.16)!important}
+html[data-design="new"].dark .ask-chat-fab{background:rgba(44,44,46,.85)!important;color:#0a84ff!important;
+  border-color:rgba(255,255,255,.12)!important}
+html[data-design="new"] button{font-family:inherit}
+@media (min-width:768px){
+  html[data-design="new"] main{max-width:1180px;margin-inline:auto;width:100%}
+}
+html[data-design="new"] .motion-tab-item{color:#8e8e93!important}
+html[data-design="new"] .motion-tab-item[aria-current="page"]{color:#007aff!important}
+html[data-design="new"].dark .motion-tab-item[aria-current="page"]{color:#0a84ff!important}
+html[data-design="new"] .motion-tab-pill::before{background:#e5e5ea!important;border:0!important}
+html[data-design="new"].dark .motion-tab-pill::before{background:#2c2c2e!important}
+@media (max-width:767px){
+  html[data-design="new"] .ask-chat-fab{bottom:calc(env(safe-area-inset-bottom,0px) + 96px)!important}
+  html[data-design="new"] main{padding-bottom:110px!important}
+}
+@media (min-width:1280px){html[data-design="new"] .bottom-bar{display:none!important}}
+@media (min-width:768px) and (max-width:1279px){
+  html[data-design="new"] .bottom-bar{left:50%!important;right:auto!important;transform:translateX(-50%);
+    width:min(560px,calc(100vw - 48px))!important}}

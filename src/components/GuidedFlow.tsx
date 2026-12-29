@@ -584,6 +584,7 @@ export default function GuidedFlow({
       // until staff actually pick a reading.
       setExact(isNew ? '' : item.lastValue?.temperature ?? '');
       setPicked(null);
+      if (isNew) setTempSheet(true); // alarm wheel opens straight away
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentId, phase]);
@@ -1360,7 +1361,7 @@ export default function GuidedFlow({
                     What is the temperature?
                   </h2>
                   <p className="text-sm leading-snug mt-1" style={{ color: FL.muted }}>
-                    Tap the reading closest to the fridge display — it saves and moves to the next check automatically.
+                    Spin the wheel to the fridge display, like setting an alarm — it saves and moves to the next check.
                   </p>
                 </div>
 
