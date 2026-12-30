@@ -5,6 +5,7 @@ import { buildSetupConfig, saveSetupConfig } from './setupConfig';
 import { majesticUnits } from './chompTemplate';
 import { clearPinSession, pinSessionSignOff, type SignOff } from './pinAuth';
 import { managerPinState } from './staffMode';
+import { clearRoleSession, pinLoginEnabled } from './roles';
 import { chainAuditEntry, type AuditEntry } from './auditTrail';
 import { clearCurrentKaioEntries, listCurrentKaioEntries, physicalStorageKey } from './storageNamespace';
 
@@ -175,8 +176,10 @@ export function enterDemoMode(now = new Date()): void {
     throw new Error('The snapshot of your real data could not be verified, so demo mode was not started. Nothing was changed.');
   }
   clearKaioKeys();
-  // M5: a PIN session from the real venue must not carry into demo.
+  // M5: a PIN/role session from the real venue must not carry into demo
+  // (and must not still be live when real data is restored on exit).
   clearPinSession();
+  clearRoleSession();
   seedDemoVenue(now);
 }
 
@@ -211,6 +214,13 @@ export function exitDemoMode(): void {
   // M5: a PIN session opened in demo must not carry into the real venue
   // (restored PINs could make it valid again for a different dataset).
   clearPinSession();
+  // Re-lock on exit: demo runs ungated, so any role session still live
+  // here was never proven against the restored real PINs. If the real
+  // venue requires a PIN, the next screen is the PIN pad — exiting demo
+  // must never land straight in the manager experience. (With no PINs
+  // in the restored data there is nothing to lock; loadRoleSession
+  // already refuses a session then.)
+  if (pinLoginEnabled()) clearRoleSession();
 }
 
 // Record-list keys whose entries carry a `date` (yyyy-MM-dd) field.
@@ -369,7 +379,8 @@ export function fullReset(): void {
   if (hasDemoSnapshot()) {
     throw new Error('Full reset was not done: a snapshot of your real data is saved on this device (demo mode). The backup you downloaded contains the current demo data, not your real data. Exit demo first to restore your real data, then reset if you still want to. Nothing was changed.');
   }
-  // M5: no PIN session survives a full reset.
+  // M5: no PIN/role session survives a full reset.
   clearPinSession();
+  clearRoleSession();
   clearKaioKeys();
 }

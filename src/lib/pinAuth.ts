@@ -198,19 +198,46 @@ export async function verifyPinHash(
   return { ok, needsRehash: ok };
 }
 
+function isStaffPinRecord(p: unknown): p is StaffPin {
+  if (!p || typeof p !== 'object') return false;
+  const r = p as Partial<StaffPin>;
+  return typeof r.staffId === 'string' && !!r.staffId &&
+    typeof r.staffName === 'string' &&
+    typeof r.salt === 'string' && !!r.salt &&
+    typeof r.hash === 'string' && !!r.hash;
+}
+
 export function listStaffPins(): StaffPin[] {
   const raw = load<unknown>(PINS_KEY, []);
   if (!Array.isArray(raw)) return [];
   // Drop malformed entries so corrupt storage can never crash sign-off
   // or resurrect a half-written PIN record.
-  return raw.filter((p): p is StaffPin => {
-    if (!p || typeof p !== 'object') return false;
-    const r = p as Partial<StaffPin>;
-    return typeof r.staffId === 'string' && !!r.staffId &&
-      typeof r.staffName === 'string' &&
-      typeof r.salt === 'string' && !!r.salt &&
-      typeof r.hash === 'string' && !!r.hash;
-  });
+  return raw.filter(isStaffPinRecord);
+}
+
+/**
+ * Fail closed (like managerPinState 'unreadable'): staff-PIN storage
+ * that exists but cannot be read — corrupt JSON, wrong shape, a
+ * malformed entry, or storage throwing — is NOT "no PINs". Callers
+ * gating the app on PIN login must keep the gate up; otherwise
+ * corrupting one key would silently open the manager experience.
+ * Absent/empty/'[]' is genuinely no staff PINs.
+ */
+export function staffPinsUnreadable(): boolean {
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(PINS_KEY);
+  } catch {
+    return true;
+  }
+  if (raw === null || raw.trim() === '' || raw.trim() === 'null') return false;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return true;
+    return parsed.some((entry) => !isStaffPinRecord(entry));
+  } catch {
+    return true;
+  }
 }
 
 /** Ids on the current staff list (empty when no staff have been added). */

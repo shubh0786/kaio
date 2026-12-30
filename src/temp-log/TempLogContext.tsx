@@ -10,7 +10,8 @@ import { isDemoMode } from '../lib/storage';
 import { deleteWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
 import { getPinSession, pinSessionSignOff, pinsEnabled, unsignedSignOff, type SignOff } from '../lib/pinAuth';
-import { hasManagerPin, loadStaffMode } from '../lib/staffMode';
+import { hasManagerPin } from '../lib/staffMode';
+import { staffRestricted } from '../lib/roles';
 import {
   applyBulkUpdate, applyTempWrite, classifyTempWrite, exportSignatureLine,
   isIntermediateTempInput, localToday, parseTemperature, sanitizeTempImport,
@@ -118,14 +119,17 @@ export function TempLogProvider({ recorder, children }: Props) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addUnit = useCallback((name: string, min: number, max: number) => {
+    if (staffRestricted()) return; // unit setup is a manager edit
     setUnits(prev => [...prev, { id: Date.now().toString(), name, minTemp: min, maxTemp: max }]);
   }, [setUnits]);
 
   const updateUnit = useCallback((id: string, name: string, min: number, max: number) => {
+    if (staffRestricted()) return;
     setUnits(prev => prev.map(u => u.id === id ? { ...u, name, minTemp: min, maxTemp: max } : u));
   }, [setUnits]);
 
   const deleteUnit = useCallback((id: string) => {
+    if (staffRestricted()) return;
     const unitIndex = units.findIndex(u => u.id === id);
     if (unitIndex === -1) return;
     const unit = units[unitIndex];
@@ -333,7 +337,7 @@ export function TempLogProvider({ recorder, children }: Props) {
 
   const exportBackup = useCallback(() => {
     // H3: backup export is manager-only — never in staff mode.
-    if (loadStaffMode()) return;
+    if (staffRestricted()) return;
     const data = JSON.stringify({ units, records, notes, recorder, exportedAt: new Date().toISOString() }, null, 2);
     const blob = new Blob([data], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -351,7 +355,7 @@ export function TempLogProvider({ recorder, children }: Props) {
     // The modal verifies the PIN (with throttle feedback) before passing
     // managerPinVerified; with no manager PIN the modal's explicit
     // overwrite confirmation is the gate.
-    if (loadStaffMode()) return { ok: false, error: 'Backup restore is not available in staff mode.' };
+    if (staffRestricted()) return { ok: false, error: 'Backup restore is not available in staff mode.' };
     if (hasManagerPin() && !opts?.managerPinVerified) {
       return { ok: false, error: 'Manager PIN required to restore a backup.' };
     }
@@ -385,7 +389,7 @@ export function TempLogProvider({ recorder, children }: Props) {
   }, [units, recorder, setUnits, setRecords, setNotes]);
 
   const exportExcel = useCallback(async (fromDate: string, toDate: string) => {
-    if (loadStaffMode()) return; // H3: export is manager-only
+    if (staffRestricted()) return; // H3: export is manager-only
     const ExcelJS = (await import('exceljs')).default;
     const allDays = eachDayOfInterval({ start: parseISO(fromDate), end: parseISO(toDate) });
     if (allDays.length === 0) return;
@@ -534,7 +538,7 @@ export function TempLogProvider({ recorder, children }: Props) {
   }, [units, recorder, getTemp]);
 
   const exportPDF = useCallback(async (fromDate: string, toDate: string) => {
-    if (loadStaffMode()) return; // H3: export is manager-only
+    if (staffRestricted()) return; // H3: export is manager-only
     try {
       const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
         import('jspdf'),
@@ -717,7 +721,7 @@ export function TempLogProvider({ recorder, children }: Props) {
     opts: { reason: string; managerPinVerified?: boolean },
   ): TempActionResult => {
     // H4: bulk overwrite is manager-only, reasoned, capped and audited.
-    if (loadStaffMode()) return { ok: false, error: 'Bulk update is not available in staff mode.' };
+    if (staffRestricted()) return { ok: false, error: 'Bulk update is not available in staff mode.' };
     if (!opts?.reason?.trim()) return { ok: false, error: 'A reason is required for bulk update.' };
     if (hasManagerPin() && !opts.managerPinVerified) {
       return { ok: false, error: 'Manager PIN required for bulk update.' };

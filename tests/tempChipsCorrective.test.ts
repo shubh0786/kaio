@@ -95,13 +95,16 @@ test('just over the limit suggests door-left-open first', () => {
   const [first] = correctiveSuggestions(5.5, 0, 5);
   assert.equal(first.whatHappened, 'Door left open');
   assert.equal(first.actionTaken, 'Closed door and rechecked');
-  assert.equal(first.foodDiscarded, false);
+  // No unsafe defaults: risk/discarded/follow-up are staff's to answer.
+  assert.equal(first.foodAtRisk, null);
+  assert.equal(first.foodDiscarded, null);
+  assert.equal(first.followUpNeeded, null);
 });
 
 test('well over the limit puts moving stock first', () => {
   const [first] = correctiveSuggestions(9, 0, 5);
   assert.equal(first.actionTaken, 'Moved stock to another unit');
-  assert.equal(first.foodAtRisk, true);
+  assert.equal(first.foodAtRisk, null);
 });
 
 test('too cold suggests adjusting the unit, not door/stock bundles', () => {
@@ -124,10 +127,10 @@ test('every suggestion is a complete, valid detailed-form draft', () => {
   for (const s of all) {
     assert.ok(WHAT_OPTIONS.includes(s.whatHappened), s.label);
     assert.ok(ACTION_OPTIONS.includes(s.actionTaken), s.label);
-    assert.equal(typeof s.foodAtRisk, 'boolean');
-    assert.equal(typeof s.foodDiscarded, 'boolean');
-    assert.equal(s.followUpNeeded, true);
-    if (s.foodDiscarded) assert.equal(s.foodAtRisk, true, 'discarded implies at risk');
+    // Bundles never pre-answer food risk / discarded / follow-up.
+    assert.equal(s.foodAtRisk, null, s.label);
+    assert.equal(s.foodDiscarded, null, s.label);
+    assert.equal(s.followUpNeeded, null, s.label);
   }
 });
 
@@ -159,6 +162,10 @@ test('same-as-previous copies the latest same-module action, not itself', () => 
   assert.match(prev.label, /Called technician/);
   // Who handled it is not part of the copied draft.
   assert.ok(!('handledBy' in prev.draft));
+  // Last time's food-risk answer is not copied either.
+  assert.equal(prev.draft.foodAtRisk, null);
+  assert.equal(prev.draft.foodDiscarded, null);
+  assert.equal(prev.draft.followUpNeeded, null);
 });
 
 test('same-as-previous prefers same module, falls back to any, null when none', () => {

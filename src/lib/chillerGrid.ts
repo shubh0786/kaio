@@ -25,9 +25,24 @@ export interface GridEntry {
   temperature: number;
 }
 
+export interface GridDuplicate {
+  unit: Unit;
+  /** Temperature that was attempted but NOT recorded. */
+  temperature: number;
+  /** Temperature already on record for this unit/date, left untouched. */
+  existingTemperature: string;
+}
+
 export interface GridSaveResult {
   saved: GridEntry[];
   failed: GridEntry[];
+  /**
+   * Entries refused because the unit already has a temperature recorded
+   * for this date (or appeared twice in one batch). The existing record
+   * is never overwritten and no audit entry is written for a duplicate:
+   * re-recording an already-logged unit would fabricate a second reading.
+   */
+  duplicates: GridDuplicate[];
   /**
    * False when the temperature records themselves could not be written.
    * Then `saved`/`failed` are empty, no audit entries were appended, and
@@ -47,7 +62,9 @@ export interface GridSaveResult {
  * Save one record per filled unit. Out-of-range units are still recorded
  * (with a pending corrective note) and returned in `failed` so the caller
  * MUST route them through the corrective-action flow — never silently.
- * Re-saving a unit already recorded today appends an audit-trail edit entry.
+ * A unit already recorded for this date is refused as a duplicate (see
+ * `duplicates`): the first reading stands, corrections go through the
+ * records edit path with its own audit trail, never a silent re-record.
  *
  * Write order (M14): records first, audit second, both results checked.
  * The trail must never claim a record that was not persisted; if the
@@ -57,12 +74,17 @@ export function saveGridEntries(entries: GridEntry[], date: string, signOff: Sig
   const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
   const saved: GridEntry[] = [];
   const failed: GridEntry[] = [];
+  const duplicates: GridDuplicate[] = [];
   const auditDetails: { refId: string; action: 'create' | 'edit'; detail: string }[] = [];
   let next = [...records];
 
   for (const entry of entries) {
-    const ok = isInRange(entry.temperature, entry.unit);
     const existing = next.find((r) => r.unitId === entry.unit.id && r.date === date);
+    if (existing && existing.temperature) {
+      duplicates.push({ unit: entry.unit, temperature: entry.temperature, existingTemperature: existing.temperature });
+      continue;
+    }
+    const ok = isInRange(entry.temperature, entry.unit);
     const rec: TemperatureRecord = {
       unitId: entry.unit.id,
       date,
@@ -76,15 +98,15 @@ export function saveGridEntries(entries: GridEntry[], date: string, signOff: Sig
     auditDetails.push({
       refId: `${entry.unit.id}-${date}`,
       action: existing ? 'edit' : 'create',
-      detail: existing
-        ? `${entry.unit.name}: ${existing.temperature}°C → ${entry.temperature}°C (chiller grid)`
-        : `${entry.unit.name}: ${entry.temperature}°C recorded (chiller grid)${ok ? '' : ' — out of range'}`,
+      detail: `${entry.unit.name}: ${entry.temperature}°C recorded (chiller grid)${ok ? '' : ' — out of range'}`,
     });
     (ok ? saved : failed).push(entry);
   }
 
-  if (!entries.length) {
-    return { saved, failed, persisted: true, auditPersisted: true, auditEvicted: 0 };
+  if (!saved.length && !failed.length) {
+    // Nothing new to write (no entries, or every entry was a duplicate):
+    // do not rewrite records or audit a reading that was not taken.
+    return { saved, failed, duplicates, persisted: true, auditPersisted: true, auditEvicted: 0 };
   }
 
   if (!save(STORAGE_KEYS.tempRecords, next)) {
@@ -93,7 +115,7 @@ export function saveGridEntries(entries: GridEntry[], date: string, signOff: Sig
       'Free up space on this device, then enter them again.',
       { duration: 8000 },
     );
-    return { saved: [], failed: [], persisted: false, auditPersisted: false, auditEvicted: 0 };
+    return { saved: [], failed: [], duplicates, persisted: false, auditPersisted: false, auditEvicted: 0 };
   }
 
   let auditPersisted = true;
@@ -103,5 +125,5 @@ export function saveGridEntries(entries: GridEntry[], date: string, signOff: Sig
     if (!result.saved) auditPersisted = false;
     auditEvicted += result.evicted;
   }
-  return { saved, failed, persisted: true, auditPersisted, auditEvicted };
+  return { saved, failed, duplicates, persisted: true, auditPersisted, auditEvicted };
 }

@@ -29,7 +29,7 @@ const SHOTS: Record<string, { src: string; alt: string; ar?: string }> = {
   cleaning: { src: shotCleaning, alt: 'Kaio cleaning schedule, 8 of 8 areas done', ar: '540/1169' },
   diary: { src: shotDiary, alt: 'Kaio daily diary opening checks ticked', ar: '540/1169' },
   ask: { src: shotAsk, alt: 'Ask Kaio answering a nut allergen question', ar: '540/1169' },
-  verifier: { src: shotVerify, alt: 'Kaio verifier readiness score 98', ar: '540/1169' },
+  verifier: { src: shotVerify, alt: 'Kaio verifier readiness score 33, not ready yet, with a fix list', ar: '540/1169' },
   pin: { src: shotPin, alt: 'Kaio PIN sign-in for guided checks', ar: '540/1169' },
   corrective: { src: shotCorrective, alt: 'Kaio corrective action: prep fridge outside safe range, quick-fill fixes', ar: '540/1169' },
   training: { src: shotTraining, alt: 'Kaio staff training quizzes', ar: '540/585' },
@@ -207,7 +207,7 @@ const CSS = `
 .as-pill{border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800}
 .as-ok{background:#dcfce7;color:#166534}.as-due{background:#fef3c7;color:#92400e}.as-bad{background:#fee2e2;color:#991b1b}
 .as-btn{background:var(--teal);color:#fff;border-radius:12px;padding:12px;text-align:center;font-weight:800}
-.as-ring{width:118px;height:118px;border-radius:50%;background:conic-gradient(#16a34a 0 84%,#e5e7eb 84% 100%);display:grid;place-items:center;margin:6px auto;animation:blring 2.4s ease-in-out infinite}
+.as-ring{width:118px;height:118px;border-radius:50%;background:conic-gradient(#16a34a 0 33%,#e5e7eb 33% 100%);display:grid;place-items:center;margin:6px auto;animation:blring 2.4s ease-in-out infinite}
 @keyframes blring{0%,100%{scale:1}50%{scale:1.05}}
 .as-ring i{width:92px;height:92px;background:#fff;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:30px;font-weight:900;color:#14532d}
 .as-check{width:26px;height:26px;flex:none}
@@ -474,7 +474,7 @@ const SCREENS: Record<string, ReactNode> = {
   today: (<><div className="as-card"><div className="as-row"><b>Opening checks</b><span className="as-pill as-due">2 due</span></div><p style={{ margin: '8px 0' }}>Guided, one check at a time.</p><div className="as-btn">Start shift</div></div>
     <div className="as-card as-row"><Check /><span style={{ flex: 1 }}>Handwash &amp; sanitiser</span><b>7:02am</b></div>
     <div className="as-card as-row"><Check /><span style={{ flex: 1 }}>Milk fridge 3.2°C</span><b>7:04am</b></div>
-    <Row l="Verifier readiness" r="84%" /></>),
+    <Row l="Verifier readiness" r="33 · fix list" /></>),
   temps: (<div className="as-grid">
     {[['Milk fridge', '3.2°C', 'as-ok', 'In range'], ['Food fridge', '4.1°C', 'as-ok', 'In range'], ['Freezer', '−18.4°C', 'as-ok', 'In range'], ['Cabinet', '6.8°C', 'as-due', 'Check again']].map(([n, t, p, s]) => (
       <div className="as-card" key={n}><div>{n}</div><div className="as-temp">{t}</div><span className={`as-pill ${p}`}>{s}</span></div>))}
@@ -492,8 +492,8 @@ const SCREENS: Record<string, ReactNode> = {
     <Row l="Sickness log" r="Nobody away" /><Row l="Complaints" r="None today" /></>),
   ask: (<><div className="as-card"><b>Ask Kaio</b><p style={{ margin: '8px 0' }}>“Does the satay wrap contain nuts?”</p>
     <p style={{ margin: 0 }}><b>Yes — peanut in the sauce.</b> Approved by manager. For severe allergy, check with kitchen.</p></div>
-    <Row l="Customer QR menu" r="Signed link" /><Row l="Allergen matrix" r="62 items" /></>),
-  verifier: (<><div className="as-ring"><i>84%</i></div><div style={{ textAlign: 'center', fontWeight: 800 }}>Verifier readiness</div>
+    <Row l="Customer QR menu" r="Signed link" /><Row l="Allergen matrix" r="2 approved in demo" /></>),
+  verifier: (<><div className="as-ring"><i>33</i></div><div style={{ textAlign: 'center', fontWeight: 800 }}>Verifier readiness</div>
     <Row l="Share link / QR" r="Self-reported" pill="as-due" /><Row l="Verification pack PDF" r="Ready" />
     <div className="as-card">Fix list: 2 cleaning gaps, 1 expiring certificate.</div></>),
   training: (<><Row l="Food safety basics quiz" r="Passed" /><Row l="Allergen awareness" r="Passed" />
@@ -516,12 +516,12 @@ const FEATURES: { tag: string; title: string; problem: string; body: string; poi
   { tag: 'Cleaning', problem: '“I thought you did it.” Cleaning falls between shifts and verifiers find the gaps.', title: 'Cleaning schedule that keeps itself', body: 'Daily, weekly and monthly tasks generated for your café, ticked off as you go.', points: ['Due / overdue at a glance', 'Undo for accidental deletes', 'Audit entry on every change'], screen: 'cleaning' },
   { tag: 'Corrective actions', problem: 'A fridge runs warm, food moves — but nothing is written down, so it looks like nothing happened.', title: 'When something’s wrong, prove you fixed it', body: 'Out-of-range temp? Kaio prompts the action, the recheck and the sign-off — the exact chain a verifier wants to see.', points: ['Action + recheck workflow', 'PIN-signed, time-stamped', 'Linked to the original reading'], screen: 'corrective' },
   { tag: 'Daily diary', problem: 'Notebooks get lost, pages go missing, and the day’s story vanishes before verification.', title: 'The day, written down', body: 'Diary notes, sickness log and complaints in one place — no more hunting through notebooks.', points: ['Diary, sickness, complaints, incidents', 'Searchable history', 'Included in the verifier pack'], screen: 'diary' },
-  { tag: 'Ask Kaio · Allergens', problem: 'Staff guess on allergens under pressure. One wrong answer can seriously harm a customer.', title: 'Allergen answers staff can trust', body: 'Owner-approved allergen profiles power Ask Kaio for staff and a signed customer QR menu. Severe allergy? Kaio always says check with the kitchen.', points: ['Allergen register + matrix', 'Signed QR — tampering is blocked', 'Never guarantees allergen-free'], screen: 'ask' },
+  { tag: 'Ask Kaio · Allergens', problem: 'Staff guess on allergens under pressure. One wrong answer can seriously harm a customer.', title: 'Allergen answers staff can trust', body: 'Owner-approved allergen profiles power Ask Kaio for staff and a signed customer QR menu. Severe allergy? Kaio always says check with the kitchen.', points: ['Allergen register + matrix', 'Signed QR — tamper-evident: altered links fail verification', 'Never guarantees allergen-free'], screen: 'ask' },
   { tag: 'Verifier ready', problem: 'Verification day arrives and records are scattered across paper, phones and memory.', title: 'Walk into verification day calm', body: 'A live readiness score with a fix list, a share link/QR for your verifier, and a full verification pack PDF.', points: ['Score + fix list, always current', 'Signed share link, labelled self-reported', 'Full-detail pack export'], screen: 'verifier' },
   { tag: 'Training', problem: 'Training happens verbally, records don’t exist, certificates quietly expire.', title: 'Staff training that sticks', body: 'Short quizzes and a Work Ready badge, with per-person records for your food control plan.', points: ['Food safety + allergen quizzes', 'Work Ready badge', 'Expiry alerts for certificates'], screen: 'training' },
   { tag: 'PIN & audit', problem: 'Shared logins and unsigned sheets — nobody is accountable for any check.', title: 'Every sign-off has a name on it', body: 'Personal PINs, lockouts after wrong tries, and an audit trail of who did what, when. Deleted staff lose their PIN instantly.', points: ['Named sign-offs, session lock', 'Tamper-evident audit trail', 'Manager-gated backup & restore'], screen: 'pin' },
   { tag: 'Alerts & closed days', problem: 'Certificates expire, stock passes use-by, closed days look like missed checks.', title: 'Nothing quietly expires', body: 'Certificate, training and use-by alerts before they bite — and closed days never count as missed checks.', points: ['Expiry alerts', 'Closed-day handling', 'Retroactive closures need a reason'], screen: 'alerts' },
-  { tag: 'Offline-first', problem: 'Cloud apps die with the café Wi-Fi — and charge monthly before you’ve proven value.', title: 'Free, offline, on your phone', body: 'Kaio installs as an app and works with no signal. Your records live on your device, with PIN-gated backup you control.', points: ['No account, no credit card to pilot', 'Offline PWA', 'Backup / restore with preview'], screen: 'offline' },
+  { tag: 'Offline-first', problem: 'Cloud apps die with the café Wi-Fi — and charge monthly before you’ve proven value.', title: 'Free, offline, on your phone', body: 'Kaio installs as an app and works with no signal. Your records live only on this device until you export a backup — that device holds the sole copy, so back up off-device regularly to meet the 4-year record-keeping duty.', points: ['No account, no credit card to pilot', 'Offline PWA', 'Sole copy on device — export backups off-device'], screen: 'offline' },
   { tag: 'Setup', problem: 'Food safety software takes weekends to configure, so it never gets finished.', title: 'Set up in minutes, not weekends', body: 'Pick your café type, add your fridges, and Kaio generates the checks your food control plan needs.', points: ['Setup wizard', 'Templates for café, bakery, takeaway', 'Menu import for allergens'], screen: 'setup' },
 ];
 
@@ -663,7 +663,7 @@ function FeatureMiniNav() {
   }, []);
   return (
     <nav className="bl-mininav" aria-label="Feature themes">
-      <span aria-live="polite">{String(feat).padStart(2, '0')} / 13</span>
+      <span aria-live="polite">{String(feat).padStart(2, '0')} / {FEATURES.length}</span>
       {themes.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={active === id}>{label}</a>)}
     </nav>
   );
@@ -795,14 +795,14 @@ export default function BetaLanding({ onEnterApp }: { onEnterApp: () => void }) 
           <div className="bl-hero-cta">
             <button className="bl-btn" onClick={onEnterApp}>Start free pilot</button>
           </div>
-          <p className="bl-trustline">Pilot records stay on your device · screenshots below use labelled demo café data · <a href="mailto:hello@kaio.app?subject=Kaio%20privacy">privacy questions</a></p><div className="bl-ticks"><span>✓ NZ$0 pilot</span><span>✓ Works offline</span><span>✓ PIN sign-off</span><span>✓ Verifier pack</span></div>
+          <p className="bl-trustline">Pilot records stay on your device — the sole copy until you export a backup off-device · screenshots below use labelled demo café data · this page loads the Inter font from Google Fonts (your IP address and browser details go to Google; your records do not) · <a href="mailto:hello@kaio.app?subject=Kaio%20privacy">privacy questions</a></p><div className="bl-ticks"><span>✓ NZ$0 pilot</span><span>✓ Works offline</span><span>✓ PIN sign-off</span><span>✓ Verifier pack</span></div>
         </div>
         <div className="bl-stage" ref={stage} onMouseMove={tilt} onMouseLeave={() => { mouse.current = { x: 0, y: 0 }; dispatchEvent(new Event('scroll')); }}>
           <div ref={phoneWrap} style={{ transformStyle: 'preserve-3d', willChange: 'transform' }}>
             <ShotPhone shot={SHOTS.today} eager />
           </div>
           <div className="bl-float f1" data-plx="0.16" style={{ left: '-1%', top: 26 }}><div className="bl-float-in">🧊 Milk fridge <b>3.1°C</b> · in range</div></div>
-          <div className="bl-float f2" data-plx="-0.14" style={{ right: '-1%', top: 150 }}><div className="bl-float-in" style={{ animationDelay: '1.1s' }}>Verifier score <b><Odometer value={98} suffix="%" /></b></div></div>
+          <div className="bl-float f2" data-plx="-0.14" style={{ right: '-1%', top: 150 }}><div className="bl-float-in" style={{ animationDelay: '1.1s' }}>Verifier readiness <b>score + fix list</b></div></div>
           <div className="bl-float f3" data-plx="0.22" style={{ left: '-3%', bottom: 6 }}><div className="bl-float-in" style={{ animationDelay: '2s' }}>📦 Bidfood delivery · check temps</div></div>
           <div className="bl-float f4" data-plx="-0.2" style={{ right: '-2%', bottom: 86 }}><div className="bl-float-in" style={{ animationDelay: '.6s' }}>✓ Opening checks <b>done 7:04am</b></div></div>
         </div>
@@ -834,10 +834,10 @@ export default function BetaLanding({ onEnterApp }: { onEnterApp: () => void }) 
 
       <section className="bl-stats" aria-label="Kaio at a glance">
         <div className="bl-ghostword" data-plxx="0.4" style={{ top: -18, left: '-2%', WebkitTextStrokeColor: 'rgba(163,230,53,.35)' }} aria-hidden>AT A GLANCE</div>
-        <div className="bl-stat bl-reveal rv-z"><b><Odometer value={98} suffix="%" /></b><span>verifier readiness in the demo café below</span></div>
-        <div className="bl-stat bl-reveal rv-z" style={{ ['--d' as string]: '.12s' }}><b><Odometer value={13} /></b><span>features, problem → solution below</span></div>
+        <div className="bl-stat bl-reveal rv-z"><b><Odometer value={4} suffix=" yrs" /></b><span>you must keep records — Kaio alone does not guarantee retention; export backups off-device</span></div>
+        <div className="bl-stat bl-reveal rv-z" style={{ ['--d' as string]: '.12s' }}><b><Odometer value={FEATURES.length} /></b><span>features, problem → solution below</span></div>
         <div className="bl-stat bl-reveal rv-z" style={{ ['--d' as string]: '.24s' }}><b>NZ$<Odometer value={0} /></b><span>to pilot — no card, no account</span></div>
-        <div className="bl-stat bl-reveal rv-z" style={{ ['--d' as string]: '.36s' }}><b><Odometer value={62} /></b><span>menu items in the allergen matrix</span></div>
+        <div className="bl-stat bl-reveal rv-z" style={{ ['--d' as string]: '.36s' }}><b><Odometer value={1} /></b><span>device holds the only copy until you export a backup — a lost phone or cleared browser can lose records</span></div>
       </section>
 
       <section className="bl-sec bl-reveal rv" id="features">
@@ -857,7 +857,7 @@ export default function BetaLanding({ onEnterApp }: { onEnterApp: () => void }) 
         <section key={f.tag} data-feat={i + 1} className={`bl-feat${i % 2 ? ' flip' : ''}${i >= 6 && i < 8 || i >= 10 ? ' group-alt' : ''}`}>
           <div className="bl-ghostword" data-plxx={i % 2 ? '-0.42' : '0.42'} style={{ top: 10, [i % 2 ? 'right' : 'left']: '-4%', fontSize: 'clamp(64px,11vw,150px)' }} aria-hidden>{f.tag.split(' ')[0].toUpperCase()}</div>
           <div className={`bl-copy bl-reveal ${i % 2 ? 'rv-r' : 'rv-l'}`}>
-            <span className="bl-feat-num">{String(i+1).padStart(2,'0')} / 13</span><span className="bl-tag">{f.tag}</span>
+            <span className="bl-feat-num">{String(i+1).padStart(2,'0')} / {FEATURES.length}</span><span className="bl-tag">{f.tag}</span>
             <h3>{f.title}</h3>
             <div className="bl-prob"><b>The problem</b><p>{f.problem}</p></div>
             <div className="bl-sol"><b>The Kaio solution</b><p style={{ fontSize: 17 }}>{f.body}</p></div>
@@ -897,7 +897,7 @@ export default function BetaLanding({ onEnterApp }: { onEnterApp: () => void }) 
         <h2>Free to pilot. <span className="u">Honest about what’s next.</span></h2>
         <div className="bl-price">
           <div className="bl-card bl-reveal rv-l"><h3>Pilot</h3><div className="bl-big"><span className="bl-price-unit">NZ$<Odometer value={0} /></span></div>
-            <ul><li>Full on-device app, all 13 features</li><li>Works offline, no account</li><li>No credit card</li><li>Backup you control</li></ul>
+            <ul><li>Full on-device app, all {FEATURES.length} features</li><li>Works offline, no account</li><li>No credit card</li><li>Manual backup you control — sole copy stays on device until you export it off-device</li></ul>
             <button className="bl-btn" onClick={onEnterApp}>Start free pilot</button></div>
           <div className="bl-card bl-reveal rv-r"><span className="bl-tag soon">Planned</span><h3>Kaio Pro</h3><div className="bl-big"><span className="bl-price-unit">NZ$<Odometer value={39} /><small style={{ fontSize: 18 }}>/month</small></span></div>
             <ul><li>Cloud sync &amp; accounts (planned)</li><li>Hosted verifier &amp; menu links (planned)</li><li>Multi-device records (planned)</li><li>Not available yet — pilot stays free</li></ul>
@@ -915,7 +915,7 @@ export default function BetaLanding({ onEnterApp }: { onEnterApp: () => void }) 
       <footer className="bl-foot">
         <img src={dark ? KAIO_WEBSITE_LOGO_DARK : KAIO_WEBSITE_LOGO} alt="Kaio" style={{ height: 34 }} />
         <div className="bl-foot-links"><a href="mailto:hello@kaio.app">Contact</a><a href="mailto:hello@kaio.app?subject=Kaio%20privacy%20draft">Privacy (draft — ask us)</a><a href="mailto:hello@kaio.app?subject=Kaio%20pilot%20terms%20draft">Pilot terms (draft — ask us)</a></div>
-        <p style={{ maxWidth: 640 }}>Kaio helps cafés run their food control plan. It is not affiliated with or approved by MPI, and allergen answers never guarantee a dish is allergen-free — always check with the kitchen for severe allergies.</p>
+        <p style={{ maxWidth: 640 }}>Records must be kept for at least 4 years, and on the pilot this device holds the sole copy until you export a backup off-device — Kaio does not guarantee retention if the phone is lost or browser storage is cleared. This page loads the Inter font from Google Fonts, so your IP address and browser details are sent to Google; your food-safety records are not. Kaio helps cafés run their food control plan. It is not affiliated with or approved by MPI, and allergen answers never guarantee a dish is allergen-free — always check with the kitchen for severe allergies.</p>
       </footer>
     </div>
   );

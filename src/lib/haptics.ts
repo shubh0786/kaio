@@ -20,6 +20,7 @@ function audio(): AudioContext | null {
       || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;
     if (!ctx) ctx = new AC();
+    try { (navigator as unknown as { audioSession?: { type: string } }).audioSession && ((navigator as unknown as { audioSession: { type: string } }).audioSession.type = 'playback'); } catch { /* ignore */ }
     if (ctx.state === 'suspended') void ctx.resume();
     return ctx;
   } catch { return null; }
@@ -54,9 +55,29 @@ function click(freq = 3200, gain = 0.06, dur = 0.018): void {
   } catch { /* never let sound break a save */ }
 }
 
+let switchEl: HTMLLabelElement | null = null;
+/* iOS Safari has no Vibration API, but toggling a native switch input
+ * fires the system haptic (iOS 17.4+). Best-effort web haptic. */
+function iosSwitchHaptic(): void {
+  try {
+    if (typeof document === 'undefined') return;
+    if (!switchEl) {
+      switchEl = document.createElement('label');
+      switchEl.setAttribute('aria-hidden', 'true');
+      switchEl.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.setAttribute('switch', '');
+      switchEl.appendChild(input);
+      document.body.appendChild(switchEl);
+    }
+    switchEl.click();
+  } catch { /* no-op */ }
+}
+
 function buzz(pattern: number | number[]): void {
   try {
-    if (typeof navigator === 'undefined' || !('vibrate' in navigator)) return;
+    if (typeof navigator === 'undefined' || !('vibrate' in navigator)) { iosSwitchHaptic(); return; }
     if (typeof window !== 'undefined' &&
         window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     navigator.vibrate(pattern);
@@ -69,7 +90,7 @@ export function hapticTick(): void {
   const now = Date.now();
   if (now - lastTick < 35) return;
   lastTick = now;
-  click(3400, 0.05, 0.015);
+  click(3400, 0.09, 0.015);
   buzz(6);
 }
 export function hapticSelect(): void { click(2600, 0.07, 0.02); buzz(12); }

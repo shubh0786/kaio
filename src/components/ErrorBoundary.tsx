@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { BACKUP_PIN_EXCLUSION_NOTE, gatherBackupData } from '../lib/backup';
-import { loadStaffMode } from '../lib/staffMode';
+import { staffRestricted } from '../lib/roles';
 import { KAIO_SCHEMA_VERSION, saveStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 
@@ -65,8 +65,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
     if (!this.state.error) return this.props.children;
     // Backup download is a manager action: in staff mode the recovery
     // screen offers reload only (the backup itself never contains PINs).
-    let staffMode = false;
-    try { staffMode = loadStaffMode(); } catch { staffMode = false; }
+    let staffMode = true; // fail closed: backup is manager-only
+    try { staffMode = staffRestricted(); } catch { staffMode = true; }
 
     return (
       <main

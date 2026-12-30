@@ -27,7 +27,12 @@ const LEGACY_TEST_ROLE_PINS_KEY = 'kaio-test-role-pins-v1';
 const STAFF_VIEWS = new Set([
   'staff-home', 'guided', 'quick-temp', 'chiller-grid', 'checks',
   'temps', 'diary', 'cleaning', 'cooking', 'cooling', 'daily-records',
-  'complaints', 'incidents', 'staff', 'ask',
+  'incidents', 'ask',
+  // Deliberately NOT staff views: 'complaints' (customer names/details)
+  // and 'staff' (staff list + contact details, sickness log, training
+  // matrix, manager tick, add/delete staff) are manager-only. Staff
+  // reporting a complaint or sickness goes through the manager, who
+  // records it — staff never browse or delete those records.
 ]);
 
 export function canAccessStaffView(view: string): boolean {
@@ -60,7 +65,7 @@ export function saveStaffMode(on: boolean): boolean {
 }
 
 /* ---- optional manager PIN to exit staff mode ---- */
-interface ManagerPin { salt: string; hash: string }
+interface ManagerPin { salt: string; hash: string; updatedAt?: string }
 
 /**
  * M5: "no manager PIN" and "manager PIN present but unreadable" are
@@ -101,6 +106,16 @@ export function hasManagerPin(): boolean {
   return managerPinState() !== 'unset';
 }
 
+/** When the manager PIN was last set/changed (ms epoch), or null for a
+ *  legacy record without a stamp. Role-session revalidation uses this
+ *  to end a manager session opened with a since-changed PIN. */
+export function managerPinUpdatedAt(): number | null {
+  const pin = loadManagerPin();
+  if (!pin?.updatedAt) return null;
+  const t = Date.parse(pin.updatedAt);
+  return Number.isFinite(t) ? t : null;
+}
+
 /**
  * Set/change the manager PIN. False = not set: invalid, weak (L13), or
  * the write failed (M5, e.g. storage full) — callers must surface that
@@ -113,7 +128,7 @@ export async function setManagerPin(pin: string): Promise<boolean> {
   // duplicate any staff PIN (and vice versa — see PinSettings).
   if (await pinUsedByOther(pin)) return false;
   const { salt, hash } = await createPinHash(pin);
-  if (!save(STORAGE_KEYS.managerPin, { salt, hash })) return false;
+  if (!save(STORAGE_KEYS.managerPin, { salt, hash, updatedAt: new Date().toISOString() })) return false;
   resetPinThrottle(MANAGER_PIN_SCOPE); // fresh PIN, fresh attempt count
   return true;
 }
@@ -164,7 +179,9 @@ export async function verifyManagerPin(
         const fresh = await createPinHash(pin);
         const current = loadManagerPin();
         if (current && current.salt === entry.salt && current.hash === entry.hash) {
-          save(STORAGE_KEYS.managerPin, fresh);
+          // Same PIN, stronger hash: keep updatedAt so a live manager
+          // session is not invalidated by the upgrade.
+          save(STORAGE_KEYS.managerPin, { ...fresh, updatedAt: entry.updatedAt });
         }
       } catch { /* keep the legacy hash; verification already succeeded */ }
     }

@@ -12,6 +12,7 @@ import {
   type BackupPreview,
 } from '../lib/backup';
 import { hasManagerPin, loadStaffMode, verifyManagerPin } from '../lib/staffMode';
+import { staffRestricted } from '../lib/roles';
 import { MANAGER_PIN_SCOPE, getPinLockoutRemainingMs, pinLockoutMessage } from '../lib/pinAuth';
 import { isDemoVenueActive } from '../lib/demoMode';
 import { toast } from '../lib/toast';
@@ -186,7 +187,7 @@ export default function GlobalExport({ recorder, onClose }: { recorder: string; 
 
   // Defence in depth: App never opens this in staff mode, but if it is
   // ever mounted there, backup/restore stay manager-only.
-  if (loadStaffMode()) {
+  if (staffRestricted()) {
     return (
       <div className="fixed inset-0 flex items-end md:items-center justify-center z-50 no-print"
         style={{ background: 'var(--overlay)', backdropFilter: 'blur(16px)', animation: 'fadeIn 0.2s ease' }}

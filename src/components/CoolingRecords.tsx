@@ -11,6 +11,7 @@ import { deleteListItemWithUndo, deleteWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
 import { unsignedSignOff } from '../lib/pinAuth';
 import { useSheetA11y } from './useSheetA11y';
+import { staffRestricted } from '../lib/roles';
 
 interface CoolingAttempt {
   date: string;
@@ -101,6 +102,7 @@ function DetailRow({ label, value, icon }: { label: string; value: string; icon?
 }
 
 export default function CoolingRecords({ recorder }: { recorder: string }) {
+  const restricted = staffRestricted(); // manager edits (delete) hidden/refused for staff
   const [methods, setMethods] = useState<CoolingMethod[]>(() => load(METHODS_KEY, []));
   const [checks, setChecks] = useState<WeeklyCoolingCheck[]>(() => load(CHECKS_KEY, []));
   const [activeTab, setActiveTab] = useState<'prove' | 'weekly'>('prove');
@@ -129,6 +131,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
   };
 
   const deleteDish = (id: string) => {
+    if (staffRestricted()) return;
     // Weekly checks for the dish are left as-is (existing orphan
     // behaviour); only the dish snapshot is restored on undo.
     deleteListItemWithUndo({
@@ -161,6 +164,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
   };
 
   const deleteAttempt = (dishId: string, idx: number) => {
+    if (staffRestricted()) return;
     // Snapshot the whole dish so undo also restores provenDate, which
     // deleting an attempt may have cleared.
     const dish = load<CoolingMethod[]>(METHODS_KEY, []).find(m => m.id === dishId);
@@ -201,6 +205,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
   };
 
   const deleteCheck = (id: string) => {
+    if (staffRestricted()) return;
     const check = checks.find(c => c.id === id);
     const dishName = check ? methods.find(m => m.id === check.dishId)?.dishName : undefined;
     deleteListItemWithUndo({
@@ -405,11 +410,13 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
                           <div key={idx} className="rounded-xl p-3 space-y-1" style={{ background: 'var(--bg-alt)' }}>
                             <div className="flex items-center justify-between mb-1">
                               <span className="text-xs font-bold" style={{ color: 'var(--navy)' }}>Attempt {idx + 1} — {a.date}</span>
-                              <button type="button" onClick={() => deleteAttempt(m.id, idx)}
+                              {!restricted && (
+<button type="button" onClick={() => deleteAttempt(m.id, idx)}
                                 className="w-8 h-8 flex items-center justify-center rounded-lg text-red-400 hover-danger"
                                 aria-label="Delete attempt">
                                 <Trash2 size={14} />
                               </button>
+)}
                             </div>
                             <div className="flex items-center gap-1 text-xs" style={{ color: 'var(--text-muted)' }}>
                               <span className="font-medium" style={{ color: 'var(--text)' }}>{a.startTemp}°C</span>
@@ -432,10 +439,12 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
                           className="flex-1 min-h-[44px] px-4 rounded-xl btn-outline flex items-center justify-center gap-2 text-sm font-medium">
                           <Plus size={14} /> Record Attempt
                         </button>
-                        <button type="button" onClick={() => deleteDish(m.id)}
+                        {!restricted && (
+<button type="button" onClick={() => deleteDish(m.id)}
                           className="min-h-[44px] px-4 rounded-xl text-red-500 hover-danger flex items-center justify-center gap-2 text-sm font-medium">
                           <Trash2 size={14} /> Delete
                         </button>
+)}
                       </div>
                     </div>
                   )}
@@ -480,11 +489,13 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
                     <span className={`text-xs font-bold px-2 py-1 rounded-full ${c.passed ? 'badge-success' : 'badge-danger'}`}>
                       {c.passed ? 'Pass' : 'Fail'}
                     </span>
-                    <button type="button" onClick={() => deleteCheck(c.id)}
+                    {!restricted && (
+<button type="button" onClick={() => deleteCheck(c.id)}
                       className="w-9 h-9 flex items-center justify-center rounded-xl text-red-400 hover-danger"
                       aria-label="Delete check">
                       <Trash2 size={16} />
                     </button>
+)}
                   </div>
                 </div>
                 {(c.recorder || c.notes) && (

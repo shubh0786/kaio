@@ -4,7 +4,8 @@ import { useTempLog } from './useTempLog';
 import { UNIT_PRESETS, type TemperatureRecord } from './types';
 import { format, startOfWeek, startOfMonth, endOfMonth, addDays, parseISO } from 'date-fns';
 import { expireAllPendingDeletes } from '../lib/undoDelete';
-import { hasManagerPin, loadStaffMode, verifyManagerPin } from '../lib/staffMode';
+import { hasManagerPin, verifyManagerPin } from '../lib/staffMode';
+import { staffRestricted } from '../lib/roles';
 import {
   getPinLockoutRemainingMs, getPinSession, pinLockoutMessage, pinsEnabled,
   pinSessionSignOff, unsignedSignOff, MANAGER_PIN_SCOPE, type SignOff,
@@ -164,6 +165,7 @@ export function AddUnitModal({ onClose }: { onClose: () => void }) {
   const [min, setMin] = useState('0');
   const [max, setMax] = useState('5');
   const submit = () => { if (!name.trim()) return; addUnit(name.trim(), parseFloat(min) || 0, parseFloat(max) || 5); onClose(); };
+  if (staffRestricted()) return <StaffModeBlocked onClose={onClose} what="Add unit" />;
   return (
     <ModalShell onClose={onClose} label="Add fridge / chiller">
       <h2 className="text-lg font-bold mb-4" style={{ color: 'var(--navy)' }}><Plus size={18} className="inline mr-2" />Add Fridge / Chiller</h2>
@@ -198,6 +200,7 @@ export function EditUnitModal({ unitId, onClose }: { unitId: string; onClose: ()
   const [max, setMax] = useState(String(unit?.maxTemp ?? 5));
   if (!unit) return null;
   const submit = () => { if (!name.trim()) return; updateUnit(unitId, name.trim(), parseFloat(min) || 0, parseFloat(max) || 5); onClose(); };
+  if (staffRestricted()) return <StaffModeBlocked onClose={onClose} what="Edit unit" />;
   return (
     <ModalShell onClose={onClose} label="Edit unit">
       <h2 className="text-lg font-bold mb-4" style={{ color: 'var(--navy)' }}><Pencil size={16} className="inline mr-2" />Edit Unit</h2>
@@ -233,7 +236,7 @@ export function BulkUpdateModal({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  if (loadStaffMode()) return <StaffModeBlocked onClose={onClose} what="Bulk Update" />;
+  if (staffRestricted()) return <StaffModeBlocked onClose={onClose} what="Bulk Update" />;
 
   const selectedUnits = unitId === 'all' ? units : units.filter(u => u.id === unitId);
   const validation = validateBulkUpdate({ from, to, temp, unitCount: selectedUnits.length });
@@ -343,7 +346,7 @@ export function BackupRestoreModal({ onClose }: { onClose: () => void }) {
   const [pinError, setPinError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  if (loadStaffMode()) return <StaffModeBlocked onClose={onClose} what="Backup & Restore" />;
+  if (staffRestricted()) return <StaffModeBlocked onClose={onClose} what="Backup & Restore" />;
 
   const managerPinSet = hasManagerPin();
 
@@ -515,7 +518,7 @@ export function ExportModal({ baseDate, onClose }: { baseDate: string; onClose: 
   const range = getRange();
   const isValidRange = range.from <= range.to;
 
-  if (loadStaffMode()) return <StaffModeBlocked onClose={onClose} what="Export Data" />;
+  if (staffRestricted()) return <StaffModeBlocked onClose={onClose} what="Export Data" />;
 
   return (
     <ModalShell onClose={onClose} label="Export data">

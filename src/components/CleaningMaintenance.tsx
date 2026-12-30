@@ -11,6 +11,7 @@ import { lateReasonRequired, validateLateEntry, withLateAuditDetail } from '../l
 import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { prefersReducedMotion, useBetaCollapseDelete } from '../lib/betaTransitions';
 import { useSheetA11y } from './useSheetA11y';
+import { staffRestricted } from '../lib/roles';
 
 interface CleaningEntry {
   id: string;
@@ -32,6 +33,7 @@ const CLEANING_KEY = STORAGE_KEYS.cleaningLog;
 const MAINTENANCE_KEY = STORAGE_KEYS.maintenanceLog;
 
 export default function CleaningMaintenance({ recorder }: { recorder: string }) {
+  const restricted = staffRestricted(); // manager edits (delete) hidden/refused for staff
   // Beta-only delete collapse (both tabs); live / reduced-motion deletes
   // immediately with no extra classes, exactly as before.
   const { requestDelete, collapseClass: betaCollapseClass } = useBetaCollapseDelete();
@@ -110,6 +112,7 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
   // No edit UI here — delete is the only way to change the log, so audit
   // it: removing an entry must not silently erase its history.
   const deleteCleaning = (id: string) => {
+    if (staffRestricted()) return;
     deleteListItemWithUndo({
       label: cleaningEntries.find((e) => e.id === id)?.task ?? 'Cleaning entry',
       id,
@@ -133,6 +136,7 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
   };
 
   const deleteMaintenance = (id: string) => {
+    if (staffRestricted()) return;
     deleteListItemWithUndo({
       label: maintenanceEntries.find((e) => e.id === id)?.task ?? 'Maintenance entry',
       id,
@@ -203,13 +207,15 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
                   <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>{e.date}</p>
                   <p className="text-xs mt-1" style={{ color: 'var(--navy)' }}>Cleaned by {e.cleanedBy}</p>
                 </div>
-                <button
+                {!restricted && (
+<button
                   onClick={() => requestDelete(e.id, () => deleteCleaning(e.id))}
                   aria-label="Delete entry"
                   className="w-11 h-11 flex items-center justify-center rounded-xl text-red-400 hover-danger active:scale-95 transition-all shrink-0"
                 >
                   <Trash2 size={18} />
                 </button>
+)}
               </div>
             </div>
           ))}
@@ -223,13 +229,15 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
                   <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>{e.date}</p>
                   <p className="text-xs mt-1" style={{ color: 'var(--navy)' }}>By {e.completedBy}</p>
                 </div>
-                <button
+                {!restricted && (
+<button
                   onClick={() => requestDelete(e.id, () => deleteMaintenance(e.id))}
                   aria-label="Delete entry"
                   className="w-11 h-11 flex items-center justify-center rounded-xl text-red-400 hover-danger active:scale-95 transition-all shrink-0"
                 >
                   <Trash2 size={18} />
                 </button>
+)}
               </div>
             </div>
           ))}

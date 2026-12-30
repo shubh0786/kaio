@@ -7,8 +7,12 @@ import {
   ACTION_OPTIONS,
   WHAT_OPTIONS,
   WHO_OPTIONS,
+  correctiveCanSave,
   correctiveSuggestions,
+  effectiveFollowUpNeeded,
+  parseRecheckTemperature,
   previousCorrective,
+  recheckStillOutOfRange,
   saveCorrectiveAction,
   type CorrectiveDraft,
 } from '../lib/correctiveActions';
@@ -22,8 +26,10 @@ import { appendAudit } from '../lib/auditTrail';
  *  - a suggested bundle for this failure type (too warm / too cold),
  *  - "same as previous" when an earlier corrective action exists,
  *  - chips instead of native selects for what / action / who.
- * Tap a suggestion, check it, Save — 2 taps instead of 5–7. Nothing is
- * pre-filled or saved until staff confirm.
+ * Tap a suggestion, check it, Save. Suggestions only fill what happened /
+ * action taken: "food at risk", "food discarded" and follow-up start
+ * unanswered (no unsafe "no" default) and a recheck temperature taken
+ * after the action is required before Save enables.
  */
 export default function CorrectiveActionScreen({
   title,
@@ -51,10 +57,13 @@ export default function CorrectiveActionScreen({
 }) {
   const [what, setWhat] = useState('');
   const [action, setAction] = useState('');
-  const [foodAtRisk, setFoodAtRisk] = useState(false);
-  const [foodDiscarded, setFoodDiscarded] = useState(false);
+  // Unanswered, not "no": staff must say whether food was at risk.
+  const [foodAtRisk, setFoodAtRisk] = useState<boolean | null>(null);
+  const [foodDiscarded, setFoodDiscarded] = useState<boolean | null>(null);
   const [who, setWho] = useState(handledBy || WHO_OPTIONS[0]);
-  const [followUp, setFollowUp] = useState(true);
+  const [followUp, setFollowUp] = useState<boolean | null>(null);
+  // Recheck reading starts unset — never prefilled with a safe value.
+  const [recheckTemp, setRecheckTemp] = useState('');
   const savedRef = useRef(false);
 
   const suggestions = useMemo(
@@ -63,7 +72,14 @@ export default function CorrectiveActionScreen({
   );
   const previous = useMemo(() => previousCorrective(refId, module), [refId, module]);
 
-  const canSave = Boolean(what && action && who);
+  const answers = {
+    whatHappened: what, actionTaken: action, handledBy: who,
+    foodAtRisk, foodDiscarded, followUpNeeded: followUp,
+    recheckTemperature: recheckTemp, minTemp, maxTemp,
+  };
+  const canSave = correctiveCanSave(answers);
+  const recheckOut = recheckStillOutOfRange(answers);
+  const recheckValue = parseRecheckTemperature(recheckTemp);
   // The actual handler's name is a chip too, not just the generic roles.
   const whoOptions = who && !WHO_OPTIONS.includes(who) ? [who, ...WHO_OPTIONS] : WHO_OPTIONS;
 
@@ -84,8 +100,9 @@ export default function CorrectiveActionScreen({
     followUp === draft.followUpNeeded;
 
   const save = () => {
-    if (!canSave || savedRef.current) return;
+    if (!canSave || savedRef.current || foodAtRisk === null || recheckValue === null) return;
     savedRef.current = true;
+    const discarded = foodAtRisk ? foodDiscarded === true : false;
     saveCorrectiveAction({
       module,
       refId,
@@ -93,15 +110,16 @@ export default function CorrectiveActionScreen({
       whatHappened: what,
       actionTaken: action,
       foodAtRisk,
-      foodDiscarded,
+      foodDiscarded: discarded,
       handledBy: who,
-      followUpNeeded: followUp,
+      followUpNeeded: effectiveFollowUpNeeded(answers),
+      recheckTemperature: recheckValue,
       signed: signOff?.signed,
       signedAt: signOff?.signedAt,
     });
     if (signOff) {
       appendAudit(signOff, 'corrective', refId, 'create',
-        `Corrective action: ${what} → ${action}. Food discarded: ${foodDiscarded ? 'yes' : 'no'}.`);
+        `Corrective action: ${what} → ${action}. Food at risk: ${foodAtRisk ? 'yes' : 'no'}. Food discarded: ${discarded ? 'yes' : 'no'}. Recheck: ${recheckValue.toFixed(1)}°C.`);
     }
     onDone();
   };
@@ -143,7 +161,7 @@ export default function CorrectiveActionScreen({
                 >
                   <History size={18} style={{ flexShrink: 0 }} />
                   <span>
-                    Same as previous{previous.sameDay ? ' (today)' : ` (${previous.date})`} — {previous.label}
+                    Same what/action as previous{previous.sameDay ? ' (today)' : ` (${previous.date})`} — {previous.label}
                   </span>
                 </button>
               )}
@@ -178,7 +196,7 @@ export default function CorrectiveActionScreen({
               })}
             </div>
             <p className="text-xs mt-2" style={{ color: 'var(--text-faint)' }}>
-              First suggestion is the most likely fix for this failure. Adjust anything below before saving.
+              Suggestions fill what happened + action only. You still answer food at risk / discarded, enter the recheck temperature, and confirm follow-up below.
             </p>
           </div>
 
@@ -188,13 +206,43 @@ export default function CorrectiveActionScreen({
           <ChipGroup label="Who handled this?" options={whoOptions} value={who} onPick={setWho} />
 
           <div className="ca-toggle-row">
-            <ToggleRow label="Was any food at risk?" on={foodAtRisk} onChange={setFoodAtRisk} />
-            <ToggleRow label="Was food discarded?" on={foodDiscarded} onChange={setFoodDiscarded} />
-            <ToggleRow label="Is a follow-up check needed?" on={followUp} onChange={setFollowUp} />
+            <ToggleRow label="Was any food at risk? *" on={foodAtRisk} onChange={(v) => { setFoodAtRisk(v); if (!v) setFoodDiscarded(null); }} />
+            {foodAtRisk && (
+              <ToggleRow label="Was food discarded? *" on={foodDiscarded} onChange={setFoodDiscarded} />
+            )}
+            <ToggleRow
+              label={recheckOut ? 'Follow-up check needed (recheck still out of range)' : 'Is a follow-up check needed? *'}
+              on={recheckOut ? true : followUp}
+              onChange={setFollowUp}
+              disabled={recheckOut}
+            />
+          </div>
+
+          <div>
+            <label className="text-sm font-semibold block mb-2" style={{ color: 'var(--text)' }} htmlFor="corrective-recheck-temp">
+              Recheck temperature after the action (°C) *
+            </label>
+            <input
+              id="corrective-recheck-temp"
+              type="number"
+              inputMode="decimal"
+              className="kinput"
+              style={{ minHeight: 52, fontSize: 18 }}
+              placeholder="Recheck the unit, then type the reading"
+              value={recheckTemp}
+              onChange={(e) => setRecheckTemp(e.target.value)}
+            />
+            {recheckValue !== null && (
+              <p className="text-xs mt-2" style={{ color: recheckOut ? '#ef4444' : '#22c55e' }}>
+                {recheckOut
+                  ? `Recheck ${recheckValue.toFixed(1)}°C is still outside ${minTemp}°C – ${maxTemp}°C — follow-up is required. Tell the manager.`
+                  : `Recheck ${recheckValue.toFixed(1)}°C recorded.`}
+              </p>
+            )}
           </div>
 
           <Button block size="lg" icon={Save} onClick={save} disabled={!canSave} className={canSave ? 'g-ready' : undefined}>
-            {canSave ? 'Save & complete' : 'Tap a suggestion or pick what happened + action'}
+            {canSave ? 'Save & complete' : 'Answer food at risk + enter the recheck temperature'}
           </Button>
         </div>
       </Card>
@@ -244,13 +292,19 @@ function ChipGroup({
   );
 }
 
-function ToggleRow({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) {
+function ToggleRow({ label, on, onChange, disabled = false }: {
+  label: string;
+  /** null = unanswered: neither pill is pressed, no default is implied. */
+  on: boolean | null;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+}) {
   return (
     <div className="ca-toggle">
       <span className="ca-toggle-label">{label}</span>
       <div className="ca-toggle-pills">
-        <button type="button" className={`ca-pill g-pill ${on ? 'ca-pill-yes' : ''}`} aria-pressed={on} onClick={() => onChange(true)}>Yes</button>
-        <button type="button" className={`ca-pill g-pill ${!on ? 'ca-pill-no' : ''}`} aria-pressed={!on} onClick={() => onChange(false)}>No</button>
+        <button type="button" disabled={disabled} className={`ca-pill g-pill ${on === true ? 'ca-pill-yes' : ''}`} aria-pressed={on === true} onClick={() => onChange(true)}>Yes</button>
+        <button type="button" disabled={disabled} className={`ca-pill g-pill ${on === false ? 'ca-pill-no' : ''}`} aria-pressed={on === false} onClick={() => onChange(false)}>No</button>
       </div>
     </div>
   );

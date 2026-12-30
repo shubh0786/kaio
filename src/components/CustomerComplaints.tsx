@@ -9,6 +9,7 @@ import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 import { FieldError, fieldA11yProps, invalidFieldStyle } from './FieldError';
 import { prefersReducedMotion, useBetaCollapseDelete } from '../lib/betaTransitions';
 import { useSheetA11y } from './useSheetA11y';
+import { staffRestricted } from '../lib/roles';
 
 interface Complaint {
   id: string;
@@ -57,6 +58,7 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
   };
 
   const addComplaint = () => {
+    if (staffRestricted()) return;
     const nextErrors: typeof errors = {};
     if (!form.customerName.trim()) nextErrors.customerName = 'Customer name is required.';
     if (!form.complaint.trim()) nextErrors.complaint = 'Complaint description is required.';
@@ -74,6 +76,7 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
   };
 
   const deleteComplaint = (id: string) => {
+    if (staffRestricted()) return;
     const name = complaints.find((c) => c.id === id)?.customerName ?? 'customer';
     const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
     deleteListItemWithUndo({
@@ -94,6 +97,18 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
       setErrors((e) => ({ ...e, [field]: undefined }));
     }
   };
+
+  // Manager-only (defence in depth: App routing already keeps staff
+  // out, but never render these records for a staff session/mode).
+  if (staffRestricted()) {
+    return (
+      <div className="space-y-4 content-area px-4">
+        <div className="card rounded-2xl p-8 text-center">
+          <p className="text-sm" style={{ color: 'var(--text-faint)' }}>This is manager-only.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 content-area px-4">

@@ -13,6 +13,12 @@ export interface CorrectiveAction {
   foodDiscarded: boolean;
   handledBy: string;
   followUpNeeded: boolean;
+  /**
+   * Temperature (°C) taken when the unit was rechecked after the action.
+   * Required by the corrective screen for temperature failures: a
+   * corrective action without a recheck reading proves nothing.
+   */
+  recheckTemperature?: number;
   createdAt: string;    // ISO
   signed?: boolean;     // true when confirmed with a staff PIN
   signedAt?: string;    // ISO
@@ -34,7 +40,9 @@ export function correctiveSummary(refId?: string): string {
   const items = refId ? all.filter((a) => a.refId === refId) : all;
   if (!items.length) return '';
   const a = items[0];
-  return `What happened: ${a.whatHappened}. Action: ${a.actionTaken}. Food discarded: ${a.foodDiscarded ? 'yes' : 'no'}. Handled by: ${a.handledBy}. Follow-up: ${a.followUpNeeded ? 'yes' : 'no'}.`;
+  const recheck = a.recheckTemperature !== undefined && Number.isFinite(a.recheckTemperature)
+    ? ` Recheck: ${a.recheckTemperature.toFixed(1)}°C.` : '';
+  return `What happened: ${a.whatHappened}. Action: ${a.actionTaken}. Food at risk: ${a.foodAtRisk ? 'yes' : 'no'}. Food discarded: ${a.foodDiscarded ? 'yes' : 'no'}. Handled by: ${a.handledBy}. Follow-up: ${a.followUpNeeded ? 'yes' : 'no'}.${recheck}`;
 }
 
 export function todayComplianceDate(): string {
@@ -75,9 +83,15 @@ export const WHO_OPTIONS = ['Recorder on shift', 'Manager', 'Chef', 'Other staff
 export interface CorrectiveDraft {
   whatHappened: string;
   actionTaken: string;
-  foodAtRisk: boolean;
-  foodDiscarded: boolean;
-  followUpNeeded: boolean;
+  /**
+   * Always null in a suggestion/previous draft: whether food was at risk
+   * (and discarded, and whether follow-up is needed) must be answered by
+   * staff for THIS failure. Defaulting "food at risk: no" is the unsafe
+   * answer, so no bundle may pre-answer it.
+   */
+  foodAtRisk: boolean | null;
+  foodDiscarded: boolean | null;
+  followUpNeeded: boolean | null;
 }
 
 export interface CorrectiveSuggestion extends CorrectiveDraft {
@@ -104,33 +118,33 @@ const TOO_WARM: CorrectiveSuggestion[] = [
     label: 'Door left open — closed & rechecked',
     whatHappened: 'Door left open',
     actionTaken: 'Closed door and rechecked',
-    foodAtRisk: false,
-    foodDiscarded: false,
-    followUpNeeded: true,
+    foodAtRisk: null,
+    foodDiscarded: null,
+    followUpNeeded: null,
   },
   {
     label: 'Not cooling — moved stock',
     whatHappened: 'Unit not reaching temperature',
     actionTaken: 'Moved stock to another unit',
-    foodAtRisk: true,
-    foodDiscarded: false,
-    followUpNeeded: true,
+    foodAtRisk: null,
+    foodDiscarded: null,
+    followUpNeeded: null,
   },
   {
     label: 'Unit fault — called technician',
     whatHappened: 'Unit fault / needs service',
     actionTaken: 'Called technician',
-    foodAtRisk: true,
-    foodDiscarded: false,
-    followUpNeeded: true,
+    foodAtRisk: null,
+    foodDiscarded: null,
+    followUpNeeded: null,
   },
   {
     label: 'Food discarded',
     whatHappened: 'Unit not reaching temperature',
     actionTaken: 'Discarded affected food',
-    foodAtRisk: true,
-    foodDiscarded: true,
-    followUpNeeded: true,
+    foodAtRisk: null,
+    foodDiscarded: null,
+    followUpNeeded: null,
   },
 ];
 
@@ -139,25 +153,25 @@ const TOO_COLD: CorrectiveSuggestion[] = [
     label: 'Too cold — adjusted & rechecked',
     whatHappened: 'Unit fault / needs service',
     actionTaken: 'Adjusted unit temperature',
-    foodAtRisk: false,
-    foodDiscarded: false,
-    followUpNeeded: true,
+    foodAtRisk: null,
+    foodDiscarded: null,
+    followUpNeeded: null,
   },
   {
     label: 'Stock freezing risk — moved stock',
     whatHappened: 'Unit fault / needs service',
     actionTaken: 'Moved stock to another unit',
-    foodAtRisk: true,
-    foodDiscarded: false,
-    followUpNeeded: true,
+    foodAtRisk: null,
+    foodDiscarded: null,
+    followUpNeeded: null,
   },
   {
     label: 'Unit fault — called technician',
     whatHappened: 'Unit fault / needs service',
     actionTaken: 'Called technician',
-    foodAtRisk: false,
-    foodDiscarded: false,
-    followUpNeeded: true,
+    foodAtRisk: null,
+    foodDiscarded: null,
+    followUpNeeded: null,
   },
 ];
 
@@ -166,25 +180,25 @@ const GENERIC: CorrectiveSuggestion[] = [
     label: 'Monitored and rechecked',
     whatHappened: 'Other',
     actionTaken: 'Monitored and rechecked',
-    foodAtRisk: false,
-    foodDiscarded: false,
-    followUpNeeded: true,
+    foodAtRisk: null,
+    foodDiscarded: null,
+    followUpNeeded: null,
   },
   {
     label: 'Unit fault — called technician',
     whatHappened: 'Unit fault / needs service',
     actionTaken: 'Called technician',
-    foodAtRisk: true,
-    foodDiscarded: false,
-    followUpNeeded: true,
+    foodAtRisk: null,
+    foodDiscarded: null,
+    followUpNeeded: null,
   },
   {
     label: 'Food discarded',
     whatHappened: 'Other',
     actionTaken: 'Discarded affected food',
-    foodAtRisk: true,
-    foodDiscarded: true,
-    followUpNeeded: true,
+    foodAtRisk: null,
+    foodDiscarded: null,
+    followUpNeeded: null,
   },
 ];
 
@@ -237,12 +251,66 @@ export function previousCorrective(
     draft: {
       whatHappened: prev.whatHappened,
       actionTaken: prev.actionTaken,
-      foodAtRisk: prev.foodAtRisk,
-      foodDiscarded: prev.foodDiscarded,
-      followUpNeeded: prev.followUpNeeded,
+      // Risk/discarded/follow-up are never copied: last time's "no food at
+      // risk" says nothing about this failure.
+      foodAtRisk: null,
+      foodDiscarded: null,
+      followUpNeeded: null,
     },
     label: `${prev.whatHappened} → ${prev.actionTaken}`,
     date: prev.date,
     sameDay: prev.date === today,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Save gate: explicit food-risk answer + a recheck reading            */
+/* ------------------------------------------------------------------ */
+
+export interface CorrectiveAnswers {
+  whatHappened: string;
+  actionTaken: string;
+  handledBy: string;
+  /** null = not answered yet. There is no safe default. */
+  foodAtRisk: boolean | null;
+  foodDiscarded: boolean | null;
+  followUpNeeded: boolean | null;
+  /** Recheck temperature as typed; '' = not taken/entered yet. */
+  recheckTemperature: string;
+  minTemp?: number;
+  maxTemp?: number;
+}
+
+export function parseRecheckTemperature(raw: string): number | null {
+  if (raw.trim() === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= -40 && n <= 60 ? n : null;
+}
+
+/** True when the recheck reading is still outside the safe range. */
+export function recheckStillOutOfRange(a: CorrectiveAnswers): boolean {
+  const n = parseRecheckTemperature(a.recheckTemperature);
+  if (n === null) return false;
+  return (a.minTemp !== undefined && n < a.minTemp) || (a.maxTemp !== undefined && n > a.maxTemp);
+}
+
+/**
+ * A corrective action may save only when staff have explicitly answered
+ * whether food was at risk (and, if so, whether it was discarded),
+ * entered the recheck temperature taken after the action, and answered
+ * the follow-up question — unless the recheck is still out of range, in
+ * which case follow-up is forced on (see effectiveFollowUpNeeded).
+ */
+export function correctiveCanSave(a: CorrectiveAnswers): boolean {
+  if (!a.whatHappened || !a.actionTaken || !a.handledBy) return false;
+  if (a.foodAtRisk === null) return false;
+  if (a.foodAtRisk && a.foodDiscarded === null) return false;
+  if (parseRecheckTemperature(a.recheckTemperature) === null) return false;
+  if (!recheckStillOutOfRange(a) && a.followUpNeeded === null) return false;
+  return true;
+}
+
+/** Follow-up is mandatory while the recheck is still out of range. */
+export function effectiveFollowUpNeeded(a: CorrectiveAnswers): boolean {
+  return recheckStillOutOfRange(a) ? true : a.followUpNeeded === true;
 }

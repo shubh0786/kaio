@@ -72,16 +72,18 @@ test('units already logged today are excluded and reported as done', () => {
   assert.equal(temps[0].id, 'temp-freezer-1');
 });
 
-test('recheck re-includes logged units with alreadyLogged set', () => {
+test('already-logged units are never re-queued, even with recheck set', () => {
   const records: TemperatureRecord[] = [
     { unitId: 'fridge-1', date: '2026-12-25', temperature: '3.5' },
   ];
-  const q = buildGuidedQueue(input({ records, recheck: true }));
-  assert.deepEqual(q.doneUnits, []);
-  const temps = q.items.filter((i) => i.kind === 'temp');
-  assert.equal(temps.length, 2);
-  assert.equal(temps[0].kind === 'temp' && temps[0].alreadyLogged, '3.5');
-  assert.equal(temps[1].kind === 'temp' && temps[1].alreadyLogged, null);
+  for (const recheck of [false, true]) {
+    const q = buildGuidedQueue(input({ records, recheck }));
+    assert.deepEqual(q.doneUnits, [{ unit: units[0], temperature: '3.5' }]);
+    const temps = q.items.filter((i) => i.kind === 'temp');
+    assert.equal(temps.length, 1);
+    assert.equal(temps[0].id, 'temp-freezer-1');
+    assert.equal(temps[0].kind === 'temp' && temps[0].alreadyLogged, null);
+  }
 });
 
 test('a record with an empty temperature does not count as logged', () => {
@@ -287,18 +289,21 @@ test('moveWalkOrder swaps neighbours and clamps at the ends', () => {
   assert.deepEqual(moveWalkOrder(['a', 'b'], 'missing', 1), ['a', 'b']);
 });
 
-test('temp items carry the last recorded value before today as a shown default', () => {
+test('temp items carry the last recorded value before today as context (never a prefill)', () => {
   const records: TemperatureRecord[] = [
     { unitId: 'fridge-1', date: '2026-12-23', temperature: '4.1' },
     { unitId: 'fridge-1', date: '2026-12-24', temperature: '3.2' },
     { unitId: 'fridge-1', date: '2026-12-25', temperature: '9.9' }, // today: not "last"
     { unitId: 'freezer-1', date: '2026-12-24', temperature: '' }, // empty: ignored
   ];
+  // fridge-1 is already logged today, so it is done, not queued; its last
+  // pre-today value is still available as context via lastTempValue.
   const q = buildGuidedQueue(input({ records, recheck: true }));
   const temps = q.items.filter((i) => i.kind === 'temp');
-  assert.deepEqual(temps[0].kind === 'temp' && temps[0].lastValue,
+  assert.equal(temps.length, 1);
+  assert.equal(temps[0].kind === 'temp' && temps[0].lastValue, null);
+  assert.deepEqual(lastTempValue(records, 'fridge-1', '2026-12-25'),
     { temperature: '3.2', date: '2026-12-24' });
-  assert.equal(temps[1].kind === 'temp' && temps[1].lastValue, null);
   assert.equal(lastTempValue(records, 'nope', '2026-12-25'), null);
 });
 

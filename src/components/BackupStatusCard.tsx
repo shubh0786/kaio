@@ -35,14 +35,14 @@ export default function BackupStatusCard({
       {st.never && (
         <div className="mb-3 min-w-0 break-words">
           <AlertBanner variant="warning" title="No backup yet" icon={AlertTriangle}>
-            Kaio stores data on this device only. Back up now so records aren't lost.
+            This device holds the sole copy of your records. Back up off-device now — a lost phone or cleared browser can lose records you must keep for at least 4 years.
           </AlertBanner>
         </div>
       )}
       {st.stale && !st.never && (
         <div className="mb-3 min-w-0 break-words">
           <AlertBanner variant="warning" title="Backup recommended" icon={AlertTriangle}>
-            It's been over 7 days since your last backup.
+            It's been over 7 days since your last backup. Until you export one off-device, this device holds the sole copy of newer records.
           </AlertBanner>
         </div>
       )}

@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from 'lucide-react'
 import { load, save } from '../lib/storage';
 import { appendAudit, type AuditEntry } from '../lib/auditTrail';
 import { unsignedSignOff } from '../lib/pinAuth';
+import { staffRestricted } from '../lib/roles';
 
 const STORAGE_KEY = 'cafe-diary-checks';
 
@@ -54,6 +55,7 @@ interface DailyDiaryProps {
 }
 
 export default function DailyDiary({ recorder }: DailyDiaryProps) {
+  const restricted = staffRestricted(); // staff: today only, no backdated edits
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [weeklyOpen, setWeeklyOpen] = useState(true);
 
@@ -98,6 +100,7 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
    */
   const updateEntry = useCallback(
     (updates: Partial<DiaryEntry>, auditDetail?: string, auditAction?: AuditEntry['action']) => {
+      if (staffRestricted() && dateKey !== format(new Date(), 'yyyy-MM-dd')) return;
       const entries = getEntries();
       const existed = Boolean(entries[dateKey]);
       const current = getEntry(dateKey);
@@ -142,6 +145,7 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
 
   const goToDate = useCallback(
     (d: Date) => {
+      if (staffRestricted() && !isToday(d)) return;
       setSelectedDate(d);
       setEntry(getEntry(format(d, 'yyyy-MM-dd')));
     },
@@ -182,14 +186,14 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
       <div className="space-y-4">
         <div className="card p-4">
           <div className="flex items-center justify-between gap-2">
-            <button
+            {!restricted && (<button
               type="button"
               onClick={() => goToDate(subDays(selectedDate, 1))}
               className="btn-outline rounded-xl p-3 min-w-[44px] min-h-[44px] flex items-center justify-center touch-manipulation"
               aria-label="Previous day"
             >
               <ChevronLeft size={24} strokeWidth={2.5} style={{ color: 'var(--navy)' }} />
-            </button>
+            </button>)}
             <div className="flex-1 flex flex-col items-center min-w-0">
               <span className="text-lg font-bold" style={{ color: 'var(--text)' }}>
                 {format(selectedDate, 'd MMM yyyy')}
@@ -212,14 +216,14 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
                 </button>
               )}
             </div>
-            <button
+            {!restricted && (<button
               type="button"
               onClick={() => goToDate(addDays(selectedDate, 1))}
               className="btn-outline rounded-xl p-3 min-w-[44px] min-h-[44px] flex items-center justify-center touch-manipulation"
               aria-label="Next day"
             >
               <ChevronRight size={24} strokeWidth={2.5} style={{ color: 'var(--navy)' }} />
-            </button>
+            </button>)}
           </div>
         </div>
 

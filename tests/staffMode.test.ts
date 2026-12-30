@@ -39,6 +39,9 @@ test('staff can reach checks, not manager tabs or HQ', () => {
   assert.equal(canAccessStaffView('verify'), false);
   assert.equal(canAccessStaffView('settings'), false);
   assert.equal(canAccessStaffView('hq'), false);
+  // Manager-only records: sickness/staff admin and customer complaints.
+  assert.equal(canAccessStaffView('staff'), false);
+  assert.equal(canAccessStaffView('complaints'), false);
 });
 
 test('optional manager PIN gates exiting staff mode', async () => {

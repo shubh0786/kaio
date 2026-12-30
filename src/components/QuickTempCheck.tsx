@@ -153,15 +153,16 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
           </div>
           <div className="space-y-2">
             {units.map((u, i) => {
-              const done = records.some((r) => r.unitId === u.id && r.date === today && r.temperature);
+              const doneRec = records.find((r) => r.unitId === u.id && r.date === today && r.temperature);
+              const done = Boolean(doneRec);
               return (
-                <button key={u.id} onClick={() => { setUnitIdx(i); setStep('check'); }} className="task-card g-equip g-row-enter" style={{ animationDelay: `${Math.min(i, 8) * 45}ms` }}>
+                <button key={u.id} disabled={done} onClick={() => { if (done) return; setUnitIdx(i); setStep('check'); }} className="task-card g-equip g-row-enter" style={{ animationDelay: `${Math.min(i, 8) * 45}ms` }}>
                   <span className="task-card-icon" style={{ background: done ? 'rgba(34,197,94,0.12)' : 'rgba(22,163,74,0.12)', color: done ? '#22c55e' : 'var(--navy)' }}>
                     <Thermometer size={20} />
                   </span>
                   <span className="task-card-body">
                     <span className="task-card-title">{u.name}</span>
-                    <span className="task-card-sub">Safe range {u.minTemp}°C – {u.maxTemp}°C</span>
+                    <span className="task-card-sub">{done ? `Logged today at ${doneRec?.temperature}°C — not recorded again` : `Safe range ${u.minTemp}°C – ${u.maxTemp}°C`}</span>
                   </span>
                   {done ? <span className="completed-check" style={{ background: '#22c55e' }}><Check size={14} color="#fff" /></span> : <ArrowRight size={18} style={{ color: 'var(--text-faint)' }} />}
                 </button>

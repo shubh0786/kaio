@@ -20,8 +20,11 @@ type Phase = 'grid' | 'signoff' | 'corrective' | 'done';
 
 /**
  * One-screen chiller grid: every refrigeration unit at once, smart decimal
- * chips centred on its normal range, Save All. Out-of-range units route through
- * the corrective-action flow one by one — they never silently save.
+ * chips centred on its normal range, Save All. Every unit starts UNSET —
+ * today's or yesterday's reading is never prefilled for a one-tap re-save.
+ * Units already logged today are shown as logged and cannot be recorded
+ * again. Out-of-range units route through the corrective-action flow one
+ * by one — they never silently save.
  */
 export default function ChillerGrid({
   recorder,
@@ -34,24 +37,18 @@ export default function ChillerGrid({
 }) {
   const [units] = useState<Unit[]>(() => load<Unit[]>(STORAGE_KEYS.tempUnits, []));
   const today = format(new Date(), 'yyyy-MM-dd');
-  const [values, setValues] = useState<Record<string, number | null>>(() => {
+  // Start unset for every unit: no prefilled safe/last/today value to
+  // save with one tap. Staff enter the reading they just took.
+  const [values, setValues] = useState<Record<string, number | null>>(() =>
+    Object.fromEntries(units.map((u) => [u.id, null])),
+  );
+  // Units already logged today: shown as logged, excluded from entry/save.
+  const [alreadyLogged] = useState<Record<string, string>>(() => {
     const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
-    const init: Record<string, number | null> = {};
+    const init: Record<string, string> = {};
     for (const u of units) {
       const rec = records.find((r) => r.unitId === u.id && r.date === today && r.temperature);
-      init[u.id] = rec ? parseFloat(rec.temperature) : null;
-    }
-    return init;
-  });
-  // Last recorded temp per unit (before today), ringed on the chips.
-  const [lastValues] = useState<Record<string, number | null>>(() => {
-    const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, [])
-      .filter((r) => r.date < today && r.temperature)
-      .sort((a, b) => b.date.localeCompare(a.date));
-    const init: Record<string, number | null> = {};
-    for (const u of units) {
-      const rec = records.find((r) => r.unitId === u.id);
-      init[u.id] = rec ? parseFloat(rec.temperature) : null;
+      if (rec) init[u.id] = rec.temperature;
     }
     return init;
   });
@@ -59,6 +56,7 @@ export default function ChillerGrid({
   const [signOff, setSignOff] = useState<SignOff | null>(null);
   const [failedQueue, setFailedQueue] = useState<GridEntry[]>([]);
   const [savedCount, setSavedCount] = useState(0);
+  const [duplicateCount, setDuplicateCount] = useState(0);
 
   if (!units.length) {
     return (
@@ -74,16 +72,20 @@ export default function ChillerGrid({
     );
   }
 
-  const filled = units.filter((u) => values[u.id] !== null && values[u.id] !== undefined);
-  const setValue = (unitId: string, v: number | null) =>
+  const unlogged = units.filter((u) => !(u.id in alreadyLogged));
+  const filled = unlogged.filter((u) => values[u.id] !== null && values[u.id] !== undefined);
+  const setValue = (unitId: string, v: number | null) => {
+    if (unitId in alreadyLogged) return; // already logged: never re-record
     setValues((prev) => ({ ...prev, [unitId]: v }));
+  };
 
   const doSave = (so: SignOff) => {
     const entries: GridEntry[] = filled.map((u) => ({ unit: u, temperature: values[u.id] as number }));
-    const { saved, failed, persisted } = saveGridEntries(entries, today, so);
+    const { saved, failed, duplicates, persisted } = saveGridEntries(entries, today, so);
     if (!persisted) { setSavedCount(0); return; } // M14: toast already explains; stay on grid
     setSignOff(so);
-    setSavedCount(saved.length);
+    setSavedCount(saved.length + failed.length);
+    setDuplicateCount(duplicates.length);
     setFailedQueue(failed);
     setPhase(failed.length ? 'corrective' : 'done');
   };
@@ -155,8 +157,8 @@ export default function ChillerGrid({
             </span>
             <h2 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>Chiller checks saved</h2>
             <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-              {filled.length} unit{filled.length === 1 ? '' : 's'} recorded
-              {savedCount < filled.length ? ` · ${filled.length - savedCount} with corrective action` : ''}
+              {savedCount} unit{savedCount === 1 ? '' : 's'} recorded
+              {duplicateCount > 0 ? ` · ${duplicateCount} already logged today — not recorded again` : ''}
               {signOff?.signed ? ` · signed by ${signOff.staffName}` : ''}
             </p>
           </div>
@@ -170,15 +172,22 @@ export default function ChillerGrid({
     <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-8 md:pb-10">
       <h2 className="text-lg font-semibold mb-1" style={{ color: 'var(--text)' }}>Chiller grid</h2>
       <p className="text-sm mb-4" style={{ color: 'var(--text-muted)' }}>
-        Tap each unit's temperature, then save all. Out-of-range units will ask for a corrective action.
+        Enter the temperature you just read for each unit, then save all. Nothing is prefilled.
+        {Object.keys(alreadyLogged).length > 0
+          ? ` ${Object.keys(alreadyLogged).length} unit${Object.keys(alreadyLogged).length === 1 ? ' is' : 's are'} already logged today and will not be recorded again.`
+          : ''}
+        {' '}Out-of-range units will ask for a corrective action.
       </p>
 
-      <VoiceTempButton units={units} onConfirm={(unitId, temp) => setValue(unitId, temp)} />
+      {unlogged.length > 0 && (
+        <VoiceTempButton units={unlogged} onConfirm={(unitId, temp) => setValue(unitId, temp)} />
+      )}
 
       <div className="space-y-3">
         {units.map((u, ui) => {
-          const v = values[u.id];
-          const has = v !== null && v !== undefined;
+          const logged = alreadyLogged[u.id];
+          const v = logged ? parseFloat(logged) : values[u.id];
+          const has = v !== null && v !== undefined && !isNaN(v as number);
           const ok = has && isInRange(v as number, u);
           return (
             <Card
@@ -203,19 +212,22 @@ export default function ChillerGrid({
                 </span>
               </div>
 
-              <TempChips
-                unit={u}
-                value={has ? (v as number) : null}
-                lastValue={lastValues[u.id]}
-                onPick={(n) => setValue(u.id, n)}
-              />
+              {!logged && (
+                <TempChips
+                  unit={u}
+                  value={has ? (v as number) : null}
+                  onPick={(n) => setValue(u.id, n)}
+                />
+              )}
 
+              {!logged && (
               <div className="flex items-center gap-2 mt-2">
                 <button
                   type="button"
                   className="temp-quick-btn"
+                  disabled={!has}
                   aria-label={`Decrease ${u.name} by 0.5 degrees`}
-                  onClick={() => setValue(u.id, Math.round((((v as number) ?? u.maxTemp) - 0.5) * 10) / 10)}
+                  onClick={() => { if (has) setValue(u.id, Math.round(((v as number) - 0.5) * 10) / 10); }}
                 >
                   <Minus size={16} style={{ margin: '0 auto' }} />
                 </button>
@@ -235,14 +247,20 @@ export default function ChillerGrid({
                 <button
                   type="button"
                   className="temp-quick-btn"
+                  disabled={!has}
                   aria-label={`Increase ${u.name} by 0.5 degrees`}
-                  onClick={() => setValue(u.id, Math.round((((v as number) ?? u.maxTemp) + 0.5) * 10) / 10)}
+                  onClick={() => { if (has) setValue(u.id, Math.round(((v as number) + 0.5) * 10) / 10); }}
                 >
                   <Plus size={16} style={{ margin: '0 auto' }} />
                 </button>
               </div>
+              )}
 
-              {has && (
+              {logged ? (
+                <p className="text-xs mt-2 flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
+                  <CheckCircle2 size={14} /> Logged today at {logged}°C — not recorded again
+                </p>
+              ) : has && (
                 <p key={ok ? 'ok' : 'bad'} className="text-xs mt-2 flex items-center gap-1 g-status g-row-enter" style={{ color: ok ? '#22c55e' : '#ef4444' }}>
                   <CheckCircle2 size={14} /> {ok ? 'Within safe range' : 'Outside safe range — corrective action required'}
                 </p>
@@ -254,7 +272,9 @@ export default function ChillerGrid({
 
       <div className="mt-4">
         <Button block size="lg" icon={Save} disabled={!filled.length} onClick={handleSaveAll}>
-          Save all ({filled.length} of {units.length})
+          {unlogged.length === 0
+            ? 'All units already logged today'
+            : `Save all (${filled.length} of ${unlogged.length} not yet logged)`}
         </Button>
       </div>
     </div>

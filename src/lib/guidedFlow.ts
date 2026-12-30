@@ -93,7 +93,8 @@ export interface GuidedQueueInput {
   date: string;
   hour: number; // local hour, decides period + opening vs closing diary
   closed: boolean;
-  recheck: boolean; // include units already logged today
+  /** @deprecated Already-logged units are never re-queued (duplicate re-record). Kept for call-site compatibility; ignored. */
+  recheck: boolean;
   /** From the setup-generated task configuration; default true (legacy). */
   includeDiary?: boolean;
   includeCleaning?: boolean;
@@ -116,7 +117,7 @@ export interface GuidedQueueInput {
 
 export interface GuidedQueue {
   items: GuidedItem[];
-  /** Units already logged today (excluded unless recheck), in walk order. */
+  /** Units already logged today (always excluded from the queue), in walk order. */
   doneUnits: { unit: Unit; temperature: string }[];
   period: GuidedPeriod;
   /** e.g. "Closing diary checks from 3pm" when nothing is due right now. */
@@ -185,14 +186,16 @@ export function buildGuidedQueue(input: GuidedQueueInput): GuidedQueue {
   //    each carrying its last recorded value as a shown default.
   for (const unit of orderUnitsByWalk(input.units, input.walkOrder)) {
     const rec = input.records.find((r) => r.unitId === unit.id && r.date === input.date && r.temperature);
-    if (rec && !input.recheck) {
+    if (rec) {
+      // Already logged today: reported as done, never re-queued — a second
+      // guided reading would overwrite/fabricate today's record.
       doneUnits.push({ unit, temperature: rec.temperature });
     } else {
       items.push({
         kind: 'temp',
         id: `temp-${unit.id}`,
         unit,
-        alreadyLogged: rec ? rec.temperature : null,
+        alreadyLogged: null,
         lastValue: lastTempValue(input.records, unit.id, input.date),
       });
     }

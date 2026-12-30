@@ -25,7 +25,7 @@ import SettingsHome from './components/SettingsHome';
 import EmptyState from './components/EmptyState';
 import { ManagerPinPrompt } from './components/StaffMode';
 import PinLogin from './components/PinLogin';
-import { clearRoleSession, loadRoleSession, pinLoginEnabled, touchRoleSession, type RoleSession } from './lib/roles';
+import { clearRoleSession, loadRoleSession, pinLoginEnabled, staffRestricted, touchRoleSession, type RoleSession } from './lib/roles';
 import { appendAudit } from './lib/auditTrail';
 import { loadStaffMode, saveStaffMode, canAccessStaffView, hasManagerPin } from './lib/staffMode';
 import { getScrollPosition, saveScrollPosition } from './lib/scrollRestore';
@@ -76,12 +76,12 @@ function TabLoader() {
 }
 
 function App() {
-  const [staffMode, setStaffMode] = useState<boolean>(() => loadStaffMode());
+  const [staffMode, setStaffMode] = useState<boolean>(() => loadStaffMode() || loadRoleSession()?.role === 'staff');
   const [roleSession, setRoleSession] = useState<RoleSession | null>(() => loadRoleSession());
   const [showManagerPin, setShowManagerPin] = useState(false);
   const [view, setView] = useState<string>(() => {
     const routeView = getRoute().view;
-    if (loadStaffMode()) return canAccessStaffView(routeView) ? routeView : 'staff-home';
+    if (staffRestricted()) return canAccessStaffView(routeView) ? routeView : 'staff-home';
     if (routeView && routeView !== 'today') return routeView === 'hq' ? 'today' : routeView;
     // Zero-nav auto-start: opening the app with checks due goes straight
     // into the guided queue (PIN first if enabled, no Start taps). Only on
@@ -157,25 +157,51 @@ function App() {
     const onHash = () => {
       saveScrollPosition(scrollKey, window.scrollY);
       const v = getRoute().view || 'today';
-      if (loadStaffMode()) setView(canAccessStaffView(v) ? v : 'staff-home');
+      setRoleSession(loadRoleSession()); // revalidate on navigation
+      if (staffRestricted()) setView(canAccessStaffView(v) ? v : 'staff-home');
       else setView(v === 'hq' ? 'today' : v);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, [scrollKey]);
 
-  // PIN-first roles: auto-lock on inactivity; any tap/key counts as activity.
+  // PIN-first roles: revalidate the session against current PIN/staff
+  // records (demotion, PIN change/removal, staff deletion, expiry) on a
+  // timer, on activity, on refocus, and when another tab changes the
+  // underlying records. A session that no longer validates locks to the
+  // PIN pad; a staff session can never drift into the manager view by
+  // the staff-mode flag being cleared.
   useEffect(() => {
-    if (!roleSession) return;
-    const touch = () => touchRoleSession();
-    const check = () => { if (!loadRoleSession()) { setRoleSession(null); } };
-    const timer = setInterval(check, 30_000);
-    const locked = () => setRoleSession(null);
+    const revalidate = () => {
+      const session = loadRoleSession();
+      setRoleSession((prev) =>
+        prev?.staffId === session?.staffId && prev?.role === session?.role && prev?.name === session?.name
+          ? prev : session);
+      if (session?.role === 'staff' && !staffMode) {
+        saveStaffMode(true);
+        setStaffMode(true);
+      }
+      if (staffRestricted() && !canAccessStaffView(view)) setView('staff-home');
+    };
+    const touch = () => { touchRoleSession(); revalidate(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') revalidate(); };
+    const timer = setInterval(revalidate, 30_000);
     window.addEventListener('pointerdown', touch);
     window.addEventListener('keydown', touch);
-    window.addEventListener('kaio-role-locked', locked);
-    return () => { clearInterval(timer); window.removeEventListener('pointerdown', touch); window.removeEventListener('keydown', touch); window.removeEventListener('kaio-role-locked', locked); };
-  }, [roleSession?.staffId]);
+    window.addEventListener('focus', revalidate);
+    window.addEventListener('storage', revalidate);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('kaio-role-locked', revalidate);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('pointerdown', touch);
+      window.removeEventListener('keydown', touch);
+      window.removeEventListener('focus', revalidate);
+      window.removeEventListener('storage', revalidate);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('kaio-role-locked', revalidate);
+    };
+  }, [view, staffMode]);
 
   const themePersistedRef = useRef(dark);
   useEffect(() => {
@@ -256,6 +282,9 @@ function App() {
   };
 
   const exitStaffMode = () => {
+    // A staff PIN session exits only by locking to the PIN pad — never
+    // straight into the manager experience.
+    if (loadRoleSession()?.role === 'staff') { lockToPin(); return; }
     saveScrollPosition(scrollKey, window.scrollY);
     saveStaffMode(false);
     setStaffMode(false);
@@ -273,8 +302,16 @@ function App() {
 
   const go = (rawView: string) => {
     let v = canonicalAppView(rawView);
-    if (staffMode && !canAccessStaffView(v)) v = 'staff-home';
-    if (!staffMode && v === 'hq') v = 'today';
+    // Revalidate on every navigation: role session, not just the
+    // staff-mode flag, decides what may open (fail closed).
+    const session = loadRoleSession();
+    if (session?.staffId !== roleSession?.staffId || session?.role !== roleSession?.role) {
+      setRoleSession(session);
+    }
+    const restricted = staffRestricted();
+    if (restricted && !staffMode) { saveStaffMode(true); setStaffMode(true); }
+    if (restricted && !canAccessStaffView(v)) v = 'staff-home';
+    if (!restricted && v === 'hq') v = 'today';
     saveScrollPosition(scrollKey, window.scrollY);
     if (v === view) {
       // Re-tapping the current screen goes back to its top.
@@ -287,12 +324,13 @@ function App() {
   };
 
   const openModule = (id: Tab) => {
+    if (staffRestricted() && (id === 'kitchen' || id === 'proven')) { go('staff-home'); return; }
     if (id === 'kitchen') { setOverlay('kitchen'); return; }
     if (id === 'proven') { setOverlay('proven'); return; }
     go(id);
   };
 
-  const isStaff = staffMode;
+  const isStaff = staffMode || roleSession?.role === 'staff' || (pinLoginEnabled() && !roleSession);
   const staffHome = () => { setStaffGroup(null); go('staff-home'); };
   const openStaffGroup = (g: StaffGroupId) => { setStaffGroup(g); go('guided'); };
   const openStaffEvent = (e: StaffEvent) => {
@@ -380,6 +418,7 @@ function App() {
           onClick={() => {
             try {
               exitDemoMode();
+              setRoleSession(null); // re-lock: PIN pad next if real data requires a PIN
               window.location.hash = '#/app/today';
               window.location.reload();
             } catch {
@@ -411,6 +450,16 @@ function App() {
     </div>
   );
 
+  if (pinLoginEnabled() && !roleSession) {
+    return (
+      <>
+        <SkipLink />
+        <RouteAnnouncer label="Enter your PIN" />
+        <PinLogin dark={effDark} onLogin={onPinLogin} />
+      </>
+    );
+  }
+
   if (!setupDone) {
     return (
       <>
@@ -424,16 +473,6 @@ function App() {
         <Suspense fallback={null}>
           {showExport && !isStaff && <GlobalExport recorder={recorder} onClose={() => setShowExport(false)} />}
         </Suspense>
-      </>
-    );
-  }
-
-  if (pinLoginEnabled() && !roleSession) {
-    return (
-      <>
-        <SkipLink />
-        <RouteAnnouncer label="Enter your PIN" />
-        <PinLogin dark={effDark} onLogin={onPinLogin} />
       </>
     );
   }
@@ -611,13 +650,13 @@ function App() {
 
       <Suspense fallback={null}>
         {showExport && !isStaff && <GlobalExport recorder={recorder} onClose={() => setShowExport(false)} />}
-        {showAbout && <AboutPage onClose={() => setShowAbout(false)} />}
-        {overlay === 'proven' && (
+        {showAbout && !isStaff && <AboutPage onClose={() => setShowAbout(false)} />}
+        {overlay === 'proven' && !isStaff && (
           <div className="fixed inset-0 z-[200] overflow-y-auto overflow-x-clip" style={{ background: 'var(--bg)' }}>
             <ProvenMethodsAudit onBack={() => setOverlay(null)} recorderName={recorder} />
           </div>
         )}
-        {overlay === 'kitchen' && <KitchenTaskManager onClose={() => setOverlay(null)} />}
+        {overlay === 'kitchen' && !isStaff && <KitchenTaskManager onClose={() => setOverlay(null)} />}
       </Suspense>
     </div>
   );

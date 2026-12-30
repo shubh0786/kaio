@@ -35,7 +35,7 @@ import TempAlarmSheet from './TempAlarmSheet';
 import { hapticSelect } from '../lib/haptics';
 import { MAJESTIC_GROUPS, type ChompGroup } from '../lib/chompTemplate';
 import { dueTimeLabel } from '../lib/dueTime';
-import { canCompleteCheck, loadRoleSession } from '../lib/roles';
+import { canCompleteCheck, effectiveRole } from '../lib/roles';
 import { isInRange } from '../lib/chillerGrid';
 import EmptyState from './EmptyState';
 import { BetaDrawCheck } from './BetaTransitions';
@@ -170,7 +170,8 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
     try { return JSON.parse(localStorage.getItem('kaio-checklist-photos') ?? '{}') as Record<string, string>; }
     catch { return {}; }
   });
-  const role = loadRoleSession()?.role ?? 'manager';
+  // Fail closed: no/expired session with PIN login on is staff, never manager.
+  const role = effectiveRole();
   const isLocked = (item: ChecklistItem) =>
     !!item.dueTime && dueTimeLabel(item.dueTime).overdue && !canCompleteCheck(role, true);
   const selectable = items.filter((i) => !isLocked(i));
@@ -429,30 +430,17 @@ export default function GuidedFlow({
   const isNew = useNewDesign();
   const scoped = (lq: LoadedGuidedQueue): GuidedItem[] =>
     groupFilter === 'all-staff' ? filterStaffShift(lq.queue.items) : groupFilter ? filterStaffGroup(lq.queue.items, groupFilter) : lq.queue.items;
-  const [recheck, setRecheck] = useState(false);
   const [queueTick, setQueueTick] = useState(0);
 
   const loaded = useMemo(() => {
     void queueTick;
-    return loadGuidedQueue({ recheck });
-  }, [recheck, queueTick]);
+    // Already-logged units are never re-queued (no duplicate re-record).
+    return loadGuidedQueue();
+  }, [queueTick]);
   const { queue, units, closed } = loaded;
   const today = loaded.date;
   const [walkUnits, setWalkUnits] = useState<Unit[]>(loaded.walkUnits);
   useEffect(() => { setWalkUnits(loaded.walkUnits); }, [loaded]);
-  const lastTemps = useMemo(() => {
-    const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, [])
-      .filter((r) => r.date < today && r.temperature)
-      .sort((a, b) => b.date.localeCompare(a.date));
-    const map: Record<string, number | null> = {};
-    for (const u of units) {
-      const rec = records.find((r) => r.unitId === u.id);
-      map[u.id] = rec ? parseFloat(rec.temperature) : null;
-    }
-    return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [units, today, queueTick]);
-
   const [phase, setPhase] = useState<Phase>('boot');
   const [items, setItems] = useState<GuidedItem[]>([]);
   const [index, setIndex] = useState(0);
@@ -550,10 +538,9 @@ export default function GuidedFlow({
     setPhase('pin');
   };
 
-  const restart = (nextRecheck: boolean) => {
-    setRecheck(nextRecheck);
+  const restart = () => {
     setQueueTick((t) => t + 1);
-    beginQueue(loadGuidedQueue({ recheck: nextRecheck }), signOff);
+    beginQueue(loadGuidedQueue(), signOff);
   };
 
   // Auto-start on open: no Start tap, no double Start.
@@ -569,20 +556,17 @@ export default function GuidedFlow({
   // Summary never auto-exits (audit 2026-12-28): staff read the
   // results, set walk order if needed, and tap Done.
 
-  // Last-value default, shown: pre-fill the exact field with the unit's
-  // last recorded temperature. Staff still tap Save & next to confirm it,
-  // and can type over it — nothing is saved by the pre-fill itself.
+  // Temperatures start UNSET in every design: no last/today/safe value is
+  // prefilled into the exact field, chips or wheel, so there is no
+  // one-tap save of a reading staff did not just take.
   const currentId = items[index]?.id;
   useEffect(() => {
     if (phase !== 'flow') return;
     const item = items[index];
     if (item?.kind === 'temp') {
-      // Old design pre-fills the last value for Save & next; the video
-      // layout starts with nothing selected so Continue stays disabled
-      // until staff actually pick a reading.
-      setExact(isNew ? '' : item.lastValue?.temperature ?? '');
+      setExact('');
       setPicked(null);
-      if (isNew) setTempSheet(true); // alarm wheel opens straight away
+      if (isNew) setTempSheet(true); // alarm wheel opens straight away, unset
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentId, phase]);
@@ -659,9 +643,23 @@ export default function GuidedFlow({
     if (flash || !Number.isFinite(temperature)) return;
     const so = ensureSignOff('flow');
     if (!so) return;
-    const { failed, persisted } = saveGridEntries([{ unit, temperature }], today, so);
+    const { failed, duplicates, persisted } = saveGridEntries([{ unit, temperature }], today, so);
     if (!persisted) return; // surfaced by saveGridEntries; stay on this item
     setSignOffConsumed(true);
+    if (duplicates.length) {
+      // Already logged today (e.g. Back/undo to a saved fridge): the first
+      // reading stands, this attempt records nothing.
+      const existing = duplicates[0].existingTemperature;
+      advance(
+        {
+          itemId: `temp-${unit.id}`, kind: 'temp', label: unit.name,
+          outcome: isInRange(parseFloat(existing), unit) ? 'pass' : 'fail',
+          detail: `${existing}°C already logged`,
+        },
+        `${unit.name} already logged today (${existing}°C) — not recorded again`,
+      );
+      return;
+    }
     const ok = failed.length === 0;
     const result: GuidedResult = {
       itemId: `temp-${unit.id}`,
@@ -680,13 +678,12 @@ export default function GuidedFlow({
   };
 
   // Exact temperature: no Next/Continue tap — auto-save after a short
-  // typing pause (Enter also saves immediately). New design starts exact
-  // empty, so a pre-filled last value never auto-saves.
+  // typing pause (Enter also saves immediately). Exact starts empty, so
+  // only a reading staff actually typed can auto-save.
   const exactTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (phase !== 'flow' || current?.kind !== 'temp' || exact === '') return;
     const n = parseFloat(exact);
-    if (!isNew && current.lastValue && exact === current.lastValue.temperature) return;
     if (isNaN(n) || n < -40 || n > 60) return;
     if (exactTimer.current) clearTimeout(exactTimer.current);
     const unit = current.unit;
@@ -1095,13 +1092,13 @@ export default function GuidedFlow({
         </div>
         <div className="space-y-2">
           <Button block size="lg" icon={Check} onClick={onDone} className="whitespace-normal text-center leading-snug">Done</Button>
-          <Button block size="lg" variant="secondary" icon={RotateCcw} onClick={() => restart(false)} className="whitespace-normal text-center leading-snug">
+          <Button block size="lg" variant="secondary" icon={RotateCcw} onClick={restart} className="whitespace-normal text-center leading-snug">
             Check again
           </Button>
           {queue.doneUnits.length > 0 && (
-            <Button block size="lg" variant="secondary" icon={Thermometer} onClick={() => restart(true)} className="whitespace-normal text-center leading-snug">
-              Re-check fridges already logged
-            </Button>
+            <p className="text-xs text-center" style={{ color: 'var(--text-faint)' }}>
+              Fridges already logged today are not recorded again.
+            </p>
           )}
         </div>
         {walkUnits.length > 1 && (
@@ -1318,14 +1315,6 @@ export default function GuidedFlow({
          * top-left tile beside the question, chips full-width below. */
         (() => {
           const unit = current.unit;
-          const span = unit.maxTemp - unit.minTemp;
-          const round1 = (n: number) => Math.round(n * 10) / 10;
-          const last = current.alreadyLogged
-            ? parseFloat(current.alreadyLogged)
-            : lastTemps[unit.id];
-          const centre = round1(unit.minTemp + span * 0.65);
-          const anchor = last !== null && last !== undefined && !isNaN(last) && isInRange(last, unit)
-            ? last : centre;
           const exactNum = exact !== '' && !isNaN(parseFloat(exact)) ? parseFloat(exact) : null;
           const selected = picked ?? exactNum;
           return (
@@ -1379,7 +1368,7 @@ export default function GuidedFlow({
                     </button>
                   </div>
                   {tempSheet && (
-                    <TempAlarmSheet unit={unit} initial={selected ?? anchor}
+                    <TempAlarmSheet unit={unit} initial={selected}
                       onClose={() => setTempSheet(false)}
                       onSave={(v) => { setTempSheet(false); setPicked(v); setExact(''); tapTemp(unit, v); }} />
                   )}
@@ -1431,23 +1420,17 @@ export default function GuidedFlow({
               {current.unit.name}
             </h2>
             <p className="text-sm leading-snug break-words px-1" style={{ color: 'var(--text-muted)' }}>
-              Safe range {current.unit.minTemp}°C – {current.unit.maxTemp}°C
-              {current.alreadyLogged
-                ? ` · logged today ${current.alreadyLogged}°C`
-                : current.lastValue
-                  ? ` · last logged ${current.lastValue.temperature}°C (${current.lastValue.date})`
-                  : ''}
+              Safe range {current.unit.minTemp}°C – {current.unit.maxTemp}°C · enter the reading you just took
             </p>
           </div>
 
           <TempChips
             unit={current.unit}
             variant="guided"
-            lastValue={current.alreadyLogged ? parseFloat(current.alreadyLogged) : lastTemps[current.unit.id]}
             onPick={(n) => tapTemp(current.unit, n)}
           />
           <p className="text-xs text-center leading-snug break-words mt-2 px-1" style={{ color: 'var(--text-faint)' }}>
-            Ringed = last recorded · yellow ring = safe limit · red = out of range (corrective action)
+            Yellow ring = safe limit · red = out of range (corrective action)
           </p>
 
           <div className="flex flex-col min-[400px]:flex-row min-[400px]:items-center gap-2 mt-4 min-w-0">
@@ -1463,12 +1446,6 @@ export default function GuidedFlow({
               onKeyDown={(e) => { if (e.key === 'Enter' && exact !== '' && !isNaN(parseFloat(exact))) tapTemp(current.unit, parseFloat(exact)); }}
             />
           </div>
-
-          {current.lastValue && exact === current.lastValue.temperature && (
-            <p className="text-xs text-center leading-snug break-words mt-2 px-1" style={{ color: 'var(--text-faint)' }}>
-              Last value shown — type today's reading and it saves automatically, or tap a temperature above.
-            </p>
-          )}
 
           <div className="mt-4">
             <VoiceTempButton

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   Sunrise, Thermometer, Building2, Users, SprayCan, Sparkles, Flame,
   Snowflake, Gauge, MoonStar, Truck, NotebookPen, Bug, Wrench,
-  Undo2, Soup, MessageSquareWarning, HeartPulse, CalendarOff,
+  Undo2, Soup, MessageSquareWarning, CalendarOff,
   PartyPopper, ChevronRight, Home, ListChecks, AlertTriangle,
 } from 'lucide-react';
 import { loadGuidedQueue } from '../lib/guidedQueue';
@@ -32,7 +32,9 @@ const GROUP_ICONS: Record<StaffGroupId, typeof Thermometer> = {
 
 export type StaffEvent =
   | { type: 'daily-records'; kind: ChompKind }
-  | { type: 'module'; id: 'complaints' | 'staff' | 'ask' };
+  | { type: 'module'; id: 'ask' };
+// No 'complaints' / 'staff' (sickness) events: those records are
+// manager-only — staff never browse, add to, or delete them here.
 
 const EVENTS: { label: string; icon: typeof Truck; event: StaffEvent }[] = [
   { label: 'Delivery arrived', icon: Truck, event: { type: 'daily-records', kind: 'receivingSending' } },
@@ -41,9 +43,7 @@ const EVENTS: { label: string; icon: typeof Truck; event: StaffEvent }[] = [
   { label: 'Something broken', icon: Wrench, event: { type: 'daily-records', kind: 'maintenance' } },
   { label: 'Food recall', icon: Undo2, event: { type: 'daily-records', kind: 'foodRecalls' } },
   { label: 'Hot holding', icon: Soup, event: { type: 'daily-records', kind: 'hotHolding' } },
-  { label: 'Complaint', icon: MessageSquareWarning, event: { type: 'module', id: 'complaints' } },
   { label: 'Ask Kaio — menu', icon: MessageSquareWarning, event: { type: 'module', id: 'ask' } },
-  { label: 'Staff unwell', icon: HeartPulse, event: { type: 'module', id: 'staff' } },
 ];
 
 /**

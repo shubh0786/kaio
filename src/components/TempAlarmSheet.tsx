@@ -23,8 +23,10 @@ const WHEEL_H = ITEM_H * VISIBLE;
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-function Wheel({ values, index, onIndex, label, format, width }: {
+function Wheel({ values, index, onIndex, onInteract, label, format, width }: {
   values: number[]; index: number; onIndex: (i: number) => void;
+  /** Deliberate selection gesture (tap a row, arrow keys, scroll wheel). */
+  onInteract?: () => void;
   label: string; format: (v: number) => string; width: number;
 }) {
   const [pos, setPos] = useState(index); // continuous position, in rows
@@ -91,6 +93,7 @@ function Wheel({ values, index, onIndex, label, format, width }: {
     const d = drag.current; if (!d || e.pointerId !== d.id) return;
     drag.current = null;
     if (!d.moved) {
+      onInteract?.();
       // Tap a visible row to glide to it.
       const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
       const row = Math.round(posRef.current + (e.clientY - rect.top - WHEEL_H / 2) / ITEM_H);
@@ -110,10 +113,10 @@ function Wheel({ values, index, onIndex, label, format, width }: {
       aria-valuenow={values[clamp(centre, 0, values.length - 1)]} aria-valuetext={format(values[clamp(centre, 0, values.length - 1)])}
       tabIndex={0}
       onKeyDown={(e) => {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); snapTo(centre + 1); }
-        if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); snapTo(centre - 1); }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); onInteract?.(); snapTo(centre + 1); }
+        if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); onInteract?.(); snapTo(centre - 1); }
       }}
-      onWheel={(e) => { stop(); const p = clamp(posRef.current + Math.sign(e.deltaY), 0, values.length - 1); snapTo(p); }}
+      onWheel={(e) => { onInteract?.(); stop(); const p = clamp(posRef.current + Math.sign(e.deltaY), 0, values.length - 1); snapTo(p); }}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove}
       onPointerUp={endDrag} onPointerCancel={endDrag}
       className="relative shrink-0 select-none focus-visible:outline-2"
@@ -143,7 +146,15 @@ function Wheel({ values, index, onIndex, label, format, width }: {
 }
 
 export default function TempAlarmSheet({ unit, initial, onSave, onClose }: {
-  unit: Unit; initial: number;
+  unit: Unit;
+  /**
+   * A reading staff already entered this session, or null to start UNSET.
+   * Null is the normal guided entry: the wheel rests mid-range for
+   * mechanics only, nothing is selected, and Save stays disabled until
+   * staff actually spin/tap/step to the reading they just took — there is
+   * no prefilled safe value to save with one tap.
+   */
+  initial: number | null;
   onSave: (temp: number) => void; onClose: () => void;
 }) {
   const lo = Math.max(-40, Math.floor(unit.minTemp) - 6);
@@ -153,7 +164,9 @@ export default function TempAlarmSheet({ unit, initial, onSave, onClose }: {
     .flatMap((d) => (d === 0 ? [-0.001, 0] : [d]));
   const decimals = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
-  const start = round1(clamp(initial, lo, hi + 0.9));
+  const [touched, setTouched] = useState(initial !== null);
+  const resting = round1(unit.minTemp + (unit.maxTemp - unit.minTemp) / 2);
+  const start = round1(clamp(initial ?? resting, lo, hi + 0.9));
   const [degIdx, setDegIdx] = useState(() => {
     const t = Math.trunc(start);
     const want = start < 0 && t === 0 ? -0.001 : t;
@@ -182,7 +195,7 @@ export default function TempAlarmSheet({ unit, initial, onSave, onClose }: {
   }, [onClose]);
 
   const step = (dir: 1 | -1) => {
-    unlockTickSound(); hapticTick();
+    unlockTickSound(); hapticTick(); setTouched(true);
     const next = round1(clamp(value + dir / 10, lo - 0.9, hi + 0.9));
     const t = Math.trunc(next);
     const want = next < 0 && t === 0 ? -0.001 : t;
@@ -190,7 +203,12 @@ export default function TempAlarmSheet({ unit, initial, onSave, onClose }: {
     if (di >= 0) setDegIdx(di);
     setDecIdx(Math.round((Math.abs(next) % 1) * 10) % 10);
   };
-  const save = () => { unlockTickSound(); if (ok) hapticSuccess(); else hapticWarning(); onSave(value); };
+  const save = () => {
+    if (!touched) return; // unset: nothing staff entered to save
+    unlockTickSound(); if (ok) hapticSuccess(); else hapticWarning(); onSave(value);
+  };
+  const pickDeg = (i: number) => { setTouched(true); setDegIdx(i); };
+  const pickDec = (i: number) => { setTouched(true); setDecIdx(i); };
 
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-stretch sm:items-center justify-center dark" role="dialog"
@@ -212,23 +230,24 @@ export default function TempAlarmSheet({ unit, initial, onSave, onClose }: {
             <X size={22} strokeWidth={2.4} aria-hidden="true" />
           </button>
           <p className="text-[18px] font-semibold truncate px-2">{unit.name}</p>
-          <button type="button" onClick={save} aria-label={`Save ${value.toFixed(1)} degrees`}
-            className="w-12 h-12 rounded-full grid place-items-center text-white focus-visible:outline-2 active:scale-95 transition-transform"
+          <button type="button" onClick={save} disabled={!touched}
+            aria-label={touched ? `Save ${value.toFixed(1)} degrees` : 'Set the temperature first'}
+            className="w-12 h-12 rounded-full grid place-items-center text-white focus-visible:outline-2 active:scale-95 transition-transform disabled:opacity-40"
             style={{ background: '#ff9500' }}>
             <Check size={23} strokeWidth={3} aria-hidden="true" />
           </button>
         </div>
 
         {/* Wheels with full-width centre pill, selected sharp / rest blurred */}
-        <div className="relative mt-2 px-3">
+        <div className="relative mt-2 px-3" style={touched ? undefined : { opacity: 0.45 }}>
           <div aria-hidden="true" className="absolute left-3 right-3 rounded-full pointer-events-none"
             style={{ top: WHEEL_H / 2 - ITEM_H / 2, height: ITEM_H, background: 'var(--kaio-wheel-band)' }} />
           <div className="relative flex items-center justify-center">
-            <Wheel label="Degrees" values={degrees} index={degIdx} onIndex={setDegIdx}
+            <Wheel label="Degrees" values={degrees} index={degIdx} onIndex={pickDeg} onInteract={() => setTouched(true)}
               format={(v) => `${Math.trunc(v)}`} width={96} />
             <span aria-hidden="true" className="text-[30px] font-semibold w-4 text-center"
               style={{ color: 'var(--kaio-wheel-selected)' }}>.</span>
-            <Wheel label="Decimal" values={decimals} index={decIdx} onIndex={setDecIdx}
+            <Wheel label="Decimal" values={decimals} index={decIdx} onIndex={pickDec} onInteract={() => setTouched(true)}
               format={(v) => `${v}`} width={60} />
             <span aria-hidden="true" className="pl-3 text-[24px] font-semibold w-14"
               style={{ color: 'var(--kaio-wheel-selected)' }}>°C</span>
@@ -236,8 +255,10 @@ export default function TempAlarmSheet({ unit, initial, onSave, onClose }: {
         </div>
 
         <p aria-live="polite" className="text-center text-[14px] font-semibold"
-          style={{ color: ok ? '#30d158' : '#ff453a' }}>
-          {value.toFixed(1)} °C · {ok ? 'in safe range' : 'out of safe range'}
+          style={{ color: !touched ? '#aeaeb2' : ok ? '#30d158' : '#ff453a' }}>
+          {!touched
+            ? '— °C · not set — spin to the reading you just took'
+            : `${value.toFixed(1)} °C · ${ok ? 'in safe range' : 'out of safe range'}`}
         </p>
 
         {/* Grouped card like Repeat / Label / Sound in the screenshot */}
@@ -261,13 +282,13 @@ export default function TempAlarmSheet({ unit, initial, onSave, onClose }: {
               className="w-12 h-12 rounded-full grid place-items-center focus-visible:outline-2 active:scale-95"
               style={{ background: '#3a3a3c', color: '#fff' }}><Minus size={20} /></button>
             <span className="text-[15px] font-medium min-w-[120px] text-center" style={{ color: '#aeaeb2' }}>
-              Tap ✓ to save
+              {touched ? 'Tap ✓ to save' : 'Spin the wheel first'}
             </span>
             <button type="button" aria-label="Increase by 0.1 degrees" onClick={() => step(1)}
               className="w-12 h-12 rounded-full grid place-items-center focus-visible:outline-2 active:scale-95"
               style={{ background: '#3a3a3c', color: '#fff' }}><Plus size={20} /></button>
           </div>
-          {!ok && <p className="text-center text-[13px] font-semibold mt-2.5" style={{ color: '#ff453a' }}>
+          {touched && !ok && <p className="text-center text-[13px] font-semibold mt-2.5" style={{ color: '#ff453a' }}>
             Out of range — corrective action opens after saving.</p>}
         </div>
       </div>

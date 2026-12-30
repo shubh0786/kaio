@@ -143,7 +143,7 @@ function ScreenManager() {
           </svg>
           <span style={{ fontSize: '1.7rem', fontWeight: 700 }}>
             92<small style={{ fontSize: '0.8rem', color: 'var(--kl-grey-2)', fontWeight: 500 }}> / 100</small>
-            <small>Verifier score · checks on time</small>
+            <small>Verifier score · demo data</small>
           </span>
         </div>
       </div>
@@ -182,7 +182,7 @@ function ScreenVerifier() {
           <b>Training &amp; cleaning</b><i className="kl-lime-line" /><i /><i /><i style={{ width: '60%' }} />
         </div>
       </div>
-      {['PDF & Excel per section', 'PIN sign-off audit trail', 'Four years of records, searchable'].map((t, i) => (
+      {['PDF & Excel per section', 'PIN sign-off audit trail', 'Records you keep searchable — back up off-device'].map((t, i) => (
         <div key={t} className="kl-ui-card kl-anim" style={cssVars({ '--d': `${0.65 + i * 0.16}s` })}>
           <div className="kl-ui-row"><DrawTick delay={`${0.9 + i * 0.2}s`} /><span>{t}</span></div>
         </div>
@@ -220,8 +220,8 @@ const STEPS = [
   {
     kicker: 'Step 4 · Verifier pack',
     title: 'Verification day, minus the scramble',
-    body: 'Export a tidy PDF and Excel pack per section — temperatures, diary, cleaning, training, suppliers and more. Records stay searchable for the four years MPI expects you to keep them.',
-    tags: ['PDF & Excel exports', 'Audit mode', '4-year records'],
+    body: 'Export a tidy PDF and Excel pack per section — temperatures, diary, cleaning, training, suppliers and more. You must keep records for at least four years; on the pilot this device holds the sole copy until you export a backup off-device, so Kaio alone does not guarantee four-year retention.',
+    tags: ['PDF & Excel exports', 'Audit mode', '4-year duty — back up off-device'],
   },
 ];
 
@@ -238,7 +238,7 @@ const FREE_FEATURES = [
   'Offline PWA — installs on any phone or tablet',
   'PDF & Excel verifier pack exports',
   'PIN sign-off audit trail',
-  'Manual backup export — your data stays on your device',
+  'Manual backup export — sole copy on your device until you export it off-device',
 ];
 
 const PLANNED_FEATURES = [
@@ -264,7 +264,7 @@ const FAQ = [
   },
   {
     q: 'Is my data safe?',
-    a: 'On the free pilot, records stay on your device in your browser — nothing is sent to a server. Use Backup & Export regularly to keep a copy. Optional encrypted cloud backup is planned for the paid tier; you will choose if and when to sync.',
+    a: 'On the free pilot, records stay on your device in your browser and are not sent to a Kaio server. This page does load the Inter font from Google Fonts, so your IP address and browser details go to Google. Your device holds the sole copy of your records until you export a backup off-device — use Backup & Export regularly, because a lost phone or cleared browser storage can lose records you must keep for at least 4 years. Optional encrypted cloud backup is planned for the paid tier; you will choose if and when to sync.',
   },
   {
     q: 'Do I need to create an account?',
@@ -280,7 +280,7 @@ const FAQ = [
   },
   {
     q: 'What if I lose my phone?',
-    a: 'On the free pilot, your records live on that device, so export a backup regularly — it takes seconds. Automatic cloud backup is planned for the paid tier so records survive device changes.',
+    a: 'On the free pilot, that device holds the sole copy, so records are lost with it unless you have exported a backup off-device — export regularly, it takes seconds, to meet the 4-year record-keeping duty. Automatic cloud backup is planned for the paid tier so records survive device changes.',
   },
 ];
 
@@ -510,7 +510,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
         </div>
         <div className="kl-float kl-float--score kl-parallax" data-parallax="-0.06" aria-hidden="true">
           <div className="kl-glass kl-rise" style={{ ...cssVars({ '--d': '0.9s' }), padding: '0.95rem 1.1rem' }}>
-            <div className="kl-float-title"><span>Verifier score</span><ShieldCheck size={15} /></div>
+            <div className="kl-float-title"><span>Verifier score · demo</span><ShieldCheck size={15} /></div>
             <div className="kl-float-score-num">92<small> / 100</small></div>
             <div className="kl-bar"><i style={cssVars({ '--w': '92%' })} /></div>
           </div>
@@ -560,9 +560,9 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
         <div className="kl-wrap">
           <div className="kl-stats-grid">
             {[
-              { icon: ListChecks, num: <>13<em>+</em></>, label: 'compliance modules in one app — temps to training' },
+              { icon: ListChecks, num: <>{MODULES.length}</>, label: 'compliance modules listed below — temps to training' },
               { icon: WifiOff, num: <>100<em>%</em></>, label: 'offline in the kitchen, no WiFi required' },
-              { icon: CalendarCheck, num: <>4<em> yrs</em></>, label: 'of records kept searchable, as MPI expects' },
+              { icon: CalendarCheck, num: <>4<em> yrs</em></>, label: 'you must keep records — sole copy is on your device until you back up off-device' },
               { icon: Sparkles, num: <><em>$</em>0</>, label: 'free pilot — no account, no credit card' },
             ].map(({ icon: Icon, num, label }, i) => (
               <div key={label} className="kl-neu-card kl-reveal" style={cssVars({ '--d': `${i * 0.1}s` })}>
@@ -907,7 +907,7 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
           <p className="kl-hero-note">
             <span><Check size={15} /> No credit card</span>
             <span><WifiOff size={15} /> Works offline</span>
-            <span><ShieldCheck size={15} /> Your data stays on your device</span>
+            <span><ShieldCheck size={15} /> Sole copy on your device — back up off-device</span>
           </p>
         </div>
       </section>
@@ -931,7 +931,11 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
           </div>
           <div className="kl-footer-legal">
             <p>
-              Kaio assists with food safety record-keeping but does not guarantee MPI
+              Records must be kept for at least 4 years; on the pilot this device holds
+              the sole copy until you export a backup off-device, and Kaio does not guarantee
+              retention if the device is lost or browser storage is cleared. This page loads
+              the Inter font from Google Fonts (IP address and browser details go to Google;
+              your records do not). Kaio assists with food safety record-keeping but does not guarantee MPI
               compliance. Not affiliated with or endorsed by the Ministry for Primary
               Industries. You remain responsible for your registered Food Control Plan.
             </p>

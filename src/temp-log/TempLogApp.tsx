@@ -12,7 +12,7 @@ import { BackupRestoreModal } from './modals';
 import { FridgeIllustration } from './visuals';
 import { ACCENT } from './types';
 import { useState } from 'react';
-import { loadStaffMode } from '../lib/staffMode';
+import { staffRestricted } from '../lib/roles';
 
 function LandingView() {
   const { units, records, recorder, setScreen } = useTempLog();
@@ -37,7 +37,7 @@ function LandingView() {
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{format(new Date(), 'EEEE, d MMMM yyyy')}</p>
           </div>
           {/* H3: Backup & Restore (import/export) is manager-only. */}
-          {!loadStaffMode() && (
+          {!staffRestricted() && (
             <button onClick={() => setShowBackup(true)} className="p-3 rounded-xl transition-all" style={{ color: 'var(--text-faint)' }} title="Backup & Restore">
               <Settings size={18} />
             </button>
@@ -109,7 +109,7 @@ function LandingView() {
         )}
       </div>
 
-      {showBackup && !loadStaffMode() && <BackupRestoreModal onClose={() => setShowBackup(false)} />}
+      {showBackup && !staffRestricted() && <BackupRestoreModal onClose={() => setShowBackup(false)} />}
     </div>
   );
 }

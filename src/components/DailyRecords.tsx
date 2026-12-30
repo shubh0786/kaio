@@ -11,6 +11,7 @@ import { appendAudit } from '../lib/auditTrail';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { pinsEnabled, pinSessionSignOff, unsignedSignOff, type SignOff } from '../lib/pinAuth';
 import PinSignOff from './PinSignOff';
+import { staffRestricted } from '../lib/roles';
 import { useSheetA11y } from './useSheetA11y';
 import { completeSupplierOrder, openSupplierOrders, ordersForSupplier, receivingItemsFromOrder, resolveOrderSupplierId, type SupplierOrder } from '../lib/supplierOrders';
 import { Reveal } from './motion';
@@ -112,6 +113,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
   initialKind?: ChompKind;
 }) {
   const isNew = useNewDesign();
+  const restricted = staffRestricted(); // manager edits (delete) hidden/refused for staff
   const [kind, setKind] = useState<ChompKind>(initialKind);
   const [records, setRecords] = useState<ChompRecord[]>(() => listChompRecords(initialKind));
   const [errors, setErrors] = useState<string[]>([]);
@@ -290,6 +292,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
   };
 
   const handleDelete = (id: string) => {
+    if (staffRestricted()) return;
     const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
     const deletedKind = kind;
     deleteListItemWithUndo({
@@ -1072,10 +1075,12 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                 <img src={r.photoDataUrl} alt="Record evidence" className="mt-2 w-full max-w-xs h-auto rounded-xl" />
               )}
             </div>
-            <button type="button" onClick={() => handleDelete(r.id)} aria-label="Delete record"
+            {!restricted && (
+<button type="button" onClick={() => handleDelete(r.id)} aria-label="Delete record"
               className="w-11 h-11 flex items-center justify-center rounded-xl text-red-400 active:scale-95 transition-all shrink-0">
               <Trash2 size={18} />
             </button>
+)}
           </div>
         ))}
       </div>

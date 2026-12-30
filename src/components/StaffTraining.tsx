@@ -12,6 +12,7 @@ import TrainingQuizzes, { WorkReadyCard } from './TrainingQuizzes';
 import TrainingAssignments from './TrainingAssignments';
 import type { QuizAttempt } from '../lib/trainingQuizzes';
 import { useSheetA11y } from './useSheetA11y';
+import { staffRestricted } from '../lib/roles';
 
 const TFCP_TOPICS = [
   'Temperature control (fridge/chiller)',
@@ -298,6 +299,18 @@ export default function StaffTraining({
     if (!rows.length) return null;
     return [...rows].sort((a, b) => b.date.localeCompare(a.date))[0];
   };
+
+  // Manager-only (defence in depth: App routing already keeps staff
+  // out, but never render these records for a staff session/mode).
+  if (staffRestricted()) {
+    return (
+      <div className="space-y-4 content-area px-4">
+        <div className="card rounded-2xl p-8 text-center">
+          <p className="text-sm" style={{ color: 'var(--text-faint)' }}>This is manager-only.</p>
+        </div>
+      </div>
+    );
+  }
 
   if (auditMode) {
     return (

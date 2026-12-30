@@ -11,16 +11,15 @@ export default function TemperatureInput({
   unitName,
   min,
   max,
-  initial,
   onSave,
 }: {
   unitName: string;
   min: number;
   max: number;
-  initial?: string;
   onSave: (temp: number, failed: boolean) => void;
 }) {
-  const [val, setVal] = useState(initial || '');
+  // Always starts unset: no prefilled value to save with one tap.
+  const [val, setVal] = useState('');
 
   const parsed = parseFloat(val);
   const hasVal = val !== '' && !isNaN(parsed);

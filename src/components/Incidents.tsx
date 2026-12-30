@@ -7,6 +7,7 @@ import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 import { useSheetA11y } from './useSheetA11y';
+import { staffRestricted } from '../lib/roles';
 
 interface Incident {
   id: string;
@@ -21,6 +22,7 @@ interface Incident {
 const STORAGE_KEY = STORAGE_KEYS.incidents;
 
 export default function Incidents({ recorder }: { recorder: string }) {
+  const restricted = staffRestricted(); // manager edits (delete) hidden/refused for staff
   const [incidents, setIncidents] = useState<Incident[]>(() => load(STORAGE_KEY, []));
   const [showSheet, setShowSheet] = useState(false);
   const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
@@ -53,6 +55,7 @@ export default function Incidents({ recorder }: { recorder: string }) {
   };
 
   const deleteIncident = (id: string) => {
+    if (staffRestricted()) return;
     const date = incidents.find((i) => i.id === id)?.date ?? '';
     const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
     deleteListItemWithUndo({
@@ -129,12 +132,14 @@ export default function Incidents({ recorder }: { recorder: string }) {
                     </div>
                   )}
                   <p className="text-xs" style={{ color: 'var(--text-faint)' }}>Recorded by {inc.recordedBy}</p>
-                  <button
+                  {!restricted && (
+<button
                     onClick={(e) => { e.stopPropagation(); deleteIncident(inc.id); }}
                     className="w-full py-3 min-h-[44px] rounded-xl text-sm font-semibold text-red-500 bg-danger-light active:scale-[0.97] transition-all"
                   >
                     Delete Incident
                   </button>
+)}
                 </div>
               )}
             </div>

@@ -61,7 +61,7 @@ export default function AboutPage({ onClose }: { onClose: () => void }) {
         <div className="card rounded-xl p-4 mb-4">
           <h3 className="text-sm font-bold mb-2" style={{ color: 'var(--navy)' }}>MPI Compliance</h3>
           <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            Under the Food Act 2014, food businesses operating under a Food Control Plan must keep records for at least 4 years. Records should be in English, include dates and the name of the person recording.
+            Under the Food Act 2014, food businesses operating under a Food Control Plan must keep records for at least 4 years. Records should be in English, include dates and the name of the person recording. Kaio does not guarantee that retention: this device holds the sole copy until you export a backup off-device, and a lost phone or cleared browser storage can lose records.
           </p>
         </div>
 
@@ -69,7 +69,7 @@ export default function AboutPage({ onClose }: { onClose: () => void }) {
         <div className="card rounded-xl p-4 mb-4">
           <h3 className="text-sm font-bold mb-2" style={{ color: 'var(--navy)' }}>Data & Privacy</h3>
           <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            All data stays on your device. Nothing is sent to any server. Your records are stored locally in your browser.
+            Your records stay on this device, stored locally in your browser, and are not sent to a Kaio server. This app loads the Inter font from Google Fonts, so your IP address and browser details are sent to Google when the font loads. Export backups off-device regularly — until you do, this device holds the sole copy.
           </p>
         </div>
 
