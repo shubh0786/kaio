@@ -1,4 +1,4 @@
-/* Kaio SW kill switch mockboard-20261230-23 — see vite.config.ts */
+/* Kaio SW kill switch approved-20261230-24 — see vite.config.ts */
 self.addEventListener('install', () => { self.skipWaiting(); });
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
@@ -9,7 +9,7 @@ self.addEventListener('activate', (event) => {
     for (const client of clients) {
       const url = new URL(client.url);
       if (url.pathname.indexOf('/beta/') !== -1) continue;
-      url.searchParams.set('v', 'mockboard-20261230-23');
+      url.searchParams.set('v', 'approved-20261230-24');
       client.navigate(url.href);
     }
   })());
