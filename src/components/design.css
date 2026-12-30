@@ -1115,3 +1115,37 @@ html[data-design="new"] .kaio-sidebar .motion-nav-item.is-active{color:var(--tex
 html[data-design="new"] .kaio-sidebar .motion-nav-item{border-radius:12px;min-height:52px}
 
 html[data-design="new"] .kaio-topbar.hidden{display:none!important}
+
+/* ===== v24 approved (30 Dec 2026, Shubh "I want this design") =====
+   Same approved mock, a little LESS ZOOMED: 17pt body, 44-52px rows,
+   30px tiles, real-phone proportions. Solid grouped light/dark only,
+   vibrant colour only as icon tiles/system colours, glass only on the
+   floating tab bar. Fixes: tab ghosting, Ask FAB overlap, contrast,
+   segmented/targets >=44, dark completeness. */
+html[data-design="new"]{--text-muted:#636366;--text-faint:#636366;--text-nav:#636366;--fl-muted:#636366}
+html[data-design="new"].dark{--bg:#000;--bg-content:#000;--bg-card:#1c1c1e;--bg-sidebar:#000;--bg-input:#1c1c1e;--bg-sheet:#1c1c1e;--fl-paper:#000;--fl-surface:#1c1c1e;--text:#fff;--text-muted:#aeaeb2;--text-faint:#aeaeb2;--text-nav:#aeaeb2;--fl-muted:#aeaeb2;--fl-ink:#fff;--border:rgba(84,84,88,.55);--fl-border:rgba(84,84,88,.55)}
+html[data-design="new"] body{font-size:17px;line-height:1.35}
+html[data-design="new"] .mock-segmented button{min-height:44px;font-size:15px}
+html[data-design="new"] .motion-tab-item{opacity:1!important;color:#636366}
+html[data-design="new"].dark .motion-tab-item{color:#aeaeb2}
+html[data-design="new"] .motion-tab-item[aria-current="page"]{color:#007aff!important;opacity:1!important}
+html[data-design="new"].dark .motion-tab-item[aria-current="page"]{color:#0a84ff!important}
+html[data-design="new"] .motion-tab-item svg{opacity:1!important}
+html[data-design="new"] .motion-tab-pill{background:#e5e5ea!important;box-shadow:none!important}
+html[data-design="new"].dark .motion-tab-pill{background:#2c2c2e!important}
+html[data-design="new"] .ask-chat-fab{bottom:calc(96px + env(safe-area-inset-bottom,0px))!important;right:16px!important;min-height:44px;z-index:40}
+html[data-design="new"] .content-area-mobile{padding-bottom:150px}
+@media (min-width:768px){
+  html[data-design="new"] .ask-chat-fab{bottom:24px!important}
+  html[data-design="new"] .content-area-mobile{padding-bottom:96px}
+  /* Tablet/desktop: sidebar + wider grouped content, not stretched phone */
+  html[data-design="new"] .kaio-shell-main main>div{max-width:1100px;margin-inline:auto;width:100%}
+}
+html[data-design="new"] button,html[data-design="new"] a{min-height:44px}
+html[data-design="new"] .mock-staff-tabbar button{min-height:52px}
+html[data-design="new"] input,html[data-design="new"] select,html[data-design="new"] textarea{font-size:16px}
+html[data-design="new"] .motion-tab-pill{border-radius:999px!important}
+html[data-design="new"] .mock-search input{border:none!important;background:transparent!important;box-shadow:none!important}
+html[data-design="new"] .motion-tab-item .bar-icon{color:inherit!important;background:transparent!important;border:none!important}
+html[data-design="new"] .motion-tab-item[aria-current="page"] svg{color:#007aff!important;stroke:#007aff!important}
+html[data-design="new"].dark .motion-tab-item[aria-current="page"] svg{color:#0a84ff!important;stroke:#0a84ff!important}

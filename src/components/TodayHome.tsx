@@ -125,6 +125,7 @@ export default function TodayHome({
   onBackup: () => void;
   onStaffMode?: () => void;
 }) {
+  const [range, setRange] = useState<'today'|'week'>('today');
   const isNew = useNewDesign();
   const now = new Date();
   const today = format(now, 'yyyy-MM-dd');
@@ -414,8 +415,8 @@ export default function TodayHome({
         {/* Mock board: search + Today/Week segmented */}
         <div className="mt-4"><SearchBox onHit={(h) => (h.id === 'chiller-grid' ? onChillerGrid() : onOpen(h.id))} /></div>
         <div className="mock-segmented mt-3" role="tablist" aria-label="Dashboard range">
-          <button type="button" role="tab" aria-selected="true" className="is-active">Today</button>
-          <button type="button" role="tab" aria-selected="false" onClick={onChecks}>Week</button>
+          <button type="button" role="tab" aria-selected={range==="today"} className={range==="today"?"is-active":""} onClick={()=>setRange("today")}>Today</button>
+          <button type="button" role="tab" aria-selected={range==="week"} className={range==="week"?"is-active":""} onClick={()=>{setRange("week");document.getElementById("kaio-week")?.scrollIntoView({behavior:"smooth"});}}>Week</button>
         </div>
         {/* ---- Today's progress: native iOS grouped list (no rings) ---- */}
         <section aria-label="Today's progress" className="mt-5">
@@ -428,7 +429,7 @@ export default function TodayHome({
               { icon: Thermometer, label: 'Temperatures', detail: fridgeTemps.length ? `${tempsDone} of ${fridgeTemps.length} recorded` : 'No fridges set up yet', pct: tempsPct, colour: '#007aff' },
               { icon: Check, label: 'Cleaning', detail: cleaningTasks.length ? `${cleaningDone} of ${cleaningTasks.length} done` : 'Nothing due', pct: cleaningPct, colour: '#34c759' },
             ].map((row, i) => (
-              <div key={row.label} className="flex items-center gap-3 px-4 py-3 min-h-[56px]"
+              <div key={row.label} className="flex items-center gap-3 px-4 py-3 min-h-[52px]"
                 style={i > 0 ? { borderTop: `0.5px solid ${FL.border}` } : undefined}>
                 <span className="grid shrink-0 place-items-center" aria-hidden="true"
                   style={{ width: 30, height: 30, borderRadius: 8, background: row.colour, color: '#fff' }}>
@@ -455,13 +456,13 @@ export default function TodayHome({
         <section aria-label="Needs attention" className="mt-5">
           <h2 className="text-[13px] font-semibold uppercase tracking-wide px-1 mb-2" style={{ color: FL.muted }}>Needs attention</h2>
           <div className="fl-card overflow-hidden" style={flCard}>
-            <button type="button" onClick={onChecks} className="w-full flex items-center gap-3 px-4 py-3 min-h-[56px] text-left">
+            <button type="button" onClick={onChecks} className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] text-left">
               <span className="grid shrink-0 place-items-center" style={{width:30,height:30,borderRadius:8,background:'#ff9500',color:'#fff'}}><Bell size={17}/></span>
               <span className="flex-1 min-w-0"><span className="block text-[16px] font-semibold">{c.overdue} missed checks</span>
               <span className="block text-[13px]" style={{color:FL.muted}}>Manager only to complete</span></span>
               {c.overdue>0 && <span className="mock-pill-late">Late</span>}<ChevronRight size={16} style={{color:FL.muted}}/>
             </button>
-            <button type="button" onClick={() => onOpen('admin')} className="w-full flex items-center gap-3 px-4 py-3 min-h-[56px] text-left" style={{borderTop:`0.5px solid ${FL.border}`}}>
+            <button type="button" onClick={() => onOpen('admin')} className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] text-left" style={{borderTop:`0.5px solid ${FL.border}`}}>
               <span className="grid shrink-0 place-items-center" style={{width:30,height:30,borderRadius:8,background:'#af52de',color:'#fff'}}><ShieldCheck size={17}/></span>
               <span className="flex-1 min-w-0"><span className="block text-[16px] font-semibold">Verifier pack</span>
               <span className="block text-[13px]" style={{color:FL.muted}}>{verifier.score >= 90 ? 'Ready to share' : 'Not ready yet'} · {verifier.score}/100</span></span>
@@ -480,13 +481,13 @@ export default function TodayHome({
           ].map((card) => (
             <div key={card.label} className="fl-card p-4" style={flCard}>
               <span className="block h-1.5 w-10 rounded-full" style={{ background: card.grad }} aria-hidden="true" />
-              <span className="block text-[34px] leading-none font-extrabold tabular-nums mt-3">{card.value}</span>
+              <span className="block text-[28px] leading-none font-bold tabular-nums mt-3">{card.value}</span>
               <span className="block text-sm font-extrabold mt-1.5">{card.label}</span>
               <span className="block text-xs font-semibold" style={{ color: FL.muted }}>{card.sub}</span>
             </div>
           ))}
         </section>
-        <section aria-label="Records this week" className="fl-card mt-4 p-4 md:p-5" style={flCard}>
+        <section id="kaio-week" aria-label="Records this week" className="fl-card mt-4 p-4 md:p-5" style={flCard}>
           <div className="flex items-baseline justify-between gap-2">
             <h2 className="text-lg font-extrabold tracking-tight">This week</h2>
             <span className="text-xs font-bold" style={{ color: FL.muted }}>temps + cleaning records</span>

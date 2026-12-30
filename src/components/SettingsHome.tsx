@@ -24,7 +24,9 @@ export default function SettingsHome({
   onBackup,
   onAbout,
   onEnterStaffMode,
+  onVerifier,
 }: {
+  onVerifier?: () => void;
   recorder: string;
   updateRecorder: (v: string) => void;
   dark: boolean;
@@ -35,6 +37,10 @@ export default function SettingsHome({
 }) {
   const [venue, setVenue] = useLocalState(STORAGE_KEYS.venueTitle, '');
   const [seedMsg, setSeedMsg] = useState('');
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const show = (...words: string[]) => !q || words.some((w) => w.toLowerCase().includes(q));
+  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const [seeded, setSeeded] = useState(() => majesticSeedImported());
   const isNew = useNewDesign();
   const flCardStyle = isNew ? { background: FL.surface, border: `1px solid ${FL.border}`, borderRadius: 18, boxShadow: '0 1px 2px rgba(16,20,16,0.04)' } : undefined;
@@ -43,27 +49,27 @@ export default function SettingsHome({
     <div className="w-full min-w-0 max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-8 md:pb-10">
       {isNew && <p className="fl-label mb-1" style={{ color: FL.limeDeep, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Business &amp; preferences</p>}
       <h1 className={`${isNew ? 'text-[32px] font-bold' : 'text-xl font-semibold'} tracking-tight mb-1 break-words`} style={{ color: isNew ? FL.ink : 'var(--text)' }}>Settings</h1>
-      <div className="mock-search mb-5"><Search size={16} aria-hidden="true" /> Search</div>
-      <section aria-label="Venue" className="mb-6">
+      <label className="mock-search mb-5"><Search size={16} aria-hidden="true" /><input value={query} onChange={(e)=>setQuery(e.target.value)} placeholder="Search settings" aria-label="Search settings" className="flex-1 min-w-0 outline-none text-[16px]" style={{ background: 'transparent', border: 'none', boxShadow: 'none', color: 'inherit', minHeight: 44 }} /></label>
+      {show("venue","team","pins","tasks","schedules",venue) && <section aria-label="Venue" className="mb-6">
         <h2 className="text-[13px] font-semibold uppercase tracking-wide px-1 mb-2" style={{ color: FL.muted }}>Venue</h2>
         <div className="mock-card overflow-hidden">
           {[
-            { icon: Store, label: venue || 'Majestic Whangaparāoa', sub: '', colour: '#007aff' },
-            { icon: Users, label: 'Team & PINs', sub: '', colour: '#34c759' },
-            { icon: ListChecks, label: 'Tasks & schedules', sub: '', colour: '#ff9500' },
+            { icon: Store, label: venue || 'Majestic Whangaparāoa', sub: '', colour: '#007aff', target: 'settings-venue' },
+            { icon: Users, label: 'Team & PINs', sub: '', colour: '#34c759', target: 'settings-pins' },
+            { icon: ListChecks, label: 'Tasks & schedules', sub: '', colour: '#ff9500', target: 'settings-closed' },
           ].map((r, i) => (
-            <div key={r.label} className="flex items-center gap-3 px-4 py-3 min-h-[52px]" style={i > 0 ? { borderTop: `0.5px solid ${FL.border}` } : undefined}>
+            <button type="button" key={r.label} onClick={() => jump(r.target)} className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] text-left" style={i > 0 ? { borderTop: `0.5px solid ${FL.border}` } : undefined}>
               <span className="grid shrink-0 place-items-center" style={{ width: 30, height: 30, borderRadius: 8, background: r.colour, color: '#fff' }}><r.icon size={17} /></span>
               <span className="flex-1 text-[16px] font-medium" style={{ color: FL.ink }}>{r.label}</span>
               <ChevronRight size={16} style={{ color: FL.muted }} />
-            </div>
+            </button>
           ))}
         </div>
-      </section>
-      <section aria-label="Records" className="mb-6">
+      </section>}
+      {show("verifier","backup","appearance","dark","light") && <section aria-label="Records" className="mb-6">
         <h2 className="text-[13px] font-semibold uppercase tracking-wide px-1 mb-2" style={{ color: FL.muted }}>Records</h2>
         <div className="mock-card overflow-hidden">
-          <button type="button" onClick={onBackup} className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] text-left">
+          <button type="button" onClick={onVerifier ?? onBackup} className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] text-left">
             <span className="grid shrink-0 place-items-center" style={{ width: 30, height: 30, borderRadius: 8, background: '#af52de', color: '#fff' }}><ShieldCheck size={17} /></span>
             <span className="flex-1 text-[16px] font-medium" style={{ color: FL.ink }}>Verifier pack</span>
             <ChevronRight size={16} style={{ color: FL.muted }} />
@@ -71,19 +77,19 @@ export default function SettingsHome({
           <button type="button" onClick={onBackup} className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] text-left" style={{ borderTop: `0.5px solid ${FL.border}` }}>
             <span className="grid shrink-0 place-items-center" style={{ width: 30, height: 30, borderRadius: 8, background: '#32ade6', color: '#fff' }}><CloudUpload size={17} /></span>
             <span className="flex-1 text-[16px] font-medium" style={{ color: FL.ink }}>Backup &amp; sync</span>
-            <span className="text-[15px]" style={{ color: FL.muted }}>On</span>
+            <span className="text-[15px]" style={{ color: FL.muted }}>{loadStr(STORAGE_KEYS.lastBackupAt) ? 'Backed up' : 'Not yet'}</span>
             <ChevronRight size={16} style={{ color: FL.muted }} />
           </button>
           <button type="button" onClick={toggleTheme} className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] text-left" style={{ borderTop: `0.5px solid ${FL.border}` }}>
             <span className="grid shrink-0 place-items-center" style={{ width: 30, height: 30, borderRadius: 8, background: '#8e8e93', color: '#fff' }}>{dark ? <Sun size={17} /> : <Moon size={17} />}</span>
             <span className="flex-1 text-[16px] font-medium" style={{ color: FL.ink }}>Appearance</span>
-            <span className="text-[15px]" style={{ color: FL.muted }}>Automatic</span>
+            <span className="text-[15px]" style={{ color: FL.muted }}>{dark ? 'Dark' : 'Light'}</span>
             <ChevronRight size={16} style={{ color: FL.muted }} />
           </button>
         </div>
-      </section>
+      </section>}
 
-      <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 0 } as CSSProperties}>
+      <section id="settings-venue" className="mb-6 min-w-0 motion-reveal" style={{ '--i': 0 } as CSSProperties}>
         <SectionTitle className="mb-3 break-words">Business profile</SectionTitle>
         <Card size="lg" className={`${isNew ? 'fl-card' : ''} min-w-0 max-w-full`} style={flCardStyle}>
           <div className="space-y-4 min-w-0">
@@ -107,7 +113,7 @@ export default function SettingsHome({
 
       <Reveal index={1}><StaffModeCard onEnterStaffMode={onEnterStaffMode} /></Reveal>
 
-      <Reveal index={1}><PinSettings recorder={recorder} /></Reveal>
+      <div id="settings-pins"><Reveal index={1}><PinSettings recorder={recorder} /></Reveal></div>
 
       <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 1 } as CSSProperties}>
         <SectionTitle className="mb-3 break-words">Majestic seed data</SectionTitle>
@@ -129,7 +135,7 @@ export default function SettingsHome({
         </Card>
       </section>
 
-      <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 1 } as CSSProperties}>
+      <section id="settings-closed" className="mb-6 min-w-0 motion-reveal" style={{ '--i': 1 } as CSSProperties}>
         <SectionTitle className="mb-3 break-words">Closed days</SectionTitle>
         <ClosedDaysCard />
       </section>

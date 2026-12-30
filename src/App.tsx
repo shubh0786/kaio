@@ -330,6 +330,7 @@ function App() {
             onBackup={() => setShowExport(true)}
             onAbout={() => setShowAbout(true)}
             onEnterStaffMode={enterStaffMode}
+            onVerifier={() => go('verify')}
           />
         );
     }
@@ -445,12 +446,12 @@ function App() {
       <RouteAnnouncer label={viewLabel} />
       {/* Desktop sidebar (new design: hidden on tablet, bottom nav instead —
           see design.css; kaio-* classes are shell hooks for that CSS) */}
-      <aside className="kaio-sidebar hidden md:flex flex-col w-60 fixed top-0 left-0 bottom-0 z-40" style={{ background: 'var(--bg-sidebar)', borderRight: '1px solid var(--border)' }}>
+      {!isStaff && (<aside className="kaio-sidebar hidden md:flex flex-col w-60 fixed top-0 left-0 bottom-0 z-40" style={{ background: 'var(--bg-sidebar)', borderRight: '1px solid var(--border)' }}>
         <div className="px-5 py-5 flex items-center gap-3">
           <KaioLogo dark={effDark} className="h-10 w-auto max-w-[150px]" />
           <span className="kaio-brand-label hidden" aria-hidden="true">Food Safety<small>New Zealand Cafes</small></span>
         </div>
-        <div className="px-4 pb-2"><div className="mock-search" aria-hidden="true">⌕&nbsp; Search</div></div><nav className="flex-1 overflow-y-auto py-2 px-2">
+        <div className="px-4 pb-2"><button type="button" onClick={() => go('today')} className="mock-search w-full text-left" aria-label="Search checks">⌕&nbsp; Search checks</button></div><nav className="flex-1 overflow-y-auto py-2 px-2">
           {!isStaff && AREA_NAV.map((a) => {
             const Icon = a.icon;
             const active = area === a.id;
@@ -487,10 +488,10 @@ function App() {
             <span className="text-[12px] font-medium">{effDark ? 'Light mode' : 'Dark mode'}</span>
           </button>
         </div>
-      </aside>
+      </aside>)}
 
       {/* Main */}
-      <div className="kaio-shell-main flex-1 min-w-0 w-full md:ml-60 min-h-screen flex flex-col">
+      <div className={`kaio-shell-main flex-1 min-w-0 w-full ${isStaff ? "" : "md:ml-60"} min-h-screen flex flex-col`}>
         {betaBanner}
         {demoBanner}
         {storageBanner}
@@ -587,7 +588,7 @@ function App() {
             const active = area === a.id;
             return (
               <button key={a.id} onClick={() => go(a.id)} aria-current={active ? 'page' : undefined} className="bottom-bar-item motion-tab-item motion-tap motion-tap--sm min-w-0 min-h-[56px] justify-center" style={active ? { color: 'var(--text-nav-active)' } : {}}>
-                <div className="bar-icon shrink-0" style={active ? { background: 'var(--mock-grad-soft)', border: '1px solid rgba(45,212,191,0.4)' } : undefined}><Icon size={20} /></div>
+                <div className="bar-icon shrink-0"><Icon size={22} strokeWidth={active ? 2.4 : 2} /></div>
                 <span className="block max-w-full truncate leading-tight">{a.short}</span>
               </button>
             );
@@ -600,7 +601,7 @@ function App() {
       <Suspense fallback={null}>
         <AskKaioChat
           staffMode={isStaff}
-          hidden={view === 'ask' || view === 'ask-customer' || isGuided || isStaffHome}
+          hidden={isStaff || view === 'ask' || view === 'ask-customer' || isGuided || isStaffHome}
           onOpenFullPage={() => go('ask')}
         />
       </Suspense>

@@ -76,14 +76,14 @@ export default function StaffHome({
   void shiftProgressPct(doneCount, totalDue);
 
   const first = cards[0];
-  const dueRows = cards.slice(0, 3);
+  const dueRows = cards; // ALL due groups (v24 P0: no hidden groups)
   const tile = ['#007aff','#32ade6','#34c759','#ff9500','#af52de'];
   return (
     <div className="mock-staff w-full min-w-0 max-w-3xl mx-auto px-4 sm:px-6 pt-2 pb-36">
       <p className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: FL.muted }}>
         {now.toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long' })}
       </p>
-      <h1 className="text-[34px] font-bold tracking-tight leading-none mt-1" style={{ color: FL.ink }}>Today</h1>
+      <h1 className="text-[32px] font-bold tracking-tight leading-none mt-1" style={{ color: FL.ink }}>Today</h1>
       <p className="text-[14px] mt-1.5" style={{ color: FL.muted }}>
         Kia ora{recorder ? `, ${recorder.split(' ')[0]}` : ''} · {venue}
       </p>
@@ -101,45 +101,45 @@ export default function StaffHome({
           <p className="mt-1 text-sm" style={{ color: FL.muted }}>Nothing due right now.{loaded.queue.nextDueLabel ? ` Next: ${loaded.queue.nextDueLabel}.` : ''}</p>
         </div>
       ) : (() => { const g = MAJESTIC_GROUPS.find((x) => x.id === first.id); const d = g ? dueTimeLabel(g.dueTime, now) : null; return (
-        <section aria-label="Do this next" className="mock-card mt-5 p-4">
+        <section aria-label="Do this next" className="mock-card mt-4 p-4">
           <p className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: FL.muted }}>Do this next</p>
-          <h2 className="text-[20px] font-bold mt-1.5" style={{ color: FL.ink }}>{first.label}</h2>
+          <h2 className="text-[19px] font-bold mt-1" style={{ color: FL.ink }}>{first.label}</h2>
           {d && <span className="mock-pill-due mt-2">{d.overdue ? d.text : `Due ${g?.dueTime ?? ''} · ${d.text}`}</span>}
           <button type="button" onClick={() => onGroup(first.id)} aria-label={`Start ${first.label}`}
-            className="mt-3.5 w-full min-h-[50px] rounded-full text-[16px] font-semibold text-white focus-visible:outline-2"
+            className="mt-3.5 w-full min-h-[50px] rounded-full text-[17px] font-semibold text-white focus-visible:outline-2"
             style={{ background: '#007aff' }}>
             Start · {first.due} {first.due === 1 ? 'check' : 'checks'}
           </button>
         </section> ); })()}
 
       {dueRows.length > 0 && (
-        <section aria-label="Due now" className="mt-6">
+        <section aria-label="Due now" className="mt-5">
           <h2 className="text-[13px] font-semibold uppercase tracking-wide px-1 mb-2" style={{ color: FL.muted }}>Due now</h2>
           <div className="mock-card overflow-hidden">
             {dueRows.map((card, i) => { const Icon = GROUP_ICONS[card.id]; const g = MAJESTIC_GROUPS.find((x) => x.id === card.id); const d = g ? dueTimeLabel(g.dueTime, now) : null; return (
               <button key={card.id} type="button" onClick={() => onGroup(card.id)}
-                className="w-full flex items-center gap-3 px-4 py-3 min-h-[56px] text-left"
+                className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] text-left"
                 style={i > 0 ? { borderTop: `0.5px solid ${FL.border}` } : undefined}>
                 <span className="grid shrink-0 place-items-center" aria-hidden="true"
                   style={{ width: 30, height: 30, borderRadius: 8, background: tile[i % tile.length], color: '#fff' }}>
                   <Icon size={17} strokeWidth={2.2} />
                 </span>
                 <span className="flex-1 min-w-0">
-                  <span className="block text-[16px] font-semibold leading-tight" style={{ color: FL.ink }}>{card.label}</span>
+                  <span className="block text-[17px] font-semibold leading-tight" style={{ color: FL.ink }}>{card.label}</span>
                   <span className="block text-[13px]" style={{ color: FL.muted }}>{card.due} {card.due === 1 ? 'job' : 'jobs'}</span>
                 </span>
                 {d && <span className="mock-pill-due shrink-0">{d.overdue ? 'Late' : d.text.replace(' left', '')}</span>}
                 <ChevronRight size={16} style={{ color: FL.muted }} aria-hidden="true" />
               </button> ); })}
             <button type="button" onClick={() => onEvent({ type: 'daily-records', kind: 'receivingSending' })}
-              className="w-full flex items-center gap-3 px-4 py-3 min-h-[56px] text-left"
+              className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] text-left"
               style={{ borderTop: `0.5px solid ${FL.border}` }}>
               <span className="grid shrink-0 place-items-center" aria-hidden="true"
                 style={{ width: 30, height: 30, borderRadius: 8, background: '#34c759', color: '#fff' }}>
                 <Truck size={17} strokeWidth={2.2} />
               </span>
               <span className="flex-1 min-w-0">
-                <span className="block text-[16px] font-semibold leading-tight" style={{ color: FL.ink }}>Delivery arrived</span>
+                <span className="block text-[17px] font-semibold leading-tight" style={{ color: FL.ink }}>Delivery arrived</span>
                 <span className="block text-[13px]" style={{ color: FL.muted }}>Tap when supplier comes</span>
               </span>
               <ChevronRight size={16} style={{ color: FL.muted }} aria-hidden="true" />
@@ -149,12 +149,12 @@ export default function StaffHome({
       )}
 
       <button type="button" onClick={() => setShowEvents((v) => !v)} aria-expanded={showEvents}
-        className="mock-card mt-4 w-full flex items-center gap-3 px-4 py-3 min-h-[56px] text-left">
+        className="mock-card mt-4 w-full flex items-center gap-3 px-4 py-3 min-h-[52px] text-left">
         <span className="grid shrink-0 place-items-center" aria-hidden="true"
           style={{ width: 30, height: 30, borderRadius: 8, background: '#ff9500', color: '#fff' }}>
           <AlertTriangle size={17} strokeWidth={2.2} />
         </span>
-        <span className="flex-1 text-[16px] font-semibold" style={{ color: FL.ink }}>Report a problem</span>
+        <span className="flex-1 text-[17px] font-semibold" style={{ color: FL.ink }}>Report a problem</span>
         <ChevronRight size={16} style={{ color: FL.muted }} aria-hidden="true" />
       </button>
       {showEvents && (
