@@ -1,6 +1,7 @@
 import { load, save, saveStr } from './storage';
 import { STORAGE_KEYS } from './storageKeys';
 import type { Unit } from '../temp-log/types';
+import { FRIDGE_MAX_C } from './mpiRules';
 
 /**
  * Setup-wizard answers -> persisted configuration -> generated tasks.
@@ -254,9 +255,9 @@ export function buildSetupConfig(answers: SetupAnswers, generatedAt = new Date()
 /** Equipment units the wizard seeds (shared by preview + finish). */
 export function buildEquipmentUnits(fridges: number, freezers: number, displays: boolean): Unit[] {
   const units: Unit[] = [];
-  for (let i = 1; i <= fridges; i++) units.push({ id: `f-${i}`, name: `Fridge ${i}`, minTemp: 0, maxTemp: 5 });
+  for (let i = 1; i <= fridges; i++) units.push({ id: `f-${i}`, name: `Fridge ${i}`, minTemp: 0, maxTemp: FRIDGE_MAX_C });
   for (let i = 1; i <= freezers; i++) units.push({ id: `z-${i}`, name: `Freezer ${i}`, minTemp: -25, maxTemp: -18 });
-  if (displays) units.push({ id: 'disp-1', name: 'Display fridge', minTemp: 0, maxTemp: 5 });
+  if (displays) units.push({ id: 'disp-1', name: 'Display fridge', minTemp: 0, maxTemp: FRIDGE_MAX_C });
   return units;
 }
 

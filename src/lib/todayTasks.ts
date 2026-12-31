@@ -3,11 +3,18 @@ import { Thermometer, ClipboardCheck, SprayCan, CalendarCheck, Flame, Snowflake,
 import { load } from './storage';
 import { STORAGE_KEYS } from './storageKeys';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
-import type { DiaryEntry } from '../components/DailyDiary';
-import type { Tab } from './nav';
-import { isClosedDay, loadClosedRanges } from './closedDays';
-import { hasGeneratedTask, isOpeningDay, loadSetupConfig } from './setupConfig';
+import type { DiaryEntryLike as DiaryEntry, RecordTab as Tab } from './recordsStatus';
+import { hasGeneratedTask, loadSetupConfig } from './setupConfig';
+import { latestTempRecord } from '../temp-log/tempSecurity';
+import {
+  diaryComplete, isTradingToday, newestReviewDate, weeklyCookingCheckStatus, weeklyCoolingCheckStatus,
+  type CookingAttemptLike, type CoolingAttemptLike,
+} from './recordsStatus';
+import {
+  complianceStatusFromStatuses, type ComplianceStatus,
+} from './mpiRules';
 
+export type { ComplianceStatus };
 export type TaskStatus = 'completed' | 'due' | 'overdue' | 'needs_action';
 
 export interface TodayTask {
@@ -27,6 +34,8 @@ export interface ComplianceSummary {
   overdue: number;
   total: number;
   insideLabel: string;
+  /** 0.5 one-status view: Not started/In progress/Needs action/Complete. */
+  status: ComplianceStatus;
   statusLabel: string;
   statusTone: 'good' | 'warn' | 'bad';
 }
@@ -42,20 +51,20 @@ function doneWithin(entries: { date?: string }[], today: string, days: number): 
 }
 
 export function buildTodayTasks(today = format(new Date(), 'yyyy-MM-dd')): TodayTask[] {
-  // Closed today: tasks are paused, not missed.
-  if (isClosedDay(today, loadClosedRanges())) return [];
+  // Non-trading today (declared closure or non-opening weekday, incl.
+  // opening days set in Settings without a setup config): tasks are
+  // paused, not missed.
+  if (!isTradingToday(today)) return [];
   // Setup-generated configuration (null for pre-wizard venues: legacy
-  // behaviour below is unchanged for them). Non-trading weekdays from
-  // the wizard's opening days pause tasks the same way closed days do.
+  // behaviour below is unchanged for them).
   const config = loadSetupConfig();
-  if (!isOpeningDay(today, config)) return [];
   const tasks: TodayTask[] = [];
 
   // Temperature checks — one per unit
   const units = load<Unit[]>(STORAGE_KEYS.tempUnits, []);
   const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
   for (const u of units) {
-    const logged = records.some((r) => r.unitId === u.id && r.date === today && r.temperature);
+    const logged = Boolean(latestTempRecord(records, u.id, today)?.temperature);
     tasks.push({
       id: `temp-${u.id}`,
       label: 'Temperature check',
@@ -70,8 +79,8 @@ export function buildTodayTasks(today = format(new Date(), 'yyyy-MM-dd')): Today
   // Daily diary (unless the generated configuration excludes it)
   if (!config || hasGeneratedTask(config, 'diary')) {
     const diary = load<Record<string, DiaryEntry>>(STORAGE_KEYS.diaryChecks, {});
-    const t = diary[today];
-    const diaryDone = t ? (t.openingChecks?.some(Boolean) || t.closingChecks?.some(Boolean)) : false;
+    // Complete only when ALL opening + closing checks are done.
+    const diaryDone = diaryComplete(diary[today]);
     tasks.push({
       id: 'diary',
       label: 'Daily diary',
@@ -114,7 +123,8 @@ export function buildTodayTasks(today = format(new Date(), 'yyyy-MM-dd')): Today
   // Cooking + reheating share the weekly cooking checks, so they surface
   // as one Today task; cooling has its own weekly checks.
   if (hasGeneratedTask(config, 'cooking') || hasGeneratedTask(config, 'reheating')) {
-    const checks = load<{ date: string }[]>(STORAGE_KEYS.weeklyCookingChecks, []);
+    const checks = load<({ date: string } & CookingAttemptLike)[]>(STORAGE_KEYS.weeklyCookingChecks, [])
+      .filter((c) => weeklyCookingCheckStatus(c) === 'pass');
     const both = hasGeneratedTask(config, 'cooking') && hasGeneratedTask(config, 'reheating');
     tasks.push({
       id: 'cooking',
@@ -127,7 +137,8 @@ export function buildTodayTasks(today = format(new Date(), 'yyyy-MM-dd')): Today
     });
   }
   if (hasGeneratedTask(config, 'cooling')) {
-    const checks = load<{ date: string }[]>(STORAGE_KEYS.weeklyCoolingChecks, []);
+    const checks = load<({ date: string } & CoolingAttemptLike)[]>(STORAGE_KEYS.weeklyCoolingChecks, [])
+      .filter((c) => weeklyCoolingCheckStatus(c) === 'pass');
     tasks.push({
       id: 'cooling',
       label: 'Cooling validation',
@@ -158,9 +169,9 @@ export function buildTodayTasks(today = format(new Date(), 'yyyy-MM-dd')): Today
   // review yet, the clock starts at setup so a new venue is prompted
   // 4 weeks after "Generate my tasks", not immediately.
   const reviews = load<{ periodEnd?: string; date?: string }[]>(STORAGE_KEYS.reviews, []);
-  const reviewAnchor = reviews.length > 0
-    ? reviews[reviews.length - 1].periodEnd || reviews[reviews.length - 1].date
-    : hasGeneratedTask(config, 'review') ? config!.generatedAt.slice(0, 10) : undefined;
+  // Newest review by date, not last in stored (possibly unsorted) order.
+  const reviewAnchor = newestReviewDate(reviews)
+    ?? (hasGeneratedTask(config, 'review') ? config!.generatedAt.slice(0, 10) : undefined);
   if (reviewAnchor) {
     const days = Math.floor((new Date(`${today}T12:00:00`).getTime() - new Date(`${reviewAnchor.slice(0, 10)}T12:00:00`).getTime()) / 86400000);
     if (days > 28) {
@@ -200,5 +211,9 @@ export function computeCompliance(tasks: TodayTask[]): ComplianceSummary {
     else { statusLabel = "You're doing great!"; statusTone = 'good'; }
   }
 
-  return { pct, completed, missing, overdue, total, insideLabel, statusLabel, statusTone };
+  return {
+    pct, completed, missing, overdue, total, insideLabel,
+    status: complianceStatusFromStatuses(tasks.map((t) => t.status)),
+    statusLabel, statusTone,
+  };
 }

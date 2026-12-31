@@ -71,6 +71,14 @@ export function isKaioStorageKey(key: string): boolean {
   return STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
 
+/** Every key registered above — the allowed-keys list for restore/gather
+ *  (backup.ts adds its documented legacy/module keys on top of this). */
+export const KNOWN_STORAGE_KEYS: ReadonlySet<string> = new Set(Object.values(STORAGE_KEYS));
+
+export function isKnownStorageKey(key: string): boolean {
+  return KNOWN_STORAGE_KEYS.has(key);
+}
+
 /**
  * Keys whose values are stored as plain strings (via saveStr/loadStr), not
  * JSON. Everything else Kaio stores is JSON (via save/load). Backup/restore
@@ -104,6 +112,7 @@ const NON_DATA_KEYS: ReadonlySet<string> = new Set([
   STORAGE_KEYS.schemaVersion,
   STORAGE_KEYS.staffMode,
   STORAGE_KEYS.managerPin,
+  'kaio-build', // cache-bust marker from index.html, not user data
 ]);
 
 /**

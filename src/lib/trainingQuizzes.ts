@@ -14,7 +14,7 @@ import { STORAGE_KEYS } from './storageKeys';
  * Work Ready % = share of the 13 topics each staff member is competent in
  * (quiz pass or manager-recorded training), averaged across staff.
  * Content follows the MPI Template Food Control Plan basics (chilled ≤5°C,
- * hot ≥60°C, cook/reheat 75°C, 2-hour/4-hour cooling, 48-hour sickness rule).
+ * hot ≥60°C, cook tiers 65°C/15min · 70°C/3min · 75°C/30s, reheat above 75°C, 2-hour/4-hour cooling, 48-hour sickness rule; S39-00006 via mpiRules).
  */
 
 export interface QuizQuestion {
@@ -66,7 +66,7 @@ export const TOPIC_QUIZZES: TopicQuiz[] = [
   {
     topic: 'Reheating food',
     questions: [
-      q('Reheated food must reach…', ['Warm to touch', '75°C, steaming hot throughout', '60°C'], 1, 'Reheat to at least 75°C throughout, and only reheat once.'),
+      q('Reheated food must reach…', ['Warm to touch', 'Above 75°C, steaming hot throughout', '60°C'], 1, 'Reheat to above 75°C throughout (exactly 75°C is not enough), and only reheat once.'),
       q('How many times can you reheat the same food?', ['Once', 'Twice', 'As often as needed'], 0, 'Reheat food only once — throw out leftovers that have already been reheated.'),
       q('Hot-held food (e.g. in a bain-marie) must stay at…', ['40°C or hotter', '50°C or hotter', '60°C or hotter'], 2, 'Hot holding is 60°C or hotter, checked regularly.'),
     ],
