@@ -166,6 +166,7 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
   onSkip: () => void;
 }) {
   const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [flying, setFlying] = useState<Set<string>>(new Set());
   const [sheetItem, setSheetItem] = useState<ChecklistItem | null>(null);
   const [photos, setPhotos] = useState<Record<string, string>>(() => {
     try { return JSON.parse(localStorage.getItem('kaio-checklist-photos') ?? '{}') as Record<string, string>; }
@@ -200,7 +201,8 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
             if (all) { setTicked(new Set()); return; } // Clear all: unticks instantly, no Done
             const ids = selectable.map((i) => i.id);
             setTicked(new Set(ids));
-            onComplete(ids); // Select all: saves + auto-next, no Done tap
+            setFlying(new Set(ids.filter((id) => !ticked.has(id))));
+            window.setTimeout(() => onComplete(ids), 780 + ids.length * 180);
           }}
           aria-pressed={all}
           className="mock-select-all min-h-[52px] px-5 rounded-full flex items-center justify-center gap-2.5 text-[16px] font-bold focus-visible:outline-2"
@@ -222,7 +224,7 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
         <div className="h-full rounded-full" style={{ width: `${items.length ? (ticked.size / items.length) * 100 : 0}%`, background: FL.lime, transition: 'width 300ms ease' }} />
       </div>
       <ul className="mock-check-rows list-none p-0 m-0">
-        {items.map((item) => {
+        {items.map((item, itemIdx) => {
           const on = ticked.has(item.id);
           const locked = isLocked(item);
           return (
@@ -230,15 +232,15 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
               <div onClick={() => toggle(item.id)} role="checkbox" aria-checked={on} tabIndex={0}
                 onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(item.id); } }}
                 aria-label={`${item.label}${locked ? ', missed check, locked' : on ? ', ticked done' : ', not ticked'}`} aria-disabled={locked || undefined}
-                className="mock-check-row w-full min-h-[64px] text-left px-4 py-3 flex items-center gap-3.5 cursor-pointer focus-visible:outline-2"
+                className={`mock-check-row ${on ? 'is-done' : ''} ${flying.has(item.id) ? 'is-flying' : ''} w-full min-h-[64px] text-left px-4 py-3 flex items-center gap-3.5 cursor-pointer focus-visible:outline-2`}
                 style={{
-                  opacity: locked ? 0.55 : 1,
+                  opacity: locked ? 0.55 : 1, animationDelay: flying.has(item.id) ? `${itemIdx * 180}ms` : undefined,
                   background: 'transparent', border: 'none',
                   color: FL.ink, transition: 'background 150ms ease, border-color 150ms ease',
                 }}>
                 <span aria-hidden="true" className="grid place-items-center w-7 h-7 rounded-full shrink-0"
                   style={on
-                    ? { background: '#34c759', color: '#fff', border: '2px solid #34c759' }
+                    ? { background: '#ffffff', color: '#3fae2a', border: '2px solid #78c83c' }
                     : { background: 'transparent', border: `2px solid ${FL.border}`, color: 'transparent' }}>
                   <Check size={16} strokeWidth={3.5} />
                 </span>

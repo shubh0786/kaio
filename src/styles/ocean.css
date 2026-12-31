@@ -1,0 +1,43 @@
+/* Kaio v30 — approved mock kaio-pro.html (Shubh 31 Dec 2026): glass+neo, ocean, light */
+html[data-design="new"]:not(.dark){
+ --bg:#eef4f6;--bg-alt:#eef4f6;--bg-content:transparent;--bg-card:rgba(255,255,255,.45);
+ --bg-sidebar:rgba(255,255,255,.45);--bg-input:rgba(255,255,255,.55);--bg-sheet:rgba(255,255,255,.92);--bg-bar:rgba(255,255,255,.45);
+ --border:rgba(16,74,112,.14);--text:#104a70;--text-secondary:#104a70;--text-muted:#4a6b7f;--text-faint:#4a6b7f;
+ --text-nav:#4a6b7f;--text-nav-active:#104a70;--navy:#104a70;--kaio-primary:#0aa6c2;--kaio-text:#104a70;
+ --shadow-card:8px 8px 18px rgba(16,74,112,.14),-8px -8px 18px rgba(255,255,255,.9),inset 0 1px 0 #fff;
+}
+html[data-design="new"]:not(.dark) body{font-family:'IBM Plex Sans',system-ui,sans-serif!important;
+ background:radial-gradient(420px 260px at 100% 0%,rgba(53,196,216,.35),transparent 60%),radial-gradient(380px 240px at 0% 100%,rgba(255,194,28,.28),transparent 60%),#eef4f6!important;color:#104a70}
+html[data-design="new"]:not(.dark) *{font-family:'IBM Plex Sans',system-ui,sans-serif!important}
+html[data-design="new"]:not(.dark) .kaio-shell-main,html[data-design="new"]:not(.dark) main{background:transparent!important}
+html[data-design="new"]:not(.dark) .mock-checklist,html[data-design="new"]:not(.dark) .mock-check-rows,
+html[data-design="new"]:not(.dark) .kaio-sidebar,html[data-design="new"]:not(.dark) .bottom-bar{
+ background:rgba(255,255,255,.45)!important;backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);
+ border:1px solid rgba(255,255,255,.8)!important;border-radius:24px!important;
+ box-shadow:8px 8px 18px rgba(16,74,112,.14),-8px -8px 18px rgba(255,255,255,.9),inset 0 1px 0 #fff!important}
+html[data-design="new"]:not(.dark) .bottom-bar{border-radius:26px!important;padding:8px!important}
+html[data-design="new"]:not(.dark) .bottom-bar-item>span{display:none!important}
+html[data-design="new"]:not(.dark) .bottom-bar-item{border-radius:18px!important;color:#4a6b7f!important}
+html[data-design="new"]:not(.dark) .bottom-bar-item[aria-current="page"]{background:rgba(255,255,255,.4)!important;color:#104a70!important;
+ box-shadow:inset 4px 4px 9px rgba(16,74,112,.18),inset -4px -4px 9px #fff!important}
+html[data-design="new"]:not(.dark) .bottom-bar .bar-icon svg{width:28px;height:28px}
+html[data-design="new"]:not(.dark) .mock-select-all{background:rgba(255,255,255,.45)!important;color:#104a70!important;
+ border:1px solid rgba(255,255,255,.9)!important;box-shadow:4px 4px 10px rgba(16,74,112,.13),-4px -4px 10px #fff!important;backdrop-filter:blur(12px)}
+html[data-design="new"]:not(.dark) .mock-check-row{border-radius:18px;transition:transform .25s cubic-bezier(.32,.72,0,1),background .3s}
+html[data-design="new"]:not(.dark) .mock-check-row.is-done{border:2px solid #3fae2a!important;background:rgba(255,255,255,.8)!important}
+html[data-design="new"]:not(.dark) .mock-check-row.is-flying{animation:kaioFly .76s cubic-bezier(.32,.72,0,1) forwards;overflow:hidden}
+@keyframes kaioFly{0%{transform:translateX(0) scale(1);opacity:1;background:transparent}
+ 30%{transform:translateX(0) scale(.985);opacity:1;background:rgba(52,199,89,.30)}
+ 75%{transform:translateX(110%) scale(.96);opacity:0;background:rgba(52,199,89,.22)}
+ 100%{transform:translateX(110%) scale(.96);opacity:0;height:0;min-height:0;padding-top:0;padding-bottom:0}}
+html[data-design="new"]:not(.dark) .kaio-logo-img{width:92px!important;height:auto!important;object-fit:contain}
+@media(min-width:768px) and (max-width:1279px){
+ html[data-design="new"]:not(.dark) .kaio-sidebar{display:flex!important;width:84px!important}
+ html[data-design="new"]:not(.dark) .kaio-sidebar .motion-nav-item>span:last-child,
+ html[data-design="new"]:not(.dark) .kaio-sidebar .mock-search,html[data-design="new"]:not(.dark) .kaio-sidebar .kaio-role-chip,html[data-design="new"]:not(.dark) .kaio-sidebar .kaio-brand-label,html[data-design="new"]:not(.dark) .kaio-sidebar .kaio-logo-img{display:none!important}
+ html[data-design="new"]:not(.dark) .kaio-shell-main{margin-left:84px!important}
+}
+@media(min-width:1280px){
+ html[data-design="new"]:not(.dark) .kaio-sidebar{width:260px!important}
+ html[data-design="new"]:not(.dark) .kaio-shell-main{margin-left:260px!important}
+}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { KAIO_ORIGINAL_LOGO, KAIO_ORIGINAL_LOGO_DARK } from '../lib/kaioLogoOriginal';
+import { KAIO_ORIGINAL_LOGO_DARK } from '../lib/kaioLogoOriginal';
+import { KAIO_OCEAN_LOGO } from '../lib/kaioOceanLogo';
 
 /**
  * Logo choice:
@@ -60,9 +61,7 @@ export function KaioLogo({
   className?: string;
 }) {
   const lime = useLimeLogos();
-  const src = lime
-    ? (dark ? lime.dark : lime.light)
-    : (dark ? KAIO_ORIGINAL_LOGO_DARK : KAIO_ORIGINAL_LOGO);
+  const src = dark ? (lime ? lime.dark : KAIO_ORIGINAL_LOGO_DARK) : KAIO_OCEAN_LOGO;
   return (
     <span className="inline-flex flex-col items-start">
       <img
@@ -84,9 +83,7 @@ export function KaioLogo({
 
 export function KaioMark({ className = '', size = 40, dark = false }: { className?: string; size?: number; dark?: boolean }) {
   const lime = useLimeLogos();
-  const src = lime
-    ? (dark ? lime.dark : lime.light)
-    : (dark ? KAIO_ORIGINAL_LOGO_DARK : KAIO_ORIGINAL_LOGO);
+  const src = dark ? (lime ? lime.dark : KAIO_ORIGINAL_LOGO_DARK) : KAIO_OCEAN_LOGO;
   return (
     <img
       className={`${className} object-contain`}

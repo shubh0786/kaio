@@ -8,6 +8,7 @@ import './components/landing.css'
 // paint; rules are scoped to html[data-design="new"], which initDesign()
 // sets by default in every build (?design=old opts out for testing).
 import './components/design.css'
+import './styles/ocean.css'
 import Root from './Root'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { registerSW } from 'virtual:pwa-register'
