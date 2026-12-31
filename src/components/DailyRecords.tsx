@@ -24,10 +24,11 @@ import {
   CHOMP_KEYS, CHOMP_KIND_LABELS, DIARY_TOPICS, RECEIVING_CATEGORIES, RECEIVING_CORRECTIVE_ACTIONS,
   RECEIVING_UNITS, addChompRecord, assessCalibration, assessCooling,
   assessHotHolding, assessMeatPoultry, assessReceivingItem, assessReheating,
-  listChompRecords, newRecordId, receivingIssues, receivingTempChips, summariseRecord, updateChompRecord, validateRecord,
+  listChompRecords, newRecordId, receivingIssues, summariseRecord, updateChompRecord, validateRecord,
   type CalibrationMethod, type ChompKind, type ChompRecord, type DiaryTopic,
   type ReceivingItem,
 } from '../lib/chompRecords';
+import { TempWheelButton } from './TempAlarmSheet';
 
 /**
  * Self-contained daily-records screen (receiving, diary topics, pest,
@@ -910,34 +911,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                         <span className={`block mb-1 ${isNew ? 'fl-label' : 'text-sm font-medium'}`} style={{ color: isNew ? 'var(--fl-muted)' : 'var(--text)' }}>
                           Temperature °C {item.storageClass === 'frozen' ? '(optional)' : '*'} — limit {cat?.limit}
                         </span>
-                        <div className="flex flex-wrap gap-2" role="group" aria-label={`Item ${i + 1} temperature picker`}>
-                          {receivingTempChips(item.storageClass).map((n) => {
-                            const ok = assessReceivingItem({ ...item, tempC: n, frozenFirm: item.storageClass === 'frozen' ? true : item.frozenFirm }) === 'pass'
-                              || (item.storageClass === 'frozen' && n <= -18);
-                            const selected = item.tempC === n;
-                            return (
-                              <button key={n} type="button" aria-pressed={selected}
-                                aria-label={`${n} degrees`}
-                                onClick={() => updateItem(item.id, { tempC: n })}
-                                className={`min-h-[44px] min-w-[52px] px-2 text-sm font-bold active:scale-95 ${isNew ? 'rounded-full' : 'rounded-xl'}`}
-                                style={isNew
-                                  ? (selected
-                                    ? (ok
-                                      ? { background: 'var(--fl-lime)', color: 'var(--fl-on-lime)', border: '1px solid var(--fl-lime)' }
-                                      : { background: 'var(--fl-fail-bg)', color: 'var(--fl-fail-text)', border: '1px solid var(--fl-fail-text)' })
-                                    : { background: 'var(--fl-surface)', color: ok ? 'var(--fl-lime-deep)' : '#dc2626', border: `1px solid ${ok ? 'var(--fl-border)' : '#fca5a5'}` })
-                                  : (selected
-                                    ? { background: ok ? '#22c55e' : '#ef4444', color: '#fff' }
-                                    : { background: 'var(--bg-card)', color: ok ? 'var(--navy)' : '#dc2626', border: `1px solid ${ok ? 'var(--border)' : '#fca5a5'}` })}>
-                                {n}°
-                              </button>
-                            );
-                          })}
-                          <input type="number" inputMode="decimal" placeholder="Exact °C" aria-label={`Item ${i + 1} exact temperature`}
-                            value={item.tempC ?? ''}
-                            onChange={(e) => updateItem(item.id, { tempC: num(e.target.value) })}
-                            className={`${inputCls} w-28`} style={inputStyle} />
-                        </div>
+                        <TempWheelButton label={`Item ${i + 1} temperature`} value={item.tempC ?? null} min={item.storageClass === 'frozen' ? -25 : 0} max={item.storageClass === 'frozen' ? -18 : 5} onChange={(n) => updateItem(item.id, { tempC: n })} />
                       </div>
                     )}
                     <Verdict state={verdict}
@@ -1114,7 +1088,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
               {text('food', 'Food *', { placeholder: 'e.g. Butter chicken' })}
               {text('time', 'Time', { type: 'time' })}
               {text('tempC', 'Temperature (°C) *', { type: 'number', hint: 'Must stay at or above 60°C.' })}
-              <Verdict state={assessHotHolding(num(val('tempC')))} passText="At or above 60°C" failText="Below 60°C — reheat to 75°C or discard" />
+              <Verdict state={assessHotHolding(num(val('tempC')))} passText="At or above 60°C" failText="Below 60°C — reheat to above 75°C or discard" />
               {area('correctiveAction', 'Corrective action (required below 60°C)')}
             </>
           )}
@@ -1123,9 +1097,9 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
             <>
               {text('food', 'Food *')}
               {text('method', 'Method', { placeholder: 'e.g. Oven 180°C, microwave, stovetop' })}
-              {text('tempC', 'Temperature (°C) *', { type: 'number', hint: 'Reheat rapidly to at least 75°C, once only.' })}
-              <Verdict state={assessReheating(num(val('tempC')))} passText="At or above 75°C" failText="Below 75°C — keep reheating" />
-              {area('correctiveAction', 'Corrective action (required below 75°C)')}
+              {text('tempC', 'Temperature (°C) *', { type: 'number', hint: 'Reheat rapidly to above 75°C, once only.' })}
+              <Verdict state={assessReheating(num(val('tempC')))} passText="Above 75°C" failText="75°C or below — keep reheating" />
+              {area('correctiveAction', 'Corrective action (required at or below 75°C)')}
             </>
           )}
 

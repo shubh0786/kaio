@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { KAIO_WEBSITE_LOGO, KAIO_WEBSITE_LOGO_DARK } from '../lib/kaioWebsiteLogo';
-import { loadStr, saveStr } from '../lib/storage';
+import { KAIO_OCEAN_LOGO } from '../lib/kaioOceanLogo';
+import { saveStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import shotToday from '../assets/beta-shots/today.jpg?inline';
 import shotGuided from '../assets/beta-shots/guided.jpg?inline';
@@ -670,7 +670,7 @@ function FeatureMiniNav() {
 }
 
 export default function BetaLanding({ onEnterApp }: { onEnterApp: () => void }) {
-  const [dark, setDark] = useState(() => loadStr(STORAGE_KEYS.theme) === 'dark');
+  const [dark, setDark] = useState(false); // v35 force light landing
   const [ink, setInk] = useState<{ x: number; y: number; c: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -759,7 +759,7 @@ export default function BetaLanding({ onEnterApp }: { onEnterApp: () => void }) 
   };
   const toggle = (e: React.MouseEvent<HTMLButtonElement>) => {
     setInk({ x: e.clientX, y: e.clientY, c: dark ? '#fbfbf7' : '#0a0d09' });
-    setTimeout(() => { setDark(!dark); setInk(null); }, 320);
+    setTimeout(() => { setDark(false); setInk(null); }, 320); // v35 light only
   };
   const words = ['Food', 'safety,', 'done', 'in'];
 
@@ -769,7 +769,7 @@ export default function BetaLanding({ onEnterApp }: { onEnterApp: () => void }) 
       <div className="bl-progress" aria-hidden />
       {ink && <span className="bl-ink" style={{ left: ink.x, top: ink.y, width: 12, height: 12, background: ink.c }} />}
       <header className={`bl-nav${scrolled ? ' compact' : ''}`}>
-        <img src={dark ? KAIO_WEBSITE_LOGO_DARK : KAIO_WEBSITE_LOGO} alt="Kaio" />
+        <img src={KAIO_OCEAN_LOGO} alt="Kaio" />
         <nav>
           <a href="#features">Features</a><a href="#pricing">Pricing</a><a href="#soon">Coming soon</a>
           <button className="bl-icon" onClick={toggle} aria-label="Toggle dark mode">{dark ? '☀' : '☾'}</button>
@@ -907,13 +907,13 @@ export default function BetaLanding({ onEnterApp }: { onEnterApp: () => void }) 
 
       <section className="bl-sec bl-cta">
         <div className="bl-blob b3" data-plx="0.3" style={{ left: '42%', top: -90 }} aria-hidden />
-        <img src={dark ? KAIO_WEBSITE_LOGO_DARK : KAIO_WEBSITE_LOGO} alt="Kaio" style={{ height: 58, position: 'relative' }} />
+        <img src={KAIO_OCEAN_LOGO} alt="Kaio" style={{ height: 58, position: 'relative' }} />
         <h2>Tomorrow’s opening checks, <span className="u">handled.</span></h2>
         <button className="bl-btn" onClick={onEnterApp}>Start free pilot</button><p style={{ marginTop: 16, fontWeight: 700 }}>No card · no account · works offline</p>
       </section>
 
       <footer className="bl-foot">
-        <img src={dark ? KAIO_WEBSITE_LOGO_DARK : KAIO_WEBSITE_LOGO} alt="Kaio" style={{ height: 34 }} />
+        <img src={KAIO_OCEAN_LOGO} alt="Kaio" style={{ height: 34 }} />
         <div className="bl-foot-links"><a href="mailto:hello@kaio.app">Contact</a><a href="mailto:hello@kaio.app?subject=Kaio%20privacy%20draft">Privacy (draft — ask us)</a><a href="mailto:hello@kaio.app?subject=Kaio%20pilot%20terms%20draft">Pilot terms (draft — ask us)</a></div>
         <p style={{ maxWidth: 640 }}>Records must be kept for at least 4 years, and on the pilot this device holds the sole copy until you export a backup off-device — Kaio does not guarantee retention if the phone is lost or browser storage is cleared. This page loads the Inter font from Google Fonts, so your IP address and browser details are sent to Google; your food-safety records are not. Kaio helps cafés run their food control plan. It is not affiliated with or approved by MPI, and allergen answers never guarantee a dish is allergen-free — always check with the kitchen for severe allergies.</p>
       </footer>

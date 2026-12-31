@@ -323,17 +323,17 @@ export default function LandingPage({ onEnterApp }: LandingPageProps) {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       const saved = window.localStorage.getItem(physicalStorageKey('kaio-website-theme'));
-      if (saved === 'light' || saved === 'dark') return saved;
+      if (saved === 'light') return saved; // v35 force light
     } catch { /* storage unavailable */ }
-    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    return 'light';
   });
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = (e: MediaQueryListEvent) => {
+    const onChange = () => {
       try {
         if (window.localStorage.getItem(physicalStorageKey('kaio-website-theme'))) return;
       } catch { /* storage unavailable */ }
-      setTheme(e.matches ? 'dark' : 'light');
+      setTheme('light');
     };
     mq.addEventListener?.('change', onChange);
     return () => mq.removeEventListener?.('change', onChange);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createElement, useSyncExternalStore } from 'react';
 import {
   Apple, Beef, Carrot, Check, Coffee, Croissant, CupSoda, Drumstick, Egg,
   Fish, Flame, Leaf, Milk, Package, Shrimp, Snowflake, Thermometer, Wheat,
@@ -26,19 +26,24 @@ export const FL = {
   border: 'var(--fl-border)',
 } as const;
 
-/** True only in the beta "new" design; live/old always renders as before. */
+function subscribeDesign(onStoreChange: () => void): () => void {
+  window.addEventListener('kaio-design', onStoreChange);
+  return () => window.removeEventListener('kaio-design', onStoreChange);
+}
+
+function designSnapshot(): boolean {
+  return typeof document !== 'undefined' && document.documentElement.dataset.design === 'new';
+}
+
+/**
+ * True only in the beta "new" design; live/old always renders as before.
+ * applyDesign() sets data-design before dispatching 'kaio-design', so the
+ * snapshot read on each event (and on subscribe, covering any change
+ * between render and subscription) always sees the current value.
+ */
+// eslint-disable-next-line react-refresh/only-export-components -- hook ships with these primitives; 6 components import it from here, moving it is a separate refactor
 export function useNewDesign(): boolean {
-  const [isNew, setIsNew] = useState(
-    () => typeof document !== 'undefined' && document.documentElement.dataset.design === 'new',
-  );
-  useEffect(() => {
-    const on = (e: Event) => setIsNew((e as CustomEvent<string>).detail === 'new');
-    window.addEventListener('kaio-design', on);
-    // Re-sync in case the attribute changed between render and effect.
-    setIsNew(document.documentElement.dataset.design === 'new');
-    return () => window.removeEventListener('kaio-design', on);
-  }, []);
-  return isNew;
+  return useSyncExternalStore(subscribeDesign, designSnapshot, () => false);
 }
 
 const NAME_ICONS: [RegExp, LucideIcon][] = [
@@ -68,6 +73,7 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
 };
 
 /** Food-category icon inferred from item name first, then storage class. */
+// eslint-disable-next-line react-refresh/only-export-components -- icon lookup ships with ItemIcon; DailyRecords imports it from here, moving it is a separate refactor
 export function itemIconFor(name = '', category = ''): LucideIcon {
   const n = name.toLowerCase();
   for (const [re, Icon] of NAME_ICONS) if (re.test(n)) return Icon;
@@ -100,7 +106,9 @@ export default function ItemIcon({
         border: `1px solid ${FL.border}`,
       }}
     >
-      <Icon size={size} strokeWidth={2} />
+      {/* Icon is a stable Lucide component chosen by name/category/prop,
+          not a component defined in render; createElement states that. */}
+      {createElement(Icon, { size, strokeWidth: 2 })}
     </span>
   );
 }

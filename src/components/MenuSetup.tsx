@@ -731,7 +731,7 @@ export function MenuSetup() {
                     </div>
                   )}
                   {item.allergens.length === 0 && item.mayContain.length === 0 && (
-                    <p className="text-xs mt-2" style={{ color: 'var(--text-faint)' }}>No allergens listed</p>
+                    <p className="text-xs mt-2" style={{ color: '#b45309' }}>Allergens not assessed</p>
                   )}
                 </div>
               </div>

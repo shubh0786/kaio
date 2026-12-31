@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { TempWheelButton } from './TempAlarmSheet';
 import { AlertOctagon, History, Save, Sparkles } from 'lucide-react';
 import { Card } from './ui/Card';
 import { Button } from './ui/Button';
@@ -236,16 +237,7 @@ export default function CorrectiveActionScreen({
             <label className="text-sm font-semibold block mb-2" style={{ color: 'var(--text)' }} htmlFor="corrective-recheck-temp">
               Recheck temperature after the action (°C) *
             </label>
-            <input
-              id="corrective-recheck-temp"
-              type="number"
-              inputMode="decimal"
-              className="kinput"
-              style={{ minHeight: 52, fontSize: 18 }}
-              placeholder="Recheck the unit, then type the reading"
-              value={recheckTemp}
-              onChange={(e) => setRecheckTemp(e.target.value)}
-            />
+            <TempWheelButton label="Recheck temperature" value={recheckTemp === '' ? null : parseFloat(recheckTemp)} min={minTemp ?? 0} max={maxTemp ?? 5} onChange={(n) => setRecheckTemp(String(n))} />
             {recheckValue !== null && (
               <p className="text-xs mt-2" style={{ color: recheckOut ? '#ef4444' : '#22c55e' }}>
                 {recheckOut

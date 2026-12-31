@@ -15,6 +15,22 @@ import {
   cookingAttemptQualifies, cookingQualifyingCount, isCookingProven,
   weeklyCookingCheckStatus,
 } from '../lib/recordsStatus';
+import { COOKING_TIERS_LABEL } from '../lib/mpiRules';
+
+/** Hold options offered for new records (S39-00006 tiers via mpiRules).
+ *  Legacy keys stay in the type so stored attempts remain readable. */
+type HoldKey = '30s' | '3m' | '15m' | '1m' | '2m' | '10m';
+const HOLD_OPTIONS: { key: HoldKey; label: string }[] = [
+  { key: '30s', label: '30 secs (needs ≥75°C)' },
+  { key: '3m', label: '3 mins (needs ≥70°C)' },
+  { key: '15m', label: '15 mins (needs ≥65°C)' },
+];
+const holdMinutesFor = (key: HoldKey | undefined): string | undefined =>
+  key === '30s' ? '0.5' : key === '3m' ? '3' : key === '15m' ? '15'
+    : key === '1m' ? '1' : key === '2m' ? '2' : key === '10m' ? '10' : undefined;
+const holdKeyForMinutes = (mins: string | undefined): HoldKey | undefined =>
+  mins === '0.5' ? '30s' : mins === '3' ? '3m' : mins === '15' ? '15m'
+    : mins === '1' ? '1m' : mins === '2' ? '2m' : mins === '10' ? '10m' : undefined;
 
 interface CookingAttempt extends EditedMeta {
   date: string;
@@ -23,7 +39,7 @@ interface CookingAttempt extends EditedMeta {
   recorder: string;
   notes: string;
   isProvingRecord?: boolean;
-  holdKey?: '30s' | '1m' | '2m' | '10m';
+  holdKey?: HoldKey;
 }
 interface CookingMethod extends EditedMeta { id: string; dishName: string; method: string; attempts: CookingAttempt[]; provenDate: string; }
 interface WeeklyCookingCheck extends EditedMeta { id: string; dishId: string; date: string; temperature: string; holdKey?: CookingAttempt['holdKey']; timeMinutes?: string; recorder: string; notes: string; }
@@ -116,8 +132,8 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
   const persistMethods = useCallback((m: CookingMethod[]) => { setMethods(m); return save(METHODS_KEY, m); }, []);
   const persistChecks = useCallback((c: WeeklyCookingCheck[]) => { setChecks(c); return save(CHECKS_KEY, c); }, []);
 
-  // Proven = 3 QUALIFYING proving records (MPI 75°C/30s, 70°C/1min,
-  // 65°C/10min); trials and below-tier attempts never count.
+  // Proven = 3 CONSECUTIVE qualifying proving records (S39-00006 tiers
+  // in mpiRules); a failed, trial or below-tier attempt resets the streak.
   const isProven = (m: CookingMethod) => isCookingProven(m.attempts);
   const qualifying = (m: CookingMethod) => cookingQualifyingCount(m.attempts);
 
@@ -139,7 +155,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
     setAttemptTargetId(m.id);
     setAttemptForm({
       ...emptyAttempt(recorder), ...a,
-      holdKey: a.holdKey ?? (a.timeMinutes === '0.5' ? '30s' : a.timeMinutes === '1' ? '1m' : a.timeMinutes === '10' ? '10m' : a.timeMinutes === '2' ? '2m' : undefined),
+      holdKey: a.holdKey ?? holdKeyForMinutes(a.timeMinutes),
     });
     setSheetMode('addAttempt'); setShowSheet(true);
   };
@@ -176,8 +192,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
 
   const saveAttempt = () => {
     if (!attemptForm.finalTemp.trim() || !attemptForm.holdKey) return;
-    const holdMinutes =
-      attemptForm.holdKey === '30s' ? '0.5' : attemptForm.holdKey === '1m' ? '1' : attemptForm.holdKey === '10m' ? '10' : '2';
+    const holdMinutes = holdMinutesFor(attemptForm.holdKey) ?? '';
     const payload: CookingAttempt = { ...attemptForm, timeMinutes: holdMinutes };
     if (editing?.kind === 'attempt') {
       if (staffRestricted()) return;
@@ -205,7 +220,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
     const updated = methods.map(m => {
       if (m.id !== attemptTargetId) return m;
       const newAttempts = [...m.attempts, payload];
-      const provenDate = isCookingProven(newAttempts) && !m.provenDate ? format(new Date(), 'yyyy-MM-dd') : m.provenDate;
+      const provenDate = isCookingProven(newAttempts) ? (m.provenDate || format(new Date(), 'yyyy-MM-dd')) : '';
       return { ...m, attempts: newAttempts, provenDate };
     });
     persistMethods(updated);
@@ -262,7 +277,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
 
   const saveCheck = () => {
     if (!checkForm.dishId || !checkForm.temperature.trim()) return;
-    const timeMinutes = checkForm.holdKey === '30s' ? '0.5' : checkForm.holdKey === '1m' ? '1' : checkForm.holdKey === '10m' ? '10' : checkForm.holdKey === '2m' ? '2' : undefined;
+    const timeMinutes = holdMinutesFor(checkForm.holdKey);
     if (editing?.kind === 'check') {
       if (staffRestricted()) return;
       const original = checks.find(c => c.id === editing.id);
@@ -313,11 +328,11 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
 
     autoTable(doc, {
       startY: 34,
-      head: [['Dish', 'Method', 'Qualifying attempts', 'Proven Date']],
+      head: [['Dish', 'Method', 'Consecutive qualifying', 'Proven Date']],
       body: methods.map(m => [
         m.dishName,
         m.method || '—',
-        `${qualifying(m)}/3 qualifying`,
+        `${qualifying(m)}/3 consecutive qualifying`,
         isProven(m) && m.provenDate ? format(new Date(m.provenDate), 'dd MMM yyyy') : isProven(m) ? 'Proven' : 'Not yet',
       ]),
       styles: { fontSize: 8 },
@@ -333,7 +348,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
       const attemptRows: string[][] = [];
       methods.forEach(m => {
         m.attempts.forEach((a, i) => {
-          attemptRows.push([m.dishName, `#${i + 1}`, a.date ? format(new Date(a.date), 'dd MMM yyyy') : '—', `${a.finalTemp}°C`, `${a.timeMinutes} min`, a.isProvingRecord === false ? 'Trial — not counted' : cookingAttemptQualifies(a) ? 'Qualifying' : 'Does not qualify', a.recorder, a.notes || '—']);
+          attemptRows.push([m.dishName, `#${i + 1}`, a.date ? format(new Date(a.date), 'dd MMM yyyy') : '—', `${a.finalTemp}°C`, `${a.timeMinutes} min`, a.isProvingRecord === false ? 'Trial — not counted, resets streak' : cookingAttemptQualifies(a) ? 'Qualifying' : 'Does not qualify — resets streak', a.recorder, a.notes || '—']);
         });
       });
 
@@ -390,7 +405,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-              Prove each cooking method with 3 qualifying proving records (75°C for 30s, 70°C for 1 min, or 65°C for 10 min; trials don't count), then validate weekly.
+              Prove each cooking method with 3 consecutive qualifying proving records ({COOKING_TIERS_LABEL}; a failed or trial batch restarts the count), then validate weekly.
             </p>
             {methods.length > 0 && (
               <button type="button" onClick={exportPDF}
@@ -454,21 +469,25 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
                               <DetailRow
                                 label="Core held for"
                                 value={
-                                  a.holdKey === '1m'
-                                    ? '1 minute'
-                                    : a.holdKey === '2m'
-                                      ? '2 minutes'
-                                      : a.holdKey === '10m'
-                                        ? '10 minutes'
-                                        : a.holdKey === '30s'
-                                          ? '30 seconds'
-                                          : `${a.timeMinutes} min`
+                                  a.holdKey === '3m'
+                                    ? '3 minutes'
+                                    : a.holdKey === '15m'
+                                      ? '15 minutes'
+                                      : a.holdKey === '1m'
+                                        ? '1 minute (legacy)'
+                                        : a.holdKey === '2m'
+                                          ? '2 minutes (legacy)'
+                                          : a.holdKey === '10m'
+                                            ? '10 minutes (legacy)'
+                                            : a.holdKey === '30s'
+                                              ? '30 seconds'
+                                              : `${a.timeMinutes} min`
                                 }
                                 icon={<Clock size={13} />}
                               />
                               <DetailRow
                                 label="Result"
-                                value={a.isProvingRecord === false ? 'Trial — not counted' : cookingAttemptQualifies(a) ? 'Qualifying proving record' : 'Does not qualify (below MPI tier)'}
+                                value={a.isProvingRecord === false ? 'Trial — not counted, resets streak' : cookingAttemptQualifies(a) ? 'Qualifying proving record' : 'Does not qualify (below MPI tier) — resets streak'}
                                 icon={<FileText size={13} />}
                               />
                               <DetailRow label="Recorder" value={a.recorder} icon={<User size={13} />} />
@@ -640,7 +659,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
               <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
                 <p className="text-sm italic leading-relaxed" style={{ color: 'var(--text-muted)' }}>
                   {targetMethod?.method?.trim()
-                    || 'Bake or cook until golden and fully cooked. Check the internal temperature in the centre/thickest part using a calibrated probe thermometer. Qualifying tiers: 75°C held 30 seconds, 70°C held 1 minute, or 65°C held 10 minutes. Below 65°C, continue cooking and recheck before serving or display.'}
+                    || `Bake or cook until golden and fully cooked. Check the internal temperature in the centre/thickest part using a calibrated probe thermometer. Qualifying tiers: ${COOKING_TIERS_LABEL}. Below 65°C, continue cooking and recheck before serving or display.`}
                 </p>
 
                 <div>
@@ -719,12 +738,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
                     Enter the time the core temperature held for
                   </p>
                   <div className="space-y-2">
-                    {([
-                      { key: '30s' as const, label: '30 secs (needs ≥75°C)' },
-                      { key: '1m' as const, label: '1 min (needs ≥70°C)' },
-                      { key: '2m' as const, label: '2 mins (needs ≥70°C)' },
-                      { key: '10m' as const, label: '10 mins (needs ≥65°C)' },
-                    ]).map((o) => (
+                    {HOLD_OPTIONS.map((o) => (
                       <label key={o.key} className="flex items-center gap-3 cursor-pointer min-h-[44px]">
                         <input
                           type="radio"
@@ -779,7 +793,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
                   {(checkForm.dishId && !provenMethods.some(m => m.id === checkForm.dishId) ? [...provenMethods, ...methods.filter(m => m.id === checkForm.dishId)] : provenMethods).map(m => <option key={m.id} value={m.id}>{m.dishName}</option>)}
                 </select>
                 {provenMethods.length === 0 && (
-                  <p className="text-xs mt-1 text-amber-500">Prove a cooking method first (3 qualifying proving records)</p>
+                  <p className="text-xs mt-1 text-amber-500">Prove a cooking method first (3 consecutive qualifying proving records)</p>
                 )}
               </div>
               <InputField label="Date" value={checkForm.date} onChange={v => setCheckForm({ ...checkForm, date: v })} type="date" />
@@ -787,12 +801,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
               <div>
                 <p className="text-sm font-medium mb-2" style={{ color: 'var(--text)' }}>Core held for *</p>
                 <div className="space-y-2">
-                  {([
-                    { key: '30s' as const, label: '30 secs (needs ≥75°C)' },
-                    { key: '1m' as const, label: '1 min (needs ≥70°C)' },
-                    { key: '2m' as const, label: '2 mins (needs ≥70°C)' },
-                    { key: '10m' as const, label: '10 mins (needs ≥65°C)' },
-                  ]).map((o) => (
+                  {HOLD_OPTIONS.map((o) => (
                     <label key={o.key} className="flex items-center gap-3 cursor-pointer min-h-[44px]">
                       <input type="radio" name="weeklyHoldKey" checked={checkForm.holdKey === o.key}
                         onChange={() => setCheckForm({ ...checkForm, holdKey: o.key })} className="w-4 h-4 accent-[#2563eb]" />

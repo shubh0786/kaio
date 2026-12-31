@@ -18,6 +18,7 @@ import {
   coolingAttemptQualifies, coolingQualifyingCount, isCoolingProven,
   weeklyCoolingCheckStatus,
 } from '../lib/recordsStatus';
+import { COOLING_LABEL } from '../lib/mpiRules';
 
 interface CoolingAttempt extends EditedMeta {
   date: string;
@@ -233,9 +234,10 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
     persistMethods(methods.map(m => {
       if (m.id !== attemptDishId) return m;
       const updated = { ...m, attempts: [...m.attempts, attemptForm] };
-      if (isCoolingProven(updated.attempts) && !updated.provenDate) {
-        updated.provenDate = format(new Date(), 'yyyy-MM-dd');
-      }
+      // A non-qualifying attempt resets the streak and un-proves.
+      updated.provenDate = isCoolingProven(updated.attempts)
+        ? (updated.provenDate || format(new Date(), 'yyyy-MM-dd'))
+        : '';
       return updated;
     }));
     setShowSheet(false);
@@ -323,7 +325,8 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
 
   const getDishName = (id: string) => methods.find(m => m.id === id)?.dishName || 'Unknown';
 
-  // Proven = 3 qualifying checkpoint attempts, not a stored date alone.
+  // Proven = 3 CONSECUTIVE qualifying checkpoint attempts (mpiRules),
+  // not a stored date alone; incomplete/start-only attempts reset.
   const provenMethods = methods.filter(m => isCoolingProven(m.attempts));
   const qualifying = (m: CoolingMethod) => coolingQualifyingCount(m.attempts);
 
@@ -338,11 +341,11 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
 
       autoTable(doc, {
         startY: 40,
-        head: [['Dish', 'Method', 'Qualifying attempts', 'Proven Date']],
+        head: [['Dish', 'Method', 'Consecutive qualifying', 'Proven Date']],
         body: methods.map(m => [
           m.dishName,
           m.method,
-          `${qualifying(m)}/3 qualifying`,
+          `${qualifying(m)}/3 consecutive qualifying`,
           isCoolingProven(m.attempts) ? (m.provenDate || 'Proven') : 'Not yet proven',
         ]),
         styles: { fontSize: 8 },
@@ -442,7 +445,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
       {activeTab === 'prove' && (
         <div className="space-y-3">
           <p className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-            Prove each cooling method with 3 qualifying attempts: 60°C → 21°C within 2 hours, then 21°C → 5°C within a further 4 hours.
+            Prove each cooling method with 3 consecutive qualifying attempts: {COOLING_LABEL}. All checkpoints are required — an incomplete or failed attempt restarts the count.
           </p>
           {methods.length === 0 ? (
             <div className="card rounded-2xl p-8 text-center shadow-sm">
@@ -475,7 +478,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
                             )}
                           </div>
                           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                            {m.method || 'No method described'} · {progress}/3 qualifying attempts
+                            {m.method || 'No method described'} · {progress}/3 consecutive qualifying attempts
                           </p>
                         </div>
                       </div>
@@ -743,7 +746,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
                   {(checkForm.dishId && !provenMethods.some(m => m.id === checkForm.dishId) ? [...provenMethods, ...methods.filter(m => m.id === checkForm.dishId)] : provenMethods).map(m => <option key={m.id} value={m.id}>{m.dishName}</option>)}
                 </select>
                 {provenMethods.length === 0 && (
-                  <p className="text-xs mt-1 text-amber-500">Prove a cooling method first (3 qualifying attempts)</p>
+                  <p className="text-xs mt-1 text-amber-500">Prove a cooling method first (3 consecutive qualifying attempts)</p>
                 )}
               </div>
               <InputField label="Date" value={checkForm.date} type="date"

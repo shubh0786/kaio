@@ -16,6 +16,7 @@ import { staffRestricted } from '../lib/roles';
 import { toast } from '../lib/toast';
 import { prefersReducedMotion, useBetaCollapseDelete } from '../lib/betaTransitions';
 import { useSheetA11y } from './useSheetA11y';
+import { boilingPointOk, calibrationPairOk, icePointOk } from '../lib/mpiRules';
 
 interface CalibrationRecord extends EditedMeta {
   id: string;
@@ -31,10 +32,10 @@ interface CalibrationRecord extends EditedMeta {
 
 const STORAGE_KEY = STORAGE_KEYS.calibrations;
 
-const iceAccurate = (v: string) => v !== '' && Math.abs(parseFloat(v)) <= 1;
-const boilAccurate = (v: string) => v !== '' && Math.abs(parseFloat(v) - 100) <= 1;
-const bothAccurate = (ice: string, boil: string) =>
-  ice !== '' && boil !== '' && iceAccurate(ice) && boilAccurate(boil);
+// S39-00006 via mpiRules: ice −1..1°C, boiling 99..101°C, inclusive.
+const iceAccurate = (v: string) => icePointOk(v);
+const boilAccurate = (v: string) => boilingPointOk(v);
+const bothAccurate = (ice: string, boil: string) => calibrationPairOk(ice, boil);
 
 export default function Calibration({ recorder }: { recorder: string }) {
   // Beta-only delete collapse; live / reduced-motion deletes immediately

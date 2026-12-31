@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, Check, ChevronLeft, ClipboardCheck,
-  Info, Lock, PartyPopper, RotateCcw,
+  Info, Lock,
   SkipForward, SprayCan, Thermometer, CalendarCheck, CalendarOff,
-  Flame, Snowflake, ShieldAlert, ArrowUp, ArrowDown, Camera, X,
+  Flame, Snowflake, ShieldAlert, Camera, X,
 } from 'lucide-react';
 import { load, save } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
@@ -14,13 +14,12 @@ import { attachCorrectiveToLatest, latestTempRecord } from '../temp-log/tempSecu
 import { clearPinSession, pinsEnabled, type SignOff } from '../lib/pinAuth';
 import { appendAuditChecked, revalidateSignOff } from '../lib/auditTrail';
 import { toast } from '../lib/toast';
-import { buildTodayTasks, computeCompliance } from '../lib/todayTasks';
 import {
-  guidedProgress, nextGuidedIndex, summariseGuided, moveWalkOrder,
-  orderUnitsByWalk, GUIDED_PERIOD_LABELS, GUIDED_FLASH_MS,
+  guidedProgress, nextGuidedIndex,
+  GUIDED_PERIOD_LABELS,
   type DueKind, type GuidedItem, type GuidedResult,
 } from '../lib/guidedFlow';
-import { loadGuidedQueue, saveWalkOrder, snoozeGuidedItem, type LoadedGuidedQueue } from '../lib/guidedQueue';
+import { loadGuidedQueue, snoozeGuidedItem, type LoadedGuidedQueue } from '../lib/guidedQueue';
 import { filterStaffGroup, filterStaffShift, type StaffGroupId } from '../lib/staffGroups';
 import type { Tab } from '../lib/nav';
 import { Card } from './ui/Card';
@@ -29,10 +28,7 @@ import { AlertBanner } from './ui/AlertBanner';
 import CorrectiveActionScreen from './CorrectiveActionScreen';
 import PinSignOff from './PinSignOff';
 import StaffLockBar from './StaffLockBar';
-import VoiceTempButton from './VoiceTempButton';
-import TempChips from './TempChips';
-import FridgeArt from './FridgeArt';
-import TempAlarmSheet from './TempAlarmSheet';
+import TempAlarmSheet, { TempWheelButton } from './TempAlarmSheet';
 import { hapticSelect } from '../lib/haptics';
 import { MAJESTIC_GROUPS, type ChompGroup } from '../lib/chompTemplate';
 import { dueTimeLabel } from '../lib/dueTime';
@@ -40,7 +36,6 @@ import { canCompleteCheck, effectiveRole } from '../lib/roles';
 import { isInRange } from '../lib/chillerGrid';
 import EmptyState from './EmptyState';
 import { BetaDrawCheck } from './BetaTransitions';
-import { prefersReducedMotion } from '../lib/betaTransitions';
 import { photoForUnitName } from '../lib/kaioPhotos';
 import '../styles/guided.css';
 
@@ -130,10 +125,8 @@ function StickyDone({ doneLabel, onDone, doneDisabled, onSkip, skipLabel = 'Skip
   onSkip?: () => void; skipLabel?: string;
 }) {
   return (
-    <div className="fixed left-0 right-0 bottom-0 z-[60] px-4 pt-3"
-      style={{ paddingBottom: 'calc(0.85rem + env(safe-area-inset-bottom, 0px))',
-        background: 'linear-gradient(180deg, transparent, var(--fl-paper, #f7f7f5) 35%)' }}>
-      <div className="max-w-[1100px] mx-auto flex gap-3">
+    <div className="guided-footer mt-4">
+      <div className="flex gap-3">
         {onSkip && (
           <button type="button" onClick={onSkip}
             className="min-h-[60px] px-5 shrink-0 rounded-full text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-[#171717]"
@@ -143,7 +136,7 @@ function StickyDone({ doneLabel, onDone, doneDisabled, onSkip, skipLabel = 'Skip
         )}
         <button type="button" onClick={onDone} disabled={doneDisabled}
           className="flex-1 min-w-0 min-h-[60px] px-3 rounded-full flex items-center justify-center gap-2 text-[16px] sm:text-[18px] font-extrabold shadow-lg focus-visible:outline-2 focus-visible:outline-[#171717] disabled:opacity-40"
-          style={{ background: FL.lime, color: FL.onLime }}>
+           >
           <Check size={21} strokeWidth={3} aria-hidden="true" className="shrink-0" /> <span className="truncate">{doneLabel}</span>
         </button>
       </div>
@@ -159,11 +152,10 @@ function StickyDone({ doneLabel, onDone, doneDisabled, onSkip, skipLabel = 'Skip
  */
 export interface ChecklistItem { id: string; label: string; sub?: string; dueTime?: string; description?: string }
 
-function TaskChecklist({ title, items, onComplete, onSkip }: {
+function TaskChecklist({ title, items, onComplete }: {
   title: string;
   items: ChecklistItem[];
   onComplete: (tickedIds: string[]) => void;
-  onSkip: () => void;
 }) {
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [flying, setFlying] = useState<Set<string>>(new Set());
@@ -188,14 +180,8 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
     });
   };
   return (
-    <section aria-label={`${title} checklist`} className="mock-checklist" style={flCard}>
-      <div className="flex flex-wrap items-center gap-3 mb-4">
-        <div className="flex-1 min-w-[200px]">
-          <h2 className="text-[20px] font-extrabold leading-tight" style={{ color: FL.ink }}>{title}</h2>
-          <p className="text-sm mt-0.5 leading-snug" style={{ color: FL.muted }}>
-            Tick each job. Tick all and Kaio moves on automatically.
-          </p>
-        </div>
+    <section aria-label={`${title} checklist`}>
+      <div className="mock-head"><b>{title}</b>
         <button type="button"
           onClick={() => {
             if (all) { setTicked(new Set()); return; } // Clear all: unticks instantly, no Done
@@ -206,23 +192,11 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
           }}
           aria-pressed={all}
           className="mock-select-all min-h-[52px] px-5 rounded-full flex items-center justify-center gap-2.5 text-[16px] font-bold focus-visible:outline-2"
-          style={all
-            ? { background: FL.white, border: `1.5px solid ${FL.border}`, color: FL.ink }
-            : { background: '#34c759', color: '#fff', border: '1.5px solid #34c759' }}>
-          <span aria-hidden="true" className="grid place-items-center w-6 h-6 rounded-[6px] shrink-0"
-            style={all
-              ? { background: FL.lime, color: FL.onLime }
-              : { background: 'transparent', border: `2px solid ${FL.onLime}`, color: 'transparent' }}>
-            <Check size={16} strokeWidth={3.5} />
-          </span>
-          {all ? 'Clear all' : 'Select all — done'}
+          style={{ color: '#104a70' }}>
+          {all ? 'Clear All' : 'Select All'}
         </button>
       </div>
-      <div className="h-2 rounded-full overflow-hidden mb-4" style={{ background: FL.border }}
-        role="progressbar" aria-valuenow={ticked.size} aria-valuemin={0} aria-valuemax={items.length}
-        aria-label={`${title} progress`}>
-        <div className="h-full rounded-full" style={{ width: `${items.length ? (ticked.size / items.length) * 100 : 0}%`, background: FL.lime, transition: 'width 300ms ease' }} />
-      </div>
+      <div className="mock-glass" style={{padding:6}}>
       <ul className="mock-check-rows list-none p-0 m-0">
         {items.map((item, itemIdx) => {
           const on = ticked.has(item.id);
@@ -238,19 +212,16 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
                   background: 'transparent', border: 'none',
                   color: FL.ink, transition: 'background 150ms ease, border-color 150ms ease',
                 }}>
-                <span aria-hidden="true" className="grid place-items-center w-7 h-7 rounded-full shrink-0"
+                <span aria-hidden="true" className="mock-stamp grid place-items-center shrink-0"
                   style={on
                     ? { background: '#ffffff', color: '#3fae2a', border: '2px solid #78c83c' }
                     : { background: 'transparent', border: `2px solid ${FL.border}`, color: 'transparent' }}>
                   <Check size={16} strokeWidth={3.5} />
                 </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[16px] font-bold leading-snug" >
+                <span style={{flex:1,minWidth:0,display:"block"}}>
+                  <span className="block text-[16px] font-bold leading-snug" style={{color:"#0d2f47"}}>
                     {item.label}
                   </span>
-                  {item.sub && (
-                    <span className="block text-xs mt-0.5" style={{ color: FL.muted }}>{item.sub}</span>
-                  )}
                   {item.dueTime && (() => { const d = dueTimeLabel(item.dueTime); return (
                     <span className="inline-block text-[11px] font-extrabold rounded-full px-2 py-0.5 mt-1.5"
                       style={d.overdue
@@ -259,22 +230,11 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
                       {d.text}
                     </span> ); })()}
                 </span>
-                <span className="flex flex-col items-end gap-1 shrink-0">
-                  <span className="text-xs font-extrabold uppercase tracking-wide" style={{ color: on ? FL.deep : FL.muted }}>
-                    {locked ? 'Locked' : on ? 'Done' : 'To do'}
-                  </span>
-                  <button type="button" aria-label={`Details for ${item.label}`}
-                    onClick={(e) => { e.stopPropagation(); setSheetItem(item); }}
-                    className="text-xs font-bold underline underline-offset-2 min-h-[44px] min-w-[44px] px-2"
-                    style={{ color: FL.muted }}>
-                    Details
-                  </button>
-                </span>
               </div>
             </li>
           );
         })}
-      </ul>
+      </ul></div>
 
       {sheetItem && (() => {
         const on = ticked.has(sheetItem.id);
@@ -335,7 +295,7 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
                 <button type="button" disabled={isLocked(sheetItem)}
                   onClick={() => { if (!on) toggle(sheetItem.id); setSheetItem(null); }}
                   className="flex-1 min-h-[60px] rounded-full flex items-center justify-center gap-2 text-[17px] font-extrabold"
-                  style={{ background: FL.lime, color: FL.onLime }}>
+                   >
                   <Check size={20} strokeWidth={3} aria-hidden="true" /> Yes — done
                 </button>
               </div>
@@ -343,21 +303,19 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
           </div>
         );
       })()}
-      <StickyDone
-        doneLabel={all ? 'Done — all complete' : ticked.size ? `Done · ${ticked.size}/${items.length}` : 'Tick jobs, then Done'}
-        doneDisabled={ticked.size === 0}
-        onDone={() => onComplete(items.filter((i) => ticked.has(i.id)).map((i) => i.id))}
-        onSkip={onSkip}
-        skipLabel="Back"
-      />
+      {ticked.size > 0 && !all && (
+        <button type="button" onClick={() => onComplete(items.filter((i) => ticked.has(i.id)).map((i) => i.id))}
+          className="mock-select-all w-full min-h-[56px] mt-4 rounded-full flex items-center justify-center gap-2 text-[16px] font-bold">
+          <Check size={20} strokeWidth={3} aria-hidden="true" /> Done · {ticked.size}/{items.length}
+        </button>
+      )}
     </section>
   );
 }
 
-function GroupChecklist({ group, onComplete, onSkip }: {
+function GroupChecklist({ group, onComplete }: {
   group: ChompGroup;
   onComplete: (tickedLabels: string[]) => void;
-  onSkip: () => void;
 }) {
   return (
     <TaskChecklist
@@ -368,7 +326,6 @@ function GroupChecklist({ group, onComplete, onSkip }: {
         description: `${i.label} — ${i.frequency} job for ${group.label}. Do it properly, add a photo if it helps, then tap Yes.`,
       }))}
       onComplete={(ids) => onComplete(group.items.filter((i) => ids.includes(i.id)).map((i) => i.label))}
-      onSkip={onSkip}
     />
   );
 }
@@ -388,21 +345,54 @@ const DUE_ICONS: Record<DueKind, typeof Flame> = {
   'chomp-group': ClipboardCheck,
 };
 
-// Summary confetti-lite: fixed burst vectors (no re-render randomness),
-// teal/cyan/green with a touch of sun-yellow. CSS-only, reduced-motion off.
-const CONFETTI = [
-  [-92, -58, -140, '#00c2e8'], [-64, -86, 120, '#14b8a6'], [-30, -102, -90, '#fbbf24'],
-  [8, -110, 160, '#22c55e'], [44, -96, -120, '#00c2e8'], [78, -72, 90, '#14b8a6'],
-  [104, -34, -160, '#fbbf24'], [-108, -16, 140, '#22c55e'], [112, 8, 110, '#00c2e8'],
-  [-96, 30, -110, '#14b8a6'], [88, 44, 150, '#22c55e'], [-58, 62, 80, '#00c2e8'],
-  [34, 74, -140, '#fbbf24'], [-12, 84, 120, '#14b8a6'],
-] as const;
 
 interface CleaningEntry { id: string; date: string; task: string; cleanedBy: string }
 interface DiaryEntryShape {
   openingChecks: boolean[]; closingChecks: boolean[]; notes: string;
   weeklyCleaningDone: boolean; weeklyMaintenanceDone: boolean;
   pestActivity: boolean; pestNotes: string; recorder: string;
+}
+
+
+/** Mock collapsed bar: completed checklist = one white bar, green outline,
+ * green check on white circle, name/count/person/time. Tap to reopen items. */
+export interface DoneBar { id: string; label: string; detail: string; person: string; time: string; items: string[] }
+function CollapsedBars({ bars }: { bars: DoneBar[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  if (!bars.length) return null;
+  return (
+    <div className="space-y-3 mb-4" aria-label="Completed checklists">
+      {bars.map((b) => (
+        <div key={b.id}>
+          <button type="button" onClick={() => setOpen(open === b.id ? null : b.id)}
+            aria-expanded={open === b.id}
+            className="mock-done-bar w-full flex items-center gap-3.5 text-left px-4 py-3.5 min-h-[68px]">
+            <span aria-hidden="true" className="grid place-items-center shrink-0"
+              style={{ width: 40, height: 40, borderRadius: '50%', background: '#fff', border: '2px solid #78c83c', color: '#3fae2a' }}>
+              <Check size={20} strokeWidth={3.5} />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-[16px] font-bold leading-snug" style={{ color: '#104a70' }}>{b.label}</span>
+              <span className="block text-[13px] mt-0.5" style={{ color: '#4a6b7f' }}>{b.detail} · {b.person} · {b.time}</span>
+            </span>
+            <ChevronLeft size={18} aria-hidden="true" style={{ color: '#4a6b7f', transform: open === b.id ? 'rotate(-90deg)' : 'rotate(180deg)' }} />
+          </button>
+          {open === b.id && b.items.length > 0 && (
+            <ul className="mock-glass list-none p-2 m-0 mt-2">
+              {b.items.map((t) => (
+                <li key={t} className="flex items-center gap-3 px-3 py-2.5 text-[15px] font-semibold" style={{ color: '#0d2f47' }}>
+                  <span aria-hidden="true" className="grid place-items-center shrink-0"
+                    style={{ width: 28, height: 28, borderRadius: '50%', background: '#fff', border: '2px solid #78c83c', color: '#3fae2a' }}>
+                    <Check size={14} strokeWidth={3.5} />
+                  </span>{t}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /**
@@ -442,12 +432,12 @@ export default function GuidedFlow({
   }, [queueTick]);
   const { queue, units, closed } = loaded;
   const today = loaded.date;
-  const [walkUnits, setWalkUnits] = useState<Unit[]>(loaded.walkUnits);
-  useEffect(() => { setWalkUnits(loaded.walkUnits); }, [loaded]);
   const [phase, setPhase] = useState<Phase>('boot');
   const [items, setItems] = useState<GuidedItem[]>([]);
   const [index, setIndex] = useState(0);
   const [results, setResults] = useState<GuidedResult[]>([]);
+  const [doneBars, setDoneBars] = useState<DoneBar[]>([]);
+  const addBar = (b: Omit<DoneBar,'time'>) => setDoneBars((prev) => [...prev.filter((x) => x.id !== b.id), { ...b, time: new Date().toLocaleTimeString('en-NZ', { hour: 'numeric', minute: '2-digit' }) }]);
   const [signOff, setSignOff] = useState<SignOff | null>(null);
   // "Ask every time" mode: a just-entered PIN stamp signs one save only.
   const [signOffConsumed, setSignOffConsumed] = useState(false);
@@ -464,8 +454,7 @@ export default function GuidedFlow({
   const [tempSheet, setTempSheet] = useState(false);
   // Exact entry / other readings / voice live behind this toggle (video
   // layout has no clutter grid under the 2x2 chips).
-  const [startedAt, setStartedAt] = useState<number | null>(null);
-  const [elapsed, setElapsed] = useState(0);
+  const [, setStartedAt] = useState<number | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashAdvance = useRef<(() => void) | null>(null);
   const pendingItems = useRef<GuidedItem[]>([]);
@@ -482,6 +471,7 @@ export default function GuidedFlow({
     setItems(queueItems);
     setIndex(0);
     setResults([]);
+    setDoneBars([]);
     setExact('');
     setStartedAt(Date.now());
     setPhase(queueItems.length ? 'flow' : 'summary');
@@ -585,19 +575,12 @@ export default function GuidedFlow({
       setExact('');
       const next = nextGuidedIndex(index, items.length);
       if (next === -1) {
-        setElapsed(startedAt ? Math.round((Date.now() - startedAt) / 1000) : 0);
         setPhase('summary');
       } else {
         setIndex(next);
       }
     };
-    if (flashText && !prefersReducedMotion()) {
-      setFlash(flashText);
-      flashAdvance.current = goNext;
-      flashTimer.current = setTimeout(goNext, GUIDED_FLASH_MS);
-    } else {
-      goNext();
-    }
+    void flashText; goNext();
   };
 
   /** Tap the saved flash to move on now instead of waiting it out. */
@@ -626,19 +609,12 @@ export default function GuidedFlow({
       setExact('');
       const next = items.findIndex((it, i) => i > index && !doneIds.has(it.id));
       if (next === -1) {
-        setElapsed(startedAt ? Math.round((Date.now() - startedAt) / 1000) : 0);
         setPhase('summary');
       } else {
         setIndex(next);
       }
     };
-    if (!prefersReducedMotion()) {
-      setFlash(flashText);
-      flashAdvance.current = goNext;
-      flashTimer.current = setTimeout(goNext, GUIDED_FLASH_MS);
-    } else {
-      goNext();
-    }
+    void flashText; goNext();
   };
 
   /** Tap a temperature: save immediately, then auto-advance (or pause for corrective). */
@@ -713,7 +689,6 @@ export default function GuidedFlow({
     const next = nextGuidedIndex(index, items.length);
     setExact('');
     if (next === -1) {
-      setElapsed(startedAt ? Math.round((Date.now() - startedAt) / 1000) : 0);
       setPhase('summary');
     } else {
       setIndex(next);
@@ -734,7 +709,7 @@ export default function GuidedFlow({
     const label =
       current.kind === 'temp' ? current.unit.name
       : current.kind === 'diary' ? current.label
-      : current.kind === 'cleaning' ? 'Cleaning'
+      : current.kind === 'cleaning' ? 'Checks'
       : current.kind === 'due' ? current.label
       : '4-week review';
     advance({ itemId: current.id, kind: current.kind, label, outcome: 'skipped' });
@@ -831,6 +806,11 @@ export default function GuidedFlow({
           (sectionComplete ? ` (all ${phase} checks complete)` : ''),
       );
     }
+    if (ticked.length === phaseItems.length) addBar({
+      id: `diary-${phase}`, label: phase === 'opening' ? 'Opening checks' : 'Closing checks',
+      detail: `${ticked.length} of ${phaseItems.length} done`, person: so.staffName || recorder || 'Staff',
+      items: ticked.map((i) => i.label),
+    });
     advanceMany(
       ticked.map((i) => ({ itemId: i.id, kind: 'diary' as const, label: i.label, outcome: 'done' as const })),
       ticked.length === phaseItems.length
@@ -867,6 +847,7 @@ export default function GuidedFlow({
       );
     }
     setSignOffConsumed(true);
+    addBar({ id: 'cleaning', label: 'Daily cleaning', detail: 'Done', person: so.staffName || recorder || 'Staff', items: ['Daily cleaning'] });
     advance({ itemId: 'cleaning', kind: 'cleaning', label: 'Cleaning', outcome: 'done' }, 'Cleaning saved');
   };
 
@@ -890,6 +871,11 @@ export default function GuidedFlow({
         `${group.label} checklist completed: ${tickedLabels.length}/${group.items.length} jobs (${today}, by ${entry.cleanedBy || 'not recorded'})`);
     }
     setSignOffConsumed(true);
+    if (tickedLabels.length === group.items.length) addBar({
+      id: `group-${group.id}`, label: group.label,
+      detail: `${tickedLabels.length} of ${group.items.length} done`, person: so.staffName || recorder || 'Staff',
+      items: tickedLabels,
+    });
     advance(
       { itemId: current.id, kind: current.kind, label: `${group.label} checklist`, outcome: 'done', detail: `${tickedLabels.length}/${group.items.length} jobs` },
       tickedLabels.length === group.items.length ? `${group.label} saved` : `${tickedLabels.length}/${group.items.length} saved — rest stay due`,
@@ -1009,141 +995,45 @@ export default function GuidedFlow({
     );
   }
 
-  // ---- Summary ----
+  // ---- Completed: collapsed bars only (mock) — NO summary/done screen ----
   if (phase === 'summary') {
-    const s = summariseGuided(results);
-    const compliance = computeCompliance(buildTodayTasks(today));
-    const mins = Math.floor(elapsed / 60);
-    const secs = elapsed % 60;
+    const skipped = results.filter((r) => r.outcome === 'skipped');
+    const tempBars: DoneBar[] = results
+      .filter((r) => r.kind === 'temp' && r.outcome !== 'skipped')
+      .map((r) => ({ id: r.itemId, label: r.label, detail: r.detail ?? 'Done', person: signOff?.staffName || recorder || 'Staff', time: 'just now', items: [] }));
+    const bars = [...doneBars, ...tempBars.filter((t) => !doneBars.some((b) => b.id === t.id))];
     return wrap(
-      <>
-      {/* Identity stays visible on the summary too: lock/switch here, and
-          Check again revalidates before signing anything else (M4). */}
-      <StaffLockBar className="mb-3" onLock={() => setSignOffConsumed(true)} />
-      <Card size="lg" className={`g-summary-enter overflow-hidden min-w-0 max-w-full${isNew ? ' fl-card' : ''}`} style={isNew ? flCard : undefined}>
-        <div className="flex flex-col items-center text-center gap-3 py-4">
-          <span className="g-celebrate">
-            <span className="g-celebrate-ring" aria-hidden="true" />
-            {s.skipped === 0 && CONFETTI.map(([x, y, r, colour], i) => (
-              <span
-                key={i}
-                className="g-confetti"
-                aria-hidden="true"
-                style={{
-                  background: isNew ? ['#ff2d78', '#12b76a', '#00c2e8', '#ff7a18', '#a6e22e', '#38bdf8'][i % 4] : colour,
-                  animationDelay: `${i * 28}ms`,
-                  ['--gx' as string]: `${x}px`,
-                  ['--gy' as string]: `${y}px`,
-                  ['--gr' as string]: `${r}deg`,
-                }}
-              />
-            ))}
-            {/* Beta: checkmark draws in the badge's 56px box; live: PartyPopper badge unchanged. */}
-            <BetaDrawCheck
-              size={56}
-              colour={isNew ? FL.deep : '#22c55e'}
-              fallback={(
-                <span className="completed-check g-celebrate-badge" style={{ width: 56, height: 56, background: '#22c55e' }}>
-                  <PartyPopper size={28} color="#fff" />
-                </span>
-              )}
-            />
-          </span>
-          <h2 className="text-xl font-semibold leading-tight break-words max-w-full" style={{ color: 'var(--text)' }}>
-            {results.length === 0 ? 'All done today' : s.skipped === 0 ? 'All done!' : 'Guided checks finished'}
-          </h2>
-          {queue.nextDueLabel && (
-            <p className="text-sm leading-snug break-words max-w-full" style={{ color: 'var(--text-muted)' }}>Next due: {queue.nextDueLabel}</p>
+      <div>
+        <header style={{ color: FL.ink }}>
+          <div className="flex items-center justify-between gap-3">
+            <button type="button" onClick={onDone} aria-label="Back" className="mock-x"><ChevronLeft size={20} /></button>
+          </div>
+          <h1 className="mock-h1">Checks</h1>
+          <div className="mock-sub">Tap a bar to reopen</div>
+        </header>
+        <div className="mt-5">
+          <CollapsedBars bars={bars} />
+          {bars.length === 0 && (
+            <p className="text-[15px] font-semibold py-6 text-center" style={{ color: FL.muted }}>Nothing due right now.</p>
           )}
-          <p className="text-sm leading-snug break-words max-w-full" style={{ color: 'var(--text-muted)' }}>
-            {s.tempsLogged} fridge{s.tempsLogged === 1 ? '' : 's'} logged
-            {s.tempsLogged > 0 ? ` · ${s.tempsPass} in range` : ''}
-            {s.tempsFail > 0 ? ` · ${s.tempsFail} with corrective action` : ''}
-            {s.otherDone > 0 ? ` · ${s.otherDone} other check${s.otherDone === 1 ? '' : 's'} done` : ''}
-            {s.skipped > 0 ? ` · ${s.skipped} skipped` : ''}
-            {elapsed > 0 ? ` · took ${mins > 0 ? `${mins}m ` : ''}${secs}s` : ''}
-            {signOff?.signed ? ` · signed by ${signOff.staffName}` : ''}
-          </p>
-          <p className="text-sm font-semibold leading-snug break-words max-w-full" style={{ color: 'var(--navy)' }}>
-            Today's compliance: {compliance.pct}% — {compliance.statusLabel}
-          </p>
-          {queue.doneUnits.length > 0 && (
-            <div className="w-full text-left">
-              <p className="text-xs font-semibold uppercase tracking-wide mb-1" style={{ color: 'var(--text-faint)' }}>Already logged today</p>
-              {queue.doneUnits.map(({ unit, temperature }) => (
-                <p key={unit.id} className="text-sm flex justify-between gap-3 min-w-0" style={{ color: 'var(--text-muted)' }}>
-                  <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{unit.name}</span><span className="shrink-0 whitespace-nowrap" style={{ color: isNew ? FL.deep : '#22c55e', fontWeight: 600 }}>{temperature}°C ✓</span>
-                </p>
-              ))}
-            </div>
-          )}
-          {results.length > 0 && (
-            <div className="w-full text-left space-y-1 mt-1">
-              {results.map((r, i) => (
-                <p key={r.itemId} className="text-sm flex justify-between gap-3 g-row-enter" style={{ color: 'var(--text-muted)', animationDelay: `${Math.min(i, 8) * 45}ms` }}>
-                  <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{r.label}</span>
-                  <span className="shrink-0 whitespace-nowrap text-right" style={{ color: r.outcome === 'pass' || r.outcome === 'done' ? (isNew ? FL.deep : '#22c55e') : r.outcome === 'fail' ? '#ef4444' : 'var(--text-faint)', fontWeight: 600 }}>
-                    {r.detail ?? (r.outcome === 'skipped' ? 'Skipped' : 'Done')}
-                  </span>
-                </p>
-              ))}
-            </div>
+          {skipped.length > 0 && (
+            <>
+              <div className="mock-head"><b>Still due</b></div>
+              <div className="mock-glass" style={{ padding: 6 }}>
+                {skipped.map((r) => (
+                  <div key={r.itemId} className="mock-check-row flex items-center gap-3.5 px-4 py-3 min-h-[56px]">
+                    <span aria-hidden="true" className="mock-stamp grid place-items-center shrink-0" style={{ border: `2px solid ${FL.border}` }} />
+                    <span className="flex-1 text-[15px] font-bold" style={{ color: FL.ink }}>{r.label}</span>
+                  </div>
+                ))}
+              </div>
+              <button type="button" onClick={restart} className="mock-select-all w-full min-h-[56px] mt-4 rounded-full font-bold">
+                Continue checks
+              </button>
+            </>
           )}
         </div>
-        <div className="space-y-2">
-          <Button block size="lg" icon={Check} onClick={onDone} className="whitespace-normal text-center leading-snug">Done</Button>
-          <Button block size="lg" variant="secondary" icon={RotateCcw} onClick={restart} className="whitespace-normal text-center leading-snug">
-            Check again
-          </Button>
-          {queue.doneUnits.length > 0 && (
-            <p className="text-xs text-center" style={{ color: 'var(--text-faint)' }}>
-              Fridges already logged today are not recorded again.
-            </p>
-          )}
-        </div>
-        {walkUnits.length > 1 && (
-          <details className="mt-4">
-            <summary className="text-sm font-semibold cursor-pointer flex min-h-11 items-center leading-snug" style={{ color: 'var(--navy)' }}>
-              Fridge walk order
-            </summary>
-            <p className="text-xs mt-1 mb-2" style={{ color: 'var(--text-muted)' }}>
-              The order fridges come up in guided checks — set it to the order
-              staff walk past them. Default is setup order.
-            </p>
-            <div className="space-y-1">
-              {walkUnits.map((unit, i) => (
-                <div key={unit.id} className="flex items-center justify-between gap-2 text-sm min-w-0" style={{ color: 'var(--text)' }}>
-                  <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{i + 1}. {unit.name}</span>
-                  <span className="flex gap-1 shrink-0">
-                    <button
-                      type="button" aria-label={`Move ${unit.name} earlier`} disabled={i === 0}
-                      className="grid place-items-center min-w-11 min-h-11 shrink-0 rounded-lg"
-                      style={{ color: i === 0 ? 'var(--text-faint)' : 'var(--navy)' }}
-                      onClick={() => {
-                        const ids = moveWalkOrder(walkUnits.map((u) => u.id), unit.id, -1);
-                        saveWalkOrder(ids);
-                        setWalkUnits(orderUnitsByWalk(units, ids));
-                      }}
-                    ><ArrowUp size={16} /></button>
-                    <button
-                      type="button" aria-label={`Move ${unit.name} later`} disabled={i === walkUnits.length - 1}
-                      className="grid place-items-center min-w-11 min-h-11 shrink-0 rounded-lg"
-                      style={{ color: i === walkUnits.length - 1 ? 'var(--text-faint)' : 'var(--navy)' }}
-                      onClick={() => {
-                        const ids = moveWalkOrder(walkUnits.map((u) => u.id), unit.id, 1);
-                        saveWalkOrder(ids);
-                        setWalkUnits(orderUnitsByWalk(units, ids));
-                      }}
-                    ><ArrowDown size={16} /></button>
-                  </span>
-                </div>
-              ))}
-            </div>
-          </details>
-        )}
-      </Card>
-      {isNew && <StepFooter active={3} />}
-      </>,
+      </div>,
     );
   }
 
@@ -1157,9 +1047,9 @@ export default function GuidedFlow({
     ? MAJESTIC_GROUPS.find((g) => current.id === `due-chomp-${g.id}`) : undefined;
   const headerTitle =
     current.kind === 'temp' ? current.unit.name
-    : current.kind === 'diary' ? `${current.phase === 'opening' ? 'Opening' : 'Closing'} checks`
-    : current.kind === 'cleaning' ? 'Cleaning'
-    : dueGroup ? dueGroup.label
+    : current.kind === 'diary' ? 'Checks'
+    : current.kind === 'cleaning' ? 'Checks'
+    : dueGroup ? 'Checks'
     : current.kind === 'due' ? current.label
     : '4-week review';
   const headerSub =
@@ -1170,11 +1060,6 @@ export default function GuidedFlow({
       : current.kind === 'cleaning' ? 'Daily cleaning check'
       : current.kind === 'due' ? GUIDED_PERIOD_LABELS[queue.period]
       : `${current.daysOverdue} days since the last review`;
-  const recordLabel =
-    current.kind === 'temp' ? 'Record temperature'
-    : current.kind === 'diary' || current.kind === 'cleaning' ? 'Visual check'
-    : 'Also due';
-  const pct = items.length ? Math.round(((index + 1) / items.length) * 100) : 100;
   /* Avatar (video "JM"): the signed-in staff member when PIN sign-off is
    * live, else the recorder. Tapping it is the lock/switch control the
    * StaffLockBar provided (M4) — clear the PIN session, re-prompt, queue
@@ -1186,74 +1071,12 @@ export default function GuidedFlow({
     <div>
       {isNew ? (
         <header style={{ color: FL.ink }}>
-          {/* Native iOS header: back + step pill, large title, no banner. */}
-          <div className="flex items-center justify-between gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={onDone}
-              aria-label="Exit guided checks"
-              className="grid place-items-center w-11 h-11 rounded-full shrink-0 focus-visible:outline-2"
-              style={{ background: FL.white, border: `0.5px solid ${FL.border}`, color: FL.ink }}
-            >
-              <ChevronLeft size={20} />
-            </button>
-            <div className="flex items-center gap-2 shrink-0">
-              <span
-                className="rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap"
-                style={{ background: FL.white, border: `0.5px solid ${FL.border}`, color: FL.muted }}
-                aria-label={`Step ${index + 1} of ${items.length}`}
-              >
-                Step {index + 1} of {items.length}
-              </span>
-              {pinsOn ? (
-                <button
-                  type="button"
-                  onClick={() => { clearPinSession(); lockMidFlow(); }}
-                  aria-label={avatarName ? `Signed in as ${avatarName} — lock / switch user` : 'Not signed in — sign in with PIN'}
-                  title={avatarName ? `Signed in as ${avatarName} — lock / switch` : 'Sign in with PIN'}
-                  className="grid place-items-center w-11 h-11 rounded-full shrink-0 text-[14px] font-bold focus-visible:outline-2"
-                  style={{ background: '#007aff', color: '#fff' }}
-                >
-                  {avatarName ? initialsOf(avatarName) : <Lock size={18} />}
-                </button>
-              ) : avatarName ? (
-                <span
-                  aria-hidden="true"
-                  className="grid place-items-center w-11 h-11 rounded-full shrink-0 text-[14px] font-bold"
-                  style={{ background: '#007aff', color: '#fff' }}
-                >
-                  {initialsOf(avatarName)}
-                </span>
-              ) : null}
-            </div>
+          <div className="flex items-center justify-between gap-3">
+            <button type="button" onClick={onDone} aria-label="Exit guided checks" className="mock-x"><ChevronLeft size={20}/></button>
+            {pinsOn && <button type="button" onClick={()=>{clearPinSession();lockMidFlow();}} aria-label={avatarName?`Signed in as ${avatarName} — lock`:'Sign in with PIN'} className="mock-avatar">{avatarName?initialsOf(avatarName):<Lock size={18}/>}</button>}
           </div>
-          <p className="text-[13px] font-semibold uppercase tracking-wide mt-5" style={{ color: FL.muted }}>
-            {`‹ Step ${index + 1} of ${items.length}`}
-          </p>
-          <h1 className="text-[34px] md:text-[40px] font-bold tracking-tight leading-[1.08] mt-1 [overflow-wrap:anywhere]">
-            {headerTitle}
-          </h1>
-          <p className="text-[15px] leading-snug mt-1.5 [overflow-wrap:anywhere]" style={{ color: FL.muted }}>
-            {headerSub}
-          </p>
-          {/* Progress: fill = current step, % right. */}
-          <div
-            className="h-2 rounded-full overflow-hidden mt-4"
-            style={{ background: FL.border }}
-            role="progressbar" aria-valuemin={0} aria-valuemax={items.length}
-            aria-valuenow={index + 1} aria-label={progress.label}
-          >
-            <div className="h-full rounded-full" style={{
-              width: `${pct}%`, background: '#34c759',
-              transition: 'width 0.45s cubic-bezier(0.22, 1, 0.36, 1)',
-            }} />
-          </div>
-          <div className="flex items-baseline justify-between gap-3 mt-2 mb-4 min-w-0">
-            <p className="text-[13px] font-semibold min-w-0" style={{ color: FL.muted }}>
-              {index + 1} of {items.length} — {recordLabel}
-            </p>
-            <p className="text-[13px] font-extrabold shrink-0" style={{ color: FL.deep }}>{pct}%</p>
-          </div>
+          <h1 className="mock-h1">{headerTitle}</h1>
+          <div className="mock-sub">{current.kind==='temp'?'Flick · click · vibration':`Tap anywhere · ${index+1}/${items.length} · ${headerSub}`}</div>
         </header>
       ) : (
         <>
@@ -1300,6 +1123,7 @@ export default function GuidedFlow({
         </>
       )}
 
+      <CollapsedBars bars={doneBars} />
       <div className="g-stage">
       {current.kind === 'temp' && isNew ? (
         /* ---- Flat-lime temperature step (video f06) ----
@@ -1326,39 +1150,18 @@ export default function GuidedFlow({
               style={flCard}
             >
               <div className="gf-temp-grid">
-                {/* Fridge illustration — remounts per unit for the transition */}
-                <div className="gf-area-fridge rounded-3xl px-2 py-2 md:px-4 md:py-5 self-stretch flex items-center" style={{ background: FL.paleSoft }}>
-                  <FridgeArt
-                    key={unit.id}
-                    name={unit.name}
-                    freezer={unit.maxTemp < 0}
-                    tempLabel={selected !== null ? `${selected.toFixed(1)} °C` : `${unit.minTemp}–${unit.maxTemp} °C`}
-                    tone={selected === null ? 'neutral' : isInRange(selected, unit) ? 'pass' : 'fail'}
-                    className="w-full max-w-[104px] md:max-w-[250px] mx-auto"
-                  />
-                </div>
-
-                <div className="gf-area-question min-w-0 pt-1 md:pt-2">
-                  <h2 className="text-xl md:text-2xl font-extrabold tracking-tight leading-tight">
-                    What is the temperature?
-                  </h2>
-                  <p className="text-sm leading-snug mt-1" style={{ color: FL.muted }}>
-                    Spin the wheel to the fridge display, like setting an alarm — it saves and moves to the next check.
-                  </p>
-                </div>
-
                 <div className="gf-area-chips min-w-0 mt-4 md:mt-1">
                   <button type="button" onClick={() => { hapticSelect(); setTempSheet(true); }}
                     aria-haspopup="dialog"
-                    className="w-full max-w-[600px] min-h-[76px] rounded-3xl flex items-center justify-between gap-3 px-5 text-left focus-visible:outline-2 active:scale-[.99] transition-transform"
+                    className="ocean-cta w-full max-w-[600px] min-h-[76px] flex items-center justify-between gap-3 px-5 text-left focus-visible:outline-2 active:scale-[.99] transition-transform"
                     style={{ background: '#007aff', color: '#fff' }}>
                     <span>
-                      <span className="block text-[11px] font-extrabold uppercase tracking-[.14em] text-white/70">Tap to set temperature</span>
+                      <span className="block text-[11px] font-extrabold uppercase tracking-[.14em] ">Tap to set temperature</span>
                       <span className="block text-[30px] leading-tight font-extrabold tabular-nums">
                         {selected !== null ? `${selected.toFixed(1)} °C` : '— °C'}
                       </span>
                     </span>
-                    <Thermometer size={34} aria-hidden="true" className="shrink-0 text-white/85" />
+                    <Thermometer size={34} aria-hidden="true" className="shrink-0 " />
                   </button>
                   <div className="flex items-center justify-end mt-2 max-w-[600px]">
                     <button type="button" onClick={skip}
@@ -1399,7 +1202,7 @@ export default function GuidedFlow({
               </button>
 
             </div>
-            <StepFooter active={1} />
+            
             </>
           );
         })()
@@ -1424,36 +1227,7 @@ export default function GuidedFlow({
             </p>
           </div>
 
-          <TempChips
-            unit={current.unit}
-            variant="guided"
-            onPick={(n) => tapTemp(current.unit, n)}
-          />
-          <p className="text-xs text-center leading-snug break-words mt-2 px-1" style={{ color: 'var(--text-faint)' }}>
-            Yellow ring = safe limit · red = out of range (corrective action)
-          </p>
-
-          <div className="flex flex-col min-[400px]:flex-row min-[400px]:items-center gap-2 mt-4 min-w-0">
-            <input
-              type="number"
-              inputMode="decimal"
-              className="kinput min-w-0 w-full"
-              style={{ flex: 1, minHeight: 52, fontSize: 18 }}
-              placeholder="Exact °C e.g. 3.2"
-              aria-label={`${current.unit.name} exact temperature`}
-              value={exact}
-              onChange={(e) => setExact(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && exact !== '' && !isNaN(parseFloat(exact))) tapTemp(current.unit, parseFloat(exact)); }}
-            />
-          </div>
-
-          <div className="mt-4">
-            <VoiceTempButton
-              units={[current.unit]}
-              confirmLabel="Save temperature"
-              onConfirm={(unitId, temp) => { if (unitId === current.unit.id) tapTemp(current.unit, temp); }}
-            />
-          </div>
+          <TempWheelButton label={current.unit.name} value={null} min={current.unit.minTemp} max={current.unit.maxTemp} onChange={(n) => tapTemp(current.unit, n)} />
         </Card>
       ) : current.kind === 'diary' && isNew ? (
         (() => {
@@ -1468,7 +1242,6 @@ export default function GuidedFlow({
                 title={current.phase === 'opening' ? 'Opening checks' : 'Closing checks'}
                 items={phaseItems.map((i) => ({ id: i.id, label: i.label, sub: `Daily diary · ${current.phase}`, dueTime: current.phase === 'opening' ? '07:30' : '16:30', description: `${i.label} — ${current.phase} diary check. Confirm it is true right now, then tap Yes.` }))}
                 onComplete={(ids) => diaryChecklistComplete(phaseItems, ids)}
-                onSkip={onDone}
               />
             </div>
           );
@@ -1502,7 +1275,6 @@ export default function GuidedFlow({
           <GroupChecklist
             group={MAJESTIC_GROUPS.find((g) => current.id === `due-chomp-${g.id}`)!}
             onComplete={(labels) => groupComplete(MAJESTIC_GROUPS.find((g) => current.id === `due-chomp-${g.id}`)!, labels)}
-            onSkip={onDone}
           />
         </div>
       ) : current.kind === 'due' ? (
@@ -1568,7 +1340,7 @@ export default function GuidedFlow({
         </>
       )}
       </div>
-      {isNew && current.kind !== 'temp' && <StepFooter active={2} />}
+      
     </div>,
   );
 }

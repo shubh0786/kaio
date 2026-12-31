@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
-import { Check, CheckCircle2, Minus, Plus, Save, Thermometer } from 'lucide-react';
+import { Check, CheckCircle2, Save, Thermometer } from 'lucide-react';
 import { load } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
@@ -13,8 +13,7 @@ import { Card } from './ui/Card';
 import { Button } from './ui/Button';
 import CorrectiveActionScreen from './CorrectiveActionScreen';
 import PinSignOff from './PinSignOff';
-import VoiceTempButton from './VoiceTempButton';
-import TempChips from './TempChips';
+import { TempWheelButton } from './TempAlarmSheet';
 import EmptyState from './EmptyState';
 
 type Phase = 'grid' | 'signoff' | 'corrective' | 'done';
@@ -178,9 +177,6 @@ export default function ChillerGrid({
         {' '}Out-of-range units will ask for a corrective action.
       </p>
 
-      {unlogged.length > 0 && (
-        <VoiceTempButton units={unlogged} onConfirm={(unitId, temp) => setValue(unitId, temp)} />
-      )}
 
       <div className="space-y-3">
         {units.map((u, ui) => {
@@ -211,49 +207,8 @@ export default function ChillerGrid({
                 </span>
               </div>
 
-              {!logged && (
-                <TempChips
-                  unit={u}
-                  value={has ? (v as number) : null}
-                  onPick={(n) => setValue(u.id, n)}
-                />
-              )}
+              {!logged && <TempWheelButton label={u.name} value={has ? (v as number) : null} min={u.minTemp} max={u.maxTemp} onChange={(n) => setValue(u.id, n)} />}
 
-              {!logged && (
-              <div className="flex items-center gap-2 mt-2">
-                <button
-                  type="button"
-                  className="temp-quick-btn"
-                  disabled={!has}
-                  aria-label={`Decrease ${u.name} by 0.5 degrees`}
-                  onClick={() => { if (has) setValue(u.id, Math.round(((v as number) - 0.5) * 10) / 10); }}
-                >
-                  <Minus size={16} style={{ margin: '0 auto' }} />
-                </button>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  className="kinput"
-                  style={{ flex: 1 }}
-                  placeholder="Or type exact °C"
-                  aria-label={`${u.name} temperature in degrees Celsius`}
-                  value={has ? String(v) : ''}
-                  onChange={(e) => {
-                    const parsed = parseFloat(e.target.value);
-                    setValue(u.id, e.target.value === '' || isNaN(parsed) ? null : parsed);
-                  }}
-                />
-                <button
-                  type="button"
-                  className="temp-quick-btn"
-                  disabled={!has}
-                  aria-label={`Increase ${u.name} by 0.5 degrees`}
-                  onClick={() => { if (has) setValue(u.id, Math.round(((v as number) + 0.5) * 10) / 10); }}
-                >
-                  <Plus size={16} style={{ margin: '0 auto' }} />
-                </button>
-              </div>
-              )}
 
               {logged ? (
                 <p className="text-xs mt-2 flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
