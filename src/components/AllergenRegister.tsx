@@ -10,6 +10,7 @@ import { unsignedSignOff } from '../lib/pinAuth';
 import { toast } from '../lib/toast';
 import { FieldError, fieldA11yProps, invalidFieldStyle } from './FieldError';
 import { useSheetA11y } from './useSheetA11y';
+import { allergenAssessment } from '../lib/recordsStatus';
 
 const ALLERGENS = ['Gluten', 'Dairy', 'Eggs', 'Nuts', 'Peanuts', 'Soy', 'Fish', 'Shellfish', 'Sesame', 'Sulphites', 'Lupin', 'Celery', 'Mustard', 'Molluscs'];
 
@@ -28,6 +29,9 @@ interface MenuItem {
   name: string;
   category: string;
   allergens: string[];
+  /** Explicit assessment: empty allergens + true = assessed none.
+   *  Absent/false with empty allergens = NOT assessed (name-only/legacy). */
+  allergensAssessed?: boolean;
   notes: string;
 }
 
@@ -38,6 +42,7 @@ interface OutsourcedProduct {
   ingredients: string;
   allergens: string[];
   mayContain: string[];
+  allergensAssessed?: boolean;
   specSheetAvailable: boolean;
   notes: string;
   lastUpdated: string;
@@ -67,6 +72,7 @@ function sanitizeMenuItems(value: unknown): MenuItem[] {
     category: asString(r.category),
     notes: asString(r.notes),
     allergens: asStringList(r.allergens),
+    allergensAssessed: r.allergensAssessed === true,
   }));
 }
 
@@ -80,6 +86,7 @@ function sanitizeOutsourced(value: unknown): OutsourcedProduct[] {
     notes: asString(r.notes),
     allergens: asStringList(r.allergens),
     mayContain: asStringList(r.mayContain),
+    allergensAssessed: r.allergensAssessed === true,
     specSheetAvailable: r.specSheetAvailable === true,
     lastUpdated: asString(r.lastUpdated),
   }));
@@ -95,6 +102,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
   const [formName, setFormName] = useState('');
   const [formCategory, setFormCategory] = useState('');
   const [formAllergens, setFormAllergens] = useState<string[]>([]);
+  const [formAssessed, setFormAssessed] = useState(false);
   const [formNotes, setFormNotes] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
 
@@ -108,6 +116,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
   const [opFormIngredients, setOpFormIngredients] = useState('');
   const [opFormAllergens, setOpFormAllergens] = useState<string[]>([]);
   const [opFormMayContain, setOpFormMayContain] = useState<string[]>([]);
+  const [opFormAssessed, setOpFormAssessed] = useState(false);
   const [opFormSpecSheet, setOpFormSpecSheet] = useState(false);
   const [opFormNotes, setOpFormNotes] = useState('');
   const [opNameError, setOpNameError] = useState<string | null>(null);
@@ -128,6 +137,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
     setFormName('');
     setFormCategory('');
     setFormAllergens([]);
+    setFormAssessed(false);
     setFormNotes('');
     setNameError(null);
     setEditId(null);
@@ -139,6 +149,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
     setOpFormIngredients('');
     setOpFormAllergens([]);
     setOpFormMayContain([]);
+    setOpFormAssessed(false);
     setOpFormSpecSheet(false);
     setOpFormNotes('');
     setOpNameError(null);
@@ -158,6 +169,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
     setFormName(item.name);
     setFormCategory(item.category);
     setFormAllergens([...item.allergens]);
+    setFormAssessed(item.allergensAssessed === true);
     setFormNotes(item.notes);
     setEditId(item.id);
     setShowSheet(true);
@@ -175,6 +187,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
     setOpFormIngredients(product.ingredients);
     setOpFormAllergens([...product.allergens]);
     setOpFormMayContain([...product.mayContain]);
+    setOpFormAssessed(product.allergensAssessed === true);
     setOpFormSpecSheet(product.specSheetAvailable);
     setOpFormNotes(product.notes);
     setOutsourcedEditId(product.id);
@@ -209,7 +222,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
     if (editId) {
       const updated = items.map((i) =>
         i.id === editId
-          ? { ...i, name: formName.trim(), category: formCategory.trim(), allergens: formAllergens, notes: formNotes.trim() }
+          ? { ...i, name: formName.trim(), category: formCategory.trim(), allergens: formAllergens, allergensAssessed: formAssessed || formAllergens.length > 0, notes: formNotes.trim() }
           : i
       );
       persist(updated);
@@ -219,6 +232,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
         name: formName.trim(),
         category: formCategory.trim(),
         allergens: formAllergens,
+        allergensAssessed: formAssessed || formAllergens.length > 0,
         notes: formNotes.trim(),
       };
       persist([entry, ...items]);
@@ -247,6 +261,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
               ingredients: opFormIngredients.trim(),
               allergens: opFormAllergens,
               mayContain: opFormMayContain,
+              allergensAssessed: opFormAssessed || opFormAllergens.length > 0 || opFormMayContain.length > 0,
               specSheetAvailable: opFormSpecSheet,
               notes: opFormNotes.trim(),
               lastUpdated: now,
@@ -262,6 +277,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
         ingredients: opFormIngredients.trim(),
         allergens: opFormAllergens,
         mayContain: opFormMayContain,
+        allergensAssessed: opFormAssessed || opFormAllergens.length > 0 || opFormMayContain.length > 0,
         specSheetAvailable: opFormSpecSheet,
         notes: opFormNotes.trim(),
         lastUpdated: now,
@@ -327,8 +343,8 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
       body: outsourced.map((p) => [
         p.name,
         p.supplier,
-        p.allergens.join(', ') || '—',
-        p.mayContain.join(', ') || '—',
+        allergenAssessment(p) === 'not-assessed' ? 'Not assessed' : p.allergens.join(', ') || 'None — assessed',
+        allergenAssessment(p) === 'not-assessed' ? 'Not assessed' : p.mayContain.join(', ') || 'None — assessed',
         p.ingredients || '—',
         p.specSheetAvailable ? 'Yes' : 'No',
         p.notes || '—',
@@ -438,7 +454,9 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
                       </div>
                     )}
                     {item.allergens.length === 0 && (
-                      <p className="text-xs mt-2" style={{ color: 'var(--text-faint)' }}>No allergens</p>
+                      <p className="text-xs mt-2 font-medium" style={{ color: allergenAssessment(item) === 'none-assessed' ? 'var(--text-faint)' : '#b45309' }}>
+                        {allergenAssessment(item) === 'none-assessed' ? 'No allergens — assessed' : 'Allergens not assessed'}
+                      </p>
                     )}
                   </div>
                 </div>
@@ -502,11 +520,16 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
                       <tr key={item.id} style={{ borderTop: '1px solid var(--border)' }}>
                         <td className="py-2 pr-3 font-medium truncate sticky left-0" style={{ background: 'var(--bg-card)', maxWidth: 'min(140px, 38vw)' }}>
                           {item.name}
+                          {allergenAssessment(item) === 'not-assessed' && (
+                            <span className="block text-[10px] font-semibold" style={{ color: '#b45309' }}>Not assessed</span>
+                          )}
                         </td>
                         {ALLERGENS.map((a) => (
                           <td key={a} className="text-center py-2 px-1">
                             {item.allergens.includes(a) ? (
                               <Check size={14} className="mx-auto" style={{ color: '#22c55e' }} />
+                            ) : allergenAssessment(item) === 'not-assessed' ? (
+                              <span title="Not assessed" style={{ color: '#b45309' }}>?</span>
                             ) : (
                               <span style={{ color: 'var(--text-faint)' }}>—</span>
                             )}
@@ -592,7 +615,9 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
                       </div>
                     )}
                     {product.allergens.length === 0 && product.mayContain.length === 0 && (
-                      <p className="text-xs mt-2" style={{ color: 'var(--text-faint)' }}>No allergens</p>
+                      <p className="text-xs mt-2 font-medium" style={{ color: allergenAssessment(product) === 'none-assessed' ? 'var(--text-faint)' : '#b45309' }}>
+                        {allergenAssessment(product) === 'none-assessed' ? 'No allergens — assessed' : 'Allergens not assessed'}
+                      </p>
                     )}
                   </div>
                 </div>
@@ -689,6 +714,19 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
               <div>
                 <label className="block text-sm font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>Allergens</label>
                 {allergenCheckboxGrid(formAllergens, toggleAllergen)}
+                <label className="flex items-center gap-3 mt-3 min-h-[44px] cursor-pointer">
+                  <input type="checkbox" checked={formAssessed || formAllergens.length > 0}
+                    disabled={formAllergens.length > 0}
+                    onChange={(e) => setFormAssessed(e.target.checked)} className="w-5 h-5" />
+                  <span className="text-sm" style={{ color: 'var(--text)' }}>
+                    Allergens assessed{formAllergens.length === 0 ? ' — this item contains none of the above' : ''}
+                  </span>
+                </label>
+                {formAllergens.length === 0 && !formAssessed && (
+                  <p className="text-xs mt-1" style={{ color: '#b45309' }}>
+                    Without this, the item is saved as “Allergens not assessed”, not “No allergens”.
+                  </p>
+                )}
               </div>
 
               <div>
@@ -777,6 +815,20 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
               <div>
                 <label className="block text-sm font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>May Contain (Traces)</label>
                 {allergenCheckboxGrid(opFormMayContain, toggleOpMayContain)}
+                <label className="flex items-center gap-3 mt-3 min-h-[44px] cursor-pointer">
+                  <input type="checkbox"
+                    checked={opFormAssessed || opFormAllergens.length > 0 || opFormMayContain.length > 0}
+                    disabled={opFormAllergens.length > 0 || opFormMayContain.length > 0}
+                    onChange={(e) => setOpFormAssessed(e.target.checked)} className="w-5 h-5" />
+                  <span className="text-sm" style={{ color: 'var(--text)' }}>
+                    Allergens assessed{opFormAllergens.length === 0 && opFormMayContain.length === 0 ? ' — this product contains none of the above' : ''}
+                  </span>
+                </label>
+                {opFormAllergens.length === 0 && opFormMayContain.length === 0 && !opFormAssessed && (
+                  <p className="text-xs mt-1" style={{ color: '#b45309' }}>
+                    Without this, the product is saved as “Allergens not assessed”, not “No allergens”.
+                  </p>
+                )}
               </div>
 
               <div>

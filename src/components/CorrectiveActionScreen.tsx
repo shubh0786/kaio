@@ -5,6 +5,8 @@ import { Button } from './ui/Button';
 import { AlertBanner } from './ui/AlertBanner';
 import {
   ACTION_OPTIONS,
+  FOOD_MADE_SAFE_OPTIONS,
+  PREVENT_RECURRENCE_OPTIONS,
   WHAT_OPTIONS,
   WHO_OPTIONS,
   correctiveCanSave,
@@ -62,6 +64,9 @@ export default function CorrectiveActionScreen({
   const [foodDiscarded, setFoodDiscarded] = useState<boolean | null>(null);
   const [who, setWho] = useState(handledBy || WHO_OPTIONS[0]);
   const [followUp, setFollowUp] = useState<boolean | null>(null);
+  // Mandatory MPI answers, unanswered until staff choose for this failure.
+  const [foodMadeSafe, setFoodMadeSafe] = useState('');
+  const [preventRecurrence, setPreventRecurrence] = useState('');
   // Recheck reading starts unset — never prefilled with a safe value.
   const [recheckTemp, setRecheckTemp] = useState('');
   const savedRef = useRef(false);
@@ -75,6 +80,7 @@ export default function CorrectiveActionScreen({
   const answers = {
     whatHappened: what, actionTaken: action, handledBy: who,
     foodAtRisk, foodDiscarded, followUpNeeded: followUp,
+    foodMadeSafe, preventRecurrence,
     recheckTemperature: recheckTemp, minTemp, maxTemp,
   };
   const canSave = correctiveCanSave(answers);
@@ -89,6 +95,8 @@ export default function CorrectiveActionScreen({
     setFoodAtRisk(draft.foodAtRisk);
     setFoodDiscarded(draft.foodDiscarded);
     setFollowUp(draft.followUpNeeded);
+    setFoodMadeSafe(draft.foodMadeSafe);
+    setPreventRecurrence(draft.preventRecurrence);
     // `who` is deliberately untouched: the current handler stays on record.
   };
 
@@ -97,7 +105,9 @@ export default function CorrectiveActionScreen({
     action === draft.actionTaken &&
     foodAtRisk === draft.foodAtRisk &&
     foodDiscarded === draft.foodDiscarded &&
-    followUp === draft.followUpNeeded;
+    followUp === draft.followUpNeeded &&
+    foodMadeSafe === draft.foodMadeSafe &&
+    preventRecurrence === draft.preventRecurrence;
 
   const save = () => {
     if (!canSave || savedRef.current || foodAtRisk === null || recheckValue === null) return;
@@ -111,6 +121,8 @@ export default function CorrectiveActionScreen({
       actionTaken: action,
       foodAtRisk,
       foodDiscarded: discarded,
+      foodMadeSafe,
+      preventRecurrence,
       handledBy: who,
       followUpNeeded: effectiveFollowUpNeeded(answers),
       recheckTemperature: recheckValue,
@@ -119,7 +131,7 @@ export default function CorrectiveActionScreen({
     });
     if (signOff) {
       appendAudit(signOff, 'corrective', refId, 'create',
-        `Corrective action: ${what} → ${action}. Food at risk: ${foodAtRisk ? 'yes' : 'no'}. Food discarded: ${discarded ? 'yes' : 'no'}. Recheck: ${recheckValue.toFixed(1)}°C.`);
+        `Corrective action: ${what} → ${action}. Food at risk: ${foodAtRisk ? 'yes' : 'no'}. Food discarded: ${discarded ? 'yes' : 'no'}. Food made safe: ${foodMadeSafe}. Prevent recurrence: ${preventRecurrence}. Recheck: ${recheckValue.toFixed(1)}°C.`);
     }
     onDone();
   };
@@ -196,7 +208,7 @@ export default function CorrectiveActionScreen({
               })}
             </div>
             <p className="text-xs mt-2" style={{ color: 'var(--text-faint)' }}>
-              Suggestions fill what happened + action only. You still answer food at risk / discarded, enter the recheck temperature, and confirm follow-up below.
+              Suggestions fill what happened + action only. You still answer food at risk / discarded, how the food was made safe, what prevents recurrence, enter the recheck temperature, and confirm follow-up below.
             </p>
           </div>
 
@@ -204,6 +216,8 @@ export default function CorrectiveActionScreen({
           <ChipGroup label="What happened?" options={WHAT_OPTIONS} value={what} onPick={setWhat} />
           <ChipGroup label="What action was taken?" options={ACTION_OPTIONS} value={action} onPick={setAction} />
           <ChipGroup label="Who handled this?" options={whoOptions} value={who} onPick={setWho} />
+          <ChipGroup label="How was the food made safe? *" options={FOOD_MADE_SAFE_OPTIONS} value={foodMadeSafe} onPick={setFoodMadeSafe} />
+          <ChipGroup label="What will prevent this happening again? *" options={PREVENT_RECURRENCE_OPTIONS} value={preventRecurrence} onPick={setPreventRecurrence} />
 
           <div className="ca-toggle-row">
             <ToggleRow label="Was any food at risk? *" on={foodAtRisk} onChange={(v) => { setFoodAtRisk(v); if (!v) setFoodDiscarded(null); }} />
@@ -242,7 +256,7 @@ export default function CorrectiveActionScreen({
           </div>
 
           <Button block size="lg" icon={Save} onClick={save} disabled={!canSave} className={canSave ? 'g-ready' : undefined}>
-            {canSave ? 'Save & complete' : 'Answer food at risk + enter the recheck temperature'}
+            {canSave ? 'Save & complete' : 'Answer food safety + prevention, and enter the recheck temperature'}
           </Button>
         </div>
       </Card>

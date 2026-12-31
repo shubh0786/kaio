@@ -12,6 +12,10 @@ import { appendAudit } from '../lib/auditTrail';
 import { unsignedSignOff } from '../lib/pinAuth';
 import { useSheetA11y } from './useSheetA11y';
 import { staffRestricted } from '../lib/roles';
+import {
+  coolingAttemptQualifies, coolingQualifyingCount, isCoolingProven,
+  weeklyCoolingCheckStatus,
+} from '../lib/recordsStatus';
 
 interface CoolingAttempt {
   date: string;
@@ -38,8 +42,13 @@ interface WeeklyCoolingCheck {
   dishId: string;
   date: string;
   startTemp: string;
+  startTime?: string;
+  midTemp?: string;
+  midTime?: string;
   endTemp: string;
+  endTime?: string;
   duration: string;
+  /** Derived on save from checkpoints; legacy manual flags are ignored. */
   passed: boolean;
   recorder: string;
   notes: string;
@@ -62,7 +71,8 @@ function emptyAttempt(recorder: string): CoolingAttempt {
 function emptyCheck(recorder: string): WeeklyCoolingCheck {
   return {
     id: '', dishId: '', date: format(new Date(), 'yyyy-MM-dd'),
-    startTemp: '', endTemp: '', duration: '', passed: true, recorder, notes: '',
+    startTemp: '', startTime: '', midTemp: '', midTime: '', endTemp: '', endTime: '',
+    duration: '', passed: false, recorder, notes: '',
   };
 }
 
@@ -155,7 +165,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
     persistMethods(methods.map(m => {
       if (m.id !== attemptDishId) return m;
       const updated = { ...m, attempts: [...m.attempts, attemptForm] };
-      if (updated.attempts.length >= 3 && !updated.provenDate) {
+      if (isCoolingProven(updated.attempts) && !updated.provenDate) {
         updated.provenDate = format(new Date(), 'yyyy-MM-dd');
       }
       return updated;
@@ -178,7 +188,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
         persistMethods(load<CoolingMethod[]>(METHODS_KEY, []).map(m => {
           if (m.id !== dishId) return m;
           const updated = { ...m, attempts: m.attempts.filter((_, i) => i !== idx) };
-          if (updated.attempts.length < 3) updated.provenDate = '';
+          if (!isCoolingProven(updated.attempts)) updated.provenDate = '';
           return updated;
         }));
       },
@@ -199,8 +209,11 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
   };
 
   const saveCheck = () => {
-    if (!checkForm.dishId || !checkForm.startTemp) return;
-    persistChecks([{ ...checkForm, id: crypto.randomUUID(), recorder }, ...checks]);
+    if (!checkForm.dishId) return;
+    // Status is derived from checkpoints: incomplete is never a Pass,
+    // whatever any legacy/manual flag said.
+    const passed = weeklyCoolingCheckStatus(checkForm) === 'pass';
+    persistChecks([{ ...checkForm, passed, id: crypto.randomUUID(), recorder }, ...checks]);
     setShowSheet(false);
   };
 
@@ -226,7 +239,9 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
 
   const getDishName = (id: string) => methods.find(m => m.id === id)?.dishName || 'Unknown';
 
-  const provenMethods = methods.filter(m => m.provenDate);
+  // Proven = 3 qualifying checkpoint attempts, not a stored date alone.
+  const provenMethods = methods.filter(m => isCoolingProven(m.attempts));
+  const qualifying = (m: CoolingMethod) => coolingQualifyingCount(m.attempts);
 
   const exportPDF = async () => {
     const { jsPDF, autoTable } = await loadPdfTools();
@@ -239,12 +254,12 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
 
       autoTable(doc, {
         startY: 40,
-        head: [['Dish', 'Method', 'Attempts', 'Proven Date']],
+        head: [['Dish', 'Method', 'Qualifying attempts', 'Proven Date']],
         body: methods.map(m => [
           m.dishName,
           m.method,
-          `${m.attempts.length}/3`,
-          m.provenDate || 'Not yet proven',
+          `${qualifying(m)}/3 qualifying`,
+          isCoolingProven(m.attempts) ? (m.provenDate || 'Proven') : 'Not yet proven',
         ]),
         styles: { fontSize: 8 },
         headStyles: TABLE_HEAD_STYLE,
@@ -258,10 +273,11 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
 
       autoTable(doc, {
         startY: afterMethods + 16,
-        head: [['Date', 'Dish', 'Start °C', 'End °C', 'Duration', 'Pass', 'Recorder', 'Notes']],
+        head: [['Date', 'Dish', 'Start °C', 'Mid °C', 'End °C', 'Result', 'Recorder', 'Notes']],
         body: checks.map(c => [
-          c.date, getDishName(c.dishId), `${c.startTemp}°C`, `${c.endTemp}°C`,
-          c.duration, c.passed ? 'Pass' : 'Fail', c.recorder, c.notes || '—',
+          c.date, getDishName(c.dishId), `${c.startTemp}°C`, c.midTemp ? `${c.midTemp}°C` : '—', `${c.endTemp}°C`,
+          weeklyCoolingCheckStatus(c) === 'pass' ? 'Pass' : weeklyCoolingCheckStatus(c) === 'fail' ? 'Fail' : 'Incomplete',
+          c.recorder, c.notes || '—',
         ]),
         styles: { fontSize: 8 },
         headStyles: TABLE_HEAD_STYLE,
@@ -296,13 +312,13 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
             <div className="flex items-start gap-2 mt-3">
               <ArrowDown size={14} className="shrink-0 mt-0.5" style={{ color: 'var(--navy)' }} />
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                <strong>60°C → 20°C</strong> within <strong>2 hours</strong>
+                <strong>60°C → 21°C</strong> within <strong>2 hours</strong>
               </p>
             </div>
             <div className="flex items-start gap-2">
               <ArrowDown size={14} className="shrink-0 mt-0.5" style={{ color: 'var(--navy)' }} />
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                <strong>20°C → 5°C</strong> within <strong>4 hours</strong>
+                <strong>21°C → 5°C</strong> within a further <strong>4 hours</strong>
               </p>
             </div>
             <div className="flex items-start gap-2">
@@ -346,7 +362,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
       {activeTab === 'prove' && (
         <div className="space-y-3">
           <p className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-            Prove each cooling method works by recording 3 successful attempts with temperature checkpoints.
+            Prove each cooling method with 3 qualifying attempts: 60°C → 21°C within 2 hours, then 21°C → 5°C within a further 4 hours.
           </p>
           {methods.length === 0 ? (
             <div className="card rounded-2xl p-8 text-center shadow-sm">
@@ -357,8 +373,8 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
           ) : (
             methods.map(m => {
               const isExpanded = expandedId === m.id;
-              const proven = m.attempts.length >= 3;
-              const progress = Math.min(m.attempts.length, 3);
+              const proven = isCoolingProven(m.attempts);
+              const progress = Math.min(qualifying(m), 3);
               return (
                 <div key={m.id} className="card rounded-2xl overflow-hidden shadow-sm">
                   <button type="button" onClick={() => setExpandedId(isExpanded ? null : m.id)}
@@ -379,7 +395,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
                             )}
                           </div>
                           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                            {m.method || 'No method described'} · {progress}/3 attempts
+                            {m.method || 'No method described'} · {progress}/3 qualifying attempts
                           </p>
                         </div>
                       </div>
@@ -399,7 +415,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
 
                   {isExpanded && (
                     <div className="px-4 pb-4 pt-0 space-y-3" style={{ borderTop: '1px solid var(--border)' }}>
-                      {m.provenDate && (
+                      {proven && m.provenDate && (
                         <DetailRow label="Proven Date" value={m.provenDate} icon={<CheckCircle2 size={13} className="text-green-500" />} />
                       )}
 
@@ -428,6 +444,9 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
                               <span className="font-medium" style={{ color: 'var(--text)' }}>{a.endTemp}°C</span>
                               <span>@ {a.endTime}</span>
                             </div>
+                            <p className="text-xs font-semibold" style={{ color: coolingAttemptQualifies(a) ? '#16a34a' : '#d97706' }}>
+                              {coolingAttemptQualifies(a) ? 'Qualifying attempt' : 'Does not qualify (checkpoints/times incomplete or out of limit)'}
+                            </p>
                             <p className="text-xs" style={{ color: 'var(--text-faint)' }}>Recorder: {a.recorder}</p>
                             {a.notes && <p className="text-xs" style={{ color: 'var(--text-faint)' }}>Notes: {a.notes}</p>}
                           </div>
@@ -468,26 +487,26 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
               <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>Tap + to record a weekly cooling check</p>
             </div>
           ) : (
-            checks.map(c => (
+            checks.map(c => { const status = weeklyCoolingCheckStatus(c); return (
               <div key={c.id} className="card rounded-2xl overflow-hidden shadow-sm">
                 <div className="flex items-center justify-between min-h-[44px] px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-                        style={{ background: c.passed ? 'rgba(52,211,153,0.15)' : 'rgba(239,68,68,0.15)' }}>
-                        {c.passed ? <CheckCircle2 size={16} className="text-green-500" /> : <XCircle size={16} className="text-red-500" />}
+                        style={{ background: status === 'pass' ? 'rgba(52,211,153,0.15)' : status === 'fail' ? 'rgba(239,68,68,0.15)' : 'rgba(245,158,11,0.15)' }}>
+                        {status === 'pass' ? <CheckCircle2 size={16} className="text-green-500" /> : <XCircle size={16} className={status === 'fail' ? 'text-red-500' : 'text-amber-500'} />}
                       </div>
                       <div className="min-w-0">
                         <p className="font-semibold text-sm truncate" style={{ color: 'var(--text)' }}>{getDishName(c.dishId)}</p>
                         <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                          {c.date} · {c.startTemp}°C → {c.endTemp}°C · {c.duration}
+                          {c.date} · {c.startTemp}°C → {c.midTemp ? `${c.midTemp}°C → ` : ''}{c.endTemp}°C{c.duration ? ` · ${c.duration}` : ''}
                         </p>
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className={`text-xs font-bold px-2 py-1 rounded-full ${c.passed ? 'badge-success' : 'badge-danger'}`}>
-                      {c.passed ? 'Pass' : 'Fail'}
+                    <span className={`text-xs font-bold px-2 py-1 rounded-full ${status === 'pass' ? 'badge-success' : status === 'fail' ? 'badge-danger' : 'badge-warn'}`}>
+                      {status === 'pass' ? 'Pass' : status === 'fail' ? 'Fail' : 'Incomplete'}
                     </span>
                     {!restricted && (
 <button type="button" onClick={() => deleteCheck(c.id)}
@@ -505,7 +524,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
                   </div>
                 )}
               </div>
-            ))
+            ); })
           )}
         </div>
       )}
@@ -567,11 +586,11 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
 
               <div className="card rounded-xl p-3 space-y-3">
                 <p className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--navy)' }}>
-                  Checkpoint 2 — Mid (≤20°C within 2hr)
+                  Checkpoint 2 — Mid (≤21°C within 2hr of start)
                 </p>
                 <div className="grid grid-cols-2 gap-3">
                   <InputField label="Temp (°C)" value={attemptForm.midTemp}
-                    onChange={v => setAttemptForm({ ...attemptForm, midTemp: v })} type="number" placeholder="20" inputMode="decimal" />
+                    onChange={v => setAttemptForm({ ...attemptForm, midTemp: v })} type="number" placeholder="21" inputMode="decimal" />
                   <InputField label="Time" value={attemptForm.midTime}
                     onChange={v => setAttemptForm({ ...attemptForm, midTime: v })} type="time" />
                 </div>
@@ -579,7 +598,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
 
               <div className="card rounded-xl p-3 space-y-3">
                 <p className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--navy)' }}>
-                  Checkpoint 3 — End (≤5°C within 4hr)
+                  Checkpoint 3 — End (≤5°C within 4hr of mid)
                 </p>
                 <div className="grid grid-cols-2 gap-3">
                   <InputField label="Temp (°C)" value={attemptForm.endTemp}
@@ -617,50 +636,35 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
                   title="Select dish"
                   className="glass-input w-full min-h-[44px] px-4 rounded-xl" style={{ color: 'var(--text)' }}>
                   <option value="">Select dish</option>
-                  {provenMethods.length > 0 ? (
-                    provenMethods.map(m => <option key={m.id} value={m.id}>{m.dishName}</option>)
-                  ) : (
-                    methods.map(m => <option key={m.id} value={m.id}>{m.dishName}</option>)
-                  )}
+                  {provenMethods.map(m => <option key={m.id} value={m.id}>{m.dishName}</option>)}
                 </select>
-                {methods.length === 0 && (
-                  <p className="text-xs mt-1 text-amber-500">Add a dish first in the Prove Method tab</p>
+                {provenMethods.length === 0 && (
+                  <p className="text-xs mt-1 text-amber-500">Prove a cooling method first (3 qualifying attempts)</p>
                 )}
               </div>
               <InputField label="Date" value={checkForm.date} type="date"
                 onChange={v => setCheckForm({ ...checkForm, date: v })} />
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                Record all checkpoints — 60°C → 21°C within 2 hours, then 21°C → 5°C within a further 4 hours.
+                A check with missing checkpoints is saved as Incomplete, never Pass.
+              </p>
               <div className="grid grid-cols-2 gap-3">
                 <InputField label="Start Temp (°C)" value={checkForm.startTemp}
                   onChange={v => setCheckForm({ ...checkForm, startTemp: v })} type="number" placeholder="60" inputMode="decimal" />
+                <InputField label="Start Time" value={checkForm.startTime ?? ''}
+                  onChange={v => setCheckForm({ ...checkForm, startTime: v })} type="time" />
+                <InputField label="Mid Temp (°C)" value={checkForm.midTemp ?? ''}
+                  onChange={v => setCheckForm({ ...checkForm, midTemp: v })} type="number" placeholder="21" inputMode="decimal" />
+                <InputField label="Mid Time" value={checkForm.midTime ?? ''}
+                  onChange={v => setCheckForm({ ...checkForm, midTime: v })} type="time" />
                 <InputField label="End Temp (°C)" value={checkForm.endTemp}
                   onChange={v => setCheckForm({ ...checkForm, endTemp: v })} type="number" placeholder="5" inputMode="decimal" />
+                <InputField label="End Time" value={checkForm.endTime ?? ''}
+                  onChange={v => setCheckForm({ ...checkForm, endTime: v })} type="time" />
               </div>
-              <InputField label="Duration" value={checkForm.duration}
-                onChange={v => setCheckForm({ ...checkForm, duration: v })} placeholder="e.g. 4h 30m" />
-              <div>
-                <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>Result</label>
-                <div style={{ display: 'flex', gap: '0', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border)' }}>
-                  <button type="button" onClick={() => setCheckForm({ ...checkForm, passed: true })}
-                    style={{
-                      flex: 1, padding: '10px 0', fontSize: '14px', fontWeight: 600, border: 'none', cursor: 'pointer',
-                      background: checkForm.passed ? 'var(--navy)' : 'var(--bg-alt)',
-                      color: checkForm.passed ? 'var(--btn-primary-text)' : 'var(--text-muted)',
-                      transition: 'all 0.15s',
-                    }}>
-                    Pass
-                  </button>
-                  <button type="button" onClick={() => setCheckForm({ ...checkForm, passed: false })}
-                    style={{
-                      flex: 1, padding: '10px 0', fontSize: '14px', fontWeight: 600, border: 'none',
-                      borderLeft: '1px solid var(--border)', cursor: 'pointer',
-                      background: !checkForm.passed ? 'var(--navy)' : 'var(--bg-alt)',
-                      color: !checkForm.passed ? 'var(--btn-primary-text)' : 'var(--text-muted)',
-                      transition: 'all 0.15s',
-                    }}>
-                    Fail
-                  </button>
-                </div>
-              </div>
+              <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>
+                Result: {weeklyCoolingCheckStatus(checkForm) === 'pass' ? 'Pass' : weeklyCoolingCheckStatus(checkForm) === 'fail' ? 'Fail' : 'Incomplete'}
+              </p>
               <InputField label="Recorder" value={checkForm.recorder}
                 onChange={v => setCheckForm({ ...checkForm, recorder: v })} placeholder="Name" />
               <AreaField label="Notes" value={checkForm.notes}
@@ -668,7 +672,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
             </div>
             <div className="flex gap-2 justify-end mt-6">
               <button type="button" onClick={() => setShowSheet(false)} className="btn-outline min-h-[44px] px-4 rounded-xl text-sm">Cancel</button>
-              <button type="button" onClick={saveCheck} disabled={!checkForm.dishId || !checkForm.startTemp}
+              <button type="button" onClick={saveCheck} disabled={!checkForm.dishId}
                 className="btn-primary min-h-[44px] px-4 rounded-xl text-sm disabled:opacity-40">Save Check</button>
             </div>
           </div>

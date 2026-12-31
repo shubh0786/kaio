@@ -7,7 +7,7 @@ import {
 import { format } from 'date-fns';
 import { loadPdfTools, addPdfTitle, TABLE_HEAD_STYLE } from '../lib/exportPdf';
 import { STORAGE_KEYS } from '../lib/storageKeys';
-import { compressPhotoToDataUrl, PHOTO_ACCEPT, PhotoError } from '../lib/photo';
+import { compressPhotoToDataUrl, isStorablePhotoDataUrl, PHOTO_ACCEPT, PhotoError } from '../lib/photo';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
 import { unsignedSignOff } from '../lib/pinAuth';
@@ -84,9 +84,21 @@ export default function Calibration({ recorder }: { recorder: string }) {
       recorder: formRecorder.trim(),
       photoDataUrl: formPhoto,
     };
+    // Quota guard: only capped JPEG data URLs from the compressor may be
+    // stored (MIME + size checked again here), and a failed save is
+    // surfaced instead of a false success toast. IndexedDB was not
+    // adopted: records/backup/export all read this localStorage list, so
+    // compress + cap + quota guard keeps one consistent store.
+    if (entry.photoDataUrl && !isStorablePhotoDataUrl(entry.photoDataUrl)) {
+      setPhotoError('That photo could not be stored safely. Remove it or choose another photo.');
+      return;
+    }
     const updated = [entry, ...records];
+    if (!save(STORAGE_KEY, updated)) {
+      toast.error('Calibration could not be saved — device storage may be full. Download a backup, free up space, then try again.');
+      return;
+    }
     setRecords(updated);
-    save(STORAGE_KEY, updated);
     toast.success(`Calibration saved for ${entry.thermometerId}`);
     setShowSheet(false);
   };
@@ -115,6 +127,10 @@ export default function Calibration({ recorder }: { recorder: string }) {
     const file = e.target.files?.[0];
     e.target.value = ''; // allow re-picking the same file after an error
     if (!file) return;
+    if (file.size > 25 * 1024 * 1024) {
+      setPhotoError('That photo file is too large. Choose a smaller photo.');
+      return;
+    }
     setPhotoBusy(true);
     setPhotoError('');
     try {
@@ -337,7 +353,7 @@ export default function Calibration({ recorder }: { recorder: string }) {
                     </div>
                   </div>
 
-                  {r.photoDataUrl && (
+                  {r.photoDataUrl && isStorablePhotoDataUrl(r.photoDataUrl) && (
                     <img
                       src={r.photoDataUrl}
                       alt="Calibration photo"

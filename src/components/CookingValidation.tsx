@@ -9,6 +9,10 @@ import { appendAudit } from '../lib/auditTrail';
 import { unsignedSignOff } from '../lib/pinAuth';
 import { useSheetA11y } from './useSheetA11y';
 import { staffRestricted } from '../lib/roles';
+import {
+  cookingAttemptQualifies, cookingQualifyingCount, isCookingProven,
+  weeklyCookingCheckStatus,
+} from '../lib/recordsStatus';
 
 interface CookingAttempt {
   date: string;
@@ -17,10 +21,10 @@ interface CookingAttempt {
   recorder: string;
   notes: string;
   isProvingRecord?: boolean;
-  holdKey?: '30s' | '1m' | '2m';
+  holdKey?: '30s' | '1m' | '2m' | '10m';
 }
 interface CookingMethod { id: string; dishName: string; method: string; attempts: CookingAttempt[]; provenDate: string; }
-interface WeeklyCookingCheck { id: string; dishId: string; date: string; temperature: string; recorder: string; notes: string; }
+interface WeeklyCookingCheck { id: string; dishId: string; date: string; temperature: string; holdKey?: CookingAttempt['holdKey']; timeMinutes?: string; recorder: string; notes: string; }
 
 const METHODS_KEY = STORAGE_KEYS.cookingMethods;
 const CHECKS_KEY = STORAGE_KEYS.weeklyCookingChecks;
@@ -42,7 +46,7 @@ function emptyAttempt(recorder: string): CookingAttempt {
 }
 
 function emptyCheck(recorder: string): WeeklyCookingCheck {
-  return { id: '', dishId: '', date: format(new Date(), 'yyyy-MM-dd'), temperature: '', recorder, notes: '' };
+  return { id: '', dishId: '', date: format(new Date(), 'yyyy-MM-dd'), temperature: '', holdKey: '30s', recorder, notes: '' };
 }
 
 function InputField({ label, value, onChange, type = 'text', placeholder = '', inputMode }: {
@@ -107,7 +111,10 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
   const persistMethods = useCallback((m: CookingMethod[]) => { setMethods(m); save(METHODS_KEY, m); }, []);
   const persistChecks = useCallback((c: WeeklyCookingCheck[]) => { setChecks(c); save(CHECKS_KEY, c); }, []);
 
-  const isProven = (m: CookingMethod) => m.attempts.length >= 3;
+  // Proven = 3 QUALIFYING proving records (MPI 75°C/30s, 70°C/1min,
+  // 65°C/10min); trials and below-tier attempts never count.
+  const isProven = (m: CookingMethod) => isCookingProven(m.attempts);
+  const qualifying = (m: CookingMethod) => cookingQualifyingCount(m.attempts);
 
   const openAddDish = () => { setMethodForm(emptyMethod()); setSheetMode('addDish'); setShowSheet(true); };
   const openAddAttempt = (id: string) => { setAttemptTargetId(id); setAttemptForm(emptyAttempt(recorder)); setSheetMode('addAttempt'); setShowSheet(true); };
@@ -122,12 +129,12 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
   const saveAttempt = () => {
     if (!attemptForm.finalTemp.trim() || !attemptForm.holdKey) return;
     const holdMinutes =
-      attemptForm.holdKey === '30s' ? '0.5' : attemptForm.holdKey === '1m' ? '1' : '2';
+      attemptForm.holdKey === '30s' ? '0.5' : attemptForm.holdKey === '1m' ? '1' : attemptForm.holdKey === '10m' ? '10' : '2';
     const payload: CookingAttempt = { ...attemptForm, timeMinutes: holdMinutes };
     const updated = methods.map(m => {
       if (m.id !== attemptTargetId) return m;
       const newAttempts = [...m.attempts, payload];
-      const provenDate = newAttempts.length >= 3 && !m.provenDate ? format(new Date(), 'yyyy-MM-dd') : m.provenDate;
+      const provenDate = isCookingProven(newAttempts) && !m.provenDate ? format(new Date(), 'yyyy-MM-dd') : m.provenDate;
       return { ...m, attempts: newAttempts, provenDate };
     });
     persistMethods(updated);
@@ -184,7 +191,8 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
 
   const saveCheck = () => {
     if (!checkForm.dishId || !checkForm.temperature.trim()) return;
-    persistChecks([{ ...checkForm, id: crypto.randomUUID(), recorder }, ...checks]);
+    const timeMinutes = checkForm.holdKey === '30s' ? '0.5' : checkForm.holdKey === '1m' ? '1' : checkForm.holdKey === '10m' ? '10' : checkForm.holdKey === '2m' ? '2' : undefined;
+    persistChecks([{ ...checkForm, timeMinutes, id: crypto.randomUUID(), recorder }, ...checks]);
     setShowSheet(false);
   };
 
@@ -218,12 +226,12 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
 
     autoTable(doc, {
       startY: 34,
-      head: [['Dish', 'Method', 'Attempts', 'Proven Date']],
+      head: [['Dish', 'Method', 'Qualifying attempts', 'Proven Date']],
       body: methods.map(m => [
         m.dishName,
         m.method || '—',
-        `${m.attempts.length}/3`,
-        m.provenDate ? format(new Date(m.provenDate), 'dd MMM yyyy') : 'Not yet',
+        `${qualifying(m)}/3 qualifying`,
+        isProven(m) && m.provenDate ? format(new Date(m.provenDate), 'dd MMM yyyy') : isProven(m) ? 'Proven' : 'Not yet',
       ]),
       styles: { fontSize: 8 },
       headStyles: TABLE_HEAD_STYLE,
@@ -238,13 +246,13 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
       const attemptRows: string[][] = [];
       methods.forEach(m => {
         m.attempts.forEach((a, i) => {
-          attemptRows.push([m.dishName, `#${i + 1}`, a.date ? format(new Date(a.date), 'dd MMM yyyy') : '—', `${a.finalTemp}°C`, `${a.timeMinutes} min`, a.recorder, a.notes || '—']);
+          attemptRows.push([m.dishName, `#${i + 1}`, a.date ? format(new Date(a.date), 'dd MMM yyyy') : '—', `${a.finalTemp}°C`, `${a.timeMinutes} min`, a.isProvingRecord === false ? 'Trial — not counted' : cookingAttemptQualifies(a) ? 'Qualifying' : 'Does not qualify', a.recorder, a.notes || '—']);
         });
       });
 
       autoTable(doc, {
         startY: methodsTableEnd + 14,
-        head: [['Dish', 'Attempt', 'Date', 'Final Temp', 'Time', 'Recorder', 'Notes']],
+        head: [['Dish', 'Attempt', 'Date', 'Final Temp', 'Time', 'Result', 'Recorder', 'Notes']],
         body: attemptRows,
         styles: { fontSize: 7 },
         headStyles: TABLE_HEAD_STYLE,
@@ -258,11 +266,12 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
 
       autoTable(doc, {
         startY: 26,
-        head: [['Dish', 'Date', 'Temperature', 'Recorder', 'Notes']],
+        head: [['Dish', 'Date', 'Temperature', 'Result', 'Recorder', 'Notes']],
         body: checks.map(c => [
           getDishName(c.dishId),
           c.date ? format(new Date(c.date), 'dd MMM yyyy') : '—',
           `${c.temperature}°C`,
+          weeklyCookingCheckStatus(c) === 'pass' ? 'Pass' : weeklyCookingCheckStatus(c) === 'fail' ? 'Fail' : 'Incomplete',
           c.recorder,
           c.notes || '—',
         ]),
@@ -298,7 +307,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-              Prove each cooking method works with 3 successful attempts, then validate weekly.
+              Prove each cooking method with 3 qualifying proving records (75°C for 30s, 70°C for 1 min, or 65°C for 10 min; trials don't count), then validate weekly.
             </p>
             {methods.length > 0 && (
               <button type="button" onClick={exportPDF}
@@ -337,7 +346,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
                           </div>
                           <div className="flex items-center gap-3 mt-0.5">
                             {m.method && <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{m.method}</p>}
-                            <ProgressDots count={Math.min(m.attempts.length, 3)} />
+                            <ProgressDots count={Math.min(qualifying(m), 3)} />
                           </div>
                         </div>
                       </div>
@@ -347,7 +356,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
                   {isExpanded && (
                     <div className="px-4 pb-4 pt-0 space-y-3" style={{ borderTop: '1px solid var(--border)' }}>
                       <DetailRow label="Method" value={m.method} icon={<FileText size={13} />} />
-                      {m.provenDate && <DetailRow label="Proven Date" value={format(new Date(m.provenDate), 'dd MMM yyyy')} icon={<CheckCircle2 size={13} className="text-green-500" />} />}
+                      {proven && m.provenDate && <DetailRow label="Proven Date" value={format(new Date(m.provenDate), 'dd MMM yyyy')} icon={<CheckCircle2 size={13} className="text-green-500" />} />}
 
                       {m.attempts.length > 0 && (
                         <div className="space-y-2 mt-2">
@@ -366,15 +375,19 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
                                     ? '1 minute'
                                     : a.holdKey === '2m'
                                       ? '2 minutes'
-                                      : a.holdKey === '30s'
-                                        ? '30 seconds'
-                                        : `${a.timeMinutes} min`
+                                      : a.holdKey === '10m'
+                                        ? '10 minutes'
+                                        : a.holdKey === '30s'
+                                          ? '30 seconds'
+                                          : `${a.timeMinutes} min`
                                 }
                                 icon={<Clock size={13} />}
                               />
-                              {a.isProvingRecord !== false && (
-                                <DetailRow label="Proving record" value="Yes" icon={<FileText size={13} />} />
-                              )}
+                              <DetailRow
+                                label="Result"
+                                value={a.isProvingRecord === false ? 'Trial — not counted' : cookingAttemptQualifies(a) ? 'Qualifying proving record' : 'Does not qualify (below MPI tier)'}
+                                icon={<FileText size={13} />}
+                              />
                               <DetailRow label="Recorder" value={a.recorder} icon={<User size={13} />} />
                               {a.notes && <DetailRow label="Notes" value={a.notes} icon={<StickyNote size={13} />} />}
                             </div>
@@ -425,6 +438,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
             </div>
           ) : (
             checks.map(c => {
+              const status = weeklyCookingCheckStatus(c);
               const isExpanded = expandedId === c.id;
               return (
                 <div key={c.id} className="card rounded-2xl overflow-hidden shadow-sm">
@@ -432,14 +446,15 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
                     className="w-full flex items-center justify-between min-h-[44px] px-4 py-3 text-left">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: 'rgba(52,211,153,0.15)' }}>
-                          <Thermometer size={16} className="text-green-500" />
+                        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: status === 'pass' ? 'rgba(52,211,153,0.15)' : status === 'fail' ? 'rgba(239,68,68,0.15)' : 'rgba(245,158,11,0.15)' }}>
+                          <Thermometer size={16} className={status === 'pass' ? 'text-green-500' : status === 'fail' ? 'text-red-500' : 'text-amber-500'} />
                         </div>
                         <div className="min-w-0">
                           <p className="font-semibold text-sm truncate" style={{ color: 'var(--text)' }}>{getDishName(c.dishId)}</p>
                           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
                             {c.date ? format(new Date(c.date), 'EEE dd MMM yyyy') : '—'}
                             <span> · {c.temperature}°C</span>
+                            <span> · {status === 'pass' ? 'Pass' : status === 'fail' ? 'Fail' : 'Incomplete'}</span>
                           </p>
                         </div>
                       </div>
@@ -495,8 +510,8 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
 
       {showSheet && sheetMode === 'addAttempt' && (() => {
         const targetMethod = methods.find(m => m.id === attemptTargetId);
-        const attemptNum = targetMethod ? targetMethod.attempts.length + 1 : 1;
-        const provingLabel = `${attemptNum} of 3 Proving Records Completed`;
+        const doneCount = targetMethod ? cookingQualifyingCount(targetMethod.attempts) : 0;
+        const provingLabel = `${Math.min(doneCount, 3)} of 3 Qualifying Proving Records Completed`;
         const tempChoices = Array.from({ length: 21 }, (_, i) => String(65 + i));
         const canDone = Boolean(attemptForm.finalTemp.trim() && attemptForm.holdKey);
         return (
@@ -522,7 +537,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
               <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
                 <p className="text-sm italic leading-relaxed" style={{ color: 'var(--text-muted)' }}>
                   {targetMethod?.method?.trim()
-                    || 'Bake or cook until golden and fully cooked. Check the internal temperature in the centre/thickest part using a calibrated probe thermometer. The internal temperature must reach at least 75°C. If the temperature is below 75°C, continue cooking and recheck before serving or display.'}
+                    || 'Bake or cook until golden and fully cooked. Check the internal temperature in the centre/thickest part using a calibrated probe thermometer. Qualifying tiers: 75°C held 30 seconds, 70°C held 1 minute, or 65°C held 10 minutes. Below 65°C, continue cooking and recheck before serving or display.'}
                 </p>
 
                 <div>
@@ -602,9 +617,10 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
                   </p>
                   <div className="space-y-2">
                     {([
-                      { key: '30s' as const, label: '30 secs' },
-                      { key: '1m' as const, label: '1 min' },
-                      { key: '2m' as const, label: '2 mins' },
+                      { key: '30s' as const, label: '30 secs (needs ≥75°C)' },
+                      { key: '1m' as const, label: '1 min (needs ≥70°C)' },
+                      { key: '2m' as const, label: '2 mins (needs ≥70°C)' },
+                      { key: '10m' as const, label: '10 mins (needs ≥65°C)' },
                     ]).map((o) => (
                       <label key={o.key} className="flex items-center gap-3 cursor-pointer min-h-[44px]">
                         <input
@@ -660,11 +676,28 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
                   {provenMethods.map(m => <option key={m.id} value={m.id}>{m.dishName}</option>)}
                 </select>
                 {provenMethods.length === 0 && (
-                  <p className="text-xs mt-1 text-amber-500">Prove a cooking method first (3 successful attempts)</p>
+                  <p className="text-xs mt-1 text-amber-500">Prove a cooking method first (3 qualifying proving records)</p>
                 )}
               </div>
               <InputField label="Date" value={checkForm.date} onChange={v => setCheckForm({ ...checkForm, date: v })} type="date" />
               <InputField label="Internal Temperature (°C) *" value={checkForm.temperature} onChange={v => setCheckForm({ ...checkForm, temperature: v })} type="number" placeholder="e.g. 75" inputMode="decimal" />
+              <div>
+                <p className="text-sm font-medium mb-2" style={{ color: 'var(--text)' }}>Core held for *</p>
+                <div className="space-y-2">
+                  {([
+                    { key: '30s' as const, label: '30 secs (needs ≥75°C)' },
+                    { key: '1m' as const, label: '1 min (needs ≥70°C)' },
+                    { key: '2m' as const, label: '2 mins (needs ≥70°C)' },
+                    { key: '10m' as const, label: '10 mins (needs ≥65°C)' },
+                  ]).map((o) => (
+                    <label key={o.key} className="flex items-center gap-3 cursor-pointer min-h-[44px]">
+                      <input type="radio" name="weeklyHoldKey" checked={checkForm.holdKey === o.key}
+                        onChange={() => setCheckForm({ ...checkForm, holdKey: o.key })} className="w-4 h-4 accent-[#2563eb]" />
+                      <span className="text-sm" style={{ color: 'var(--text)' }}>{o.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
               <InputField label="Recorded By" value={checkForm.recorder} onChange={v => setCheckForm({ ...checkForm, recorder: v })} placeholder="Name" />
               <AreaField label="Notes" value={checkForm.notes} onChange={v => setCheckForm({ ...checkForm, notes: v })} placeholder="Any observations..." />
             </div>

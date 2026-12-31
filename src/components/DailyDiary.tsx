@@ -73,7 +73,9 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
         const merged: DiaryEntry = {
           ...defaultEntry(recorder),
           ...existing,
-          recorder,
+          // Preserve the original recorder: opening/editing an existing
+          // day must not re-attribute it to whoever is signed in now.
+          recorder: existing.recorder || recorder,
           openingChecks: OPENING_LABELS.map((_, i) => existing.openingChecks?.[i] ?? false),
           closingChecks: CLOSING_LABELS.map((_, i) => existing.closingChecks?.[i] ?? false),
         };
@@ -104,9 +106,9 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
       const entries = getEntries();
       const existed = Boolean(entries[dateKey]);
       const current = getEntry(dateKey);
-      const next = { ...current, ...updates };
+      const next = { ...current, ...updates, recorder: current.recorder || recorder };
       entries[dateKey] = next;
-      save(STORAGE_KEY, entries);
+      if (!save(STORAGE_KEY, entries)) return; // storage warning shown; no false audit
       setEntry(next);
       if (auditDetail) {
         appendAudit(

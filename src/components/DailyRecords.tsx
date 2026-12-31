@@ -11,9 +11,14 @@ import { appendAudit } from '../lib/auditTrail';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { pinsEnabled, pinSessionSignOff, unsignedSignOff, type SignOff } from '../lib/pinAuth';
 import PinSignOff from './PinSignOff';
+import { GroupedDeliveryFlow } from './GroupedDeliveryFlow';
 import { staffRestricted } from '../lib/roles';
 import { useSheetA11y } from './useSheetA11y';
 import { completeSupplierOrder, openSupplierOrders, ordersForSupplier, receivingItemsFromOrder, resolveOrderSupplierId, type SupplierOrder } from '../lib/supplierOrders';
+import {
+  applyGroupedChecks, emptyGroupedDeliveryState, groupedDeliveryIssues,
+  isGroupableDelivery, toGroupedDeliveryCheck, type GroupedDeliveryState,
+} from '../lib/groupedDelivery';
 import { Reveal } from './motion';
 import {
   CHOMP_KEYS, CHOMP_KIND_LABELS, DIARY_TOPICS, RECEIVING_CATEGORIES, RECEIVING_CORRECTIVE_ACTIONS,
@@ -130,6 +135,13 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
   const val = (key: string) => f[key] ?? '';
 
   const [items, setItems] = useState<ReceivingItem[]>([emptyItem()]);
+  // Simple grouped delivery check (Frozen/Chilled/Dry) for expected orders.
+  const [grouped, setGrouped] = useState<GroupedDeliveryState>(emptyGroupedDeliveryState);
+  const [exceptionOpenIds, setExceptionOpenIds] = useState<Set<string>>(new Set());
+  const resetGrouped = useCallback(() => {
+    setGrouped(emptyGroupedDeliveryState());
+    setExceptionOpenIds(new Set());
+  }, []);
   const [problems, setProblems] = useState<boolean | null>(null);
   const [pestSigns, setPestSigns] = useState<boolean | null>(null);
   const [photo, setPhoto] = useState('');
@@ -151,8 +163,16 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
     setItems(receivingItemsFromOrder(order));
     setExpandedItemId(null);
     setProblems(null);
+    resetGrouped();
     setF((prev) => ({ ...prev, supplierId: resolveOrderSupplierId(order, suppliers), supplierName: order.supplierName }));
-  }, [suppliers]);
+  }, [suppliers, resetGrouped]);
+  // Grouped flow: an expected order arrived, all Frozen/Chilled/Dry.
+  // Manual entry, sending, and hot/live-shellfish keep the per-item form.
+  const groupedMode = isNew && kind === 'receivingSending' && val('direction') !== 'sending'
+    && selectedOrderId !== '' && isGroupableDelivery(items);
+  const exceptionIncomplete = groupedMode
+    ? items.filter((i) => exceptionOpenIds.has(i.id) && (i.condition ?? 'ok') === 'ok')
+    : [];
   const chooseSupplier = (supplierId: string) => {
     set('supplierId', supplierId);
     if (!supplierId || supplierId === '__other') return;
@@ -177,6 +197,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
     setRecords(listChompRecords(next));
     setF({ date: today() });
     setItems([emptyItem()]);
+    resetGrouped();
     setProblems(null);
     setPestSigns(null);
     setPhoto('');
@@ -200,6 +221,24 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
       case 'receivingSending': {
         const order = orders.find((o) => o.id === selectedOrderId);
         const picked = suppliers.find((s) => s.id === (order?.supplierId || val('supplierId')));
+        if (groupedMode) {
+          const issues = groupedDeliveryIssues(items, grouped);
+          const check = toGroupedDeliveryCheck(items, grouped, recorder, new Date().toISOString());
+          let correctiveAction = val('correctiveAction').trim();
+          if (check.recheckHours && correctiveAction && !/recheck/i.test(correctiveAction)) {
+            correctiveAction = `${correctiveAction} · Recheck in ${check.recheckHours} hours`;
+          }
+          return {
+            ...base(), direction: 'receiving' as const,
+            supplierId: picked?.id ?? order?.supplierId ?? '', supplierName: order?.supplierName ?? picked?.name ?? val('supplierName').trim(),
+            orderId: order?.id ?? '', orderReference: order?.reference ?? '',
+            items: applyGroupedChecks(items, grouped),
+            problems: issues.length > 0 || exceptionIncomplete.length > 0,
+            problemDetail: val('problemDetail').trim() || issues.join('; '),
+            correctiveAction, photoDataUrl: photo,
+            groupedDelivery: check,
+          };
+        }
         const issues = receivingIssues(items);
         return {
           ...base(), direction: val('direction') === 'sending' ? 'sending' : 'receiving',
@@ -269,9 +308,13 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
     }
     setRecords(listChompRecords(kind));
     setErrors([]);
-    setSavedMsg(`${CHOMP_KIND_LABELS[kind]} record saved${signOff.signed ? ` (signed by ${signOff.staffName})` : ''}.`);
+    const groupedDone = kind === 'receivingSending' && 'groupedDelivery' in record && record.groupedDelivery
+      ? ` Done by ${record.groupedDelivery.completedBy} at ${format(new Date(record.groupedDelivery.completedAt), 'h:mm a, EEE d MMM')}.`
+      : '';
+    setSavedMsg(`${CHOMP_KIND_LABELS[kind]} record saved${signOff.signed ? ` (signed by ${signOff.staffName})` : ''}.${groupedDone}`);
     setF({ date: today() });
     setItems([emptyItem()]);
+    resetGrouped();
     setExpandedItemId(null);
     setProblems(null);
     setPestSigns(null);
@@ -279,6 +322,12 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
   };
 
   const handleSave = () => {
+    if (exceptionIncomplete.length) {
+      setErrors(exceptionIncomplete.map((i) =>
+        `"${i.name.trim()}" is unticked — choose Short, Damaged or Missing, or tick it again`));
+      setSavedMsg('');
+      return;
+    }
     const record = buildRecord();
     const errs = validateRecord(kind, record);
     if (errs.length) { setErrors(errs); setSavedMsg(''); return; }
@@ -360,12 +409,33 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
       endTempC: num(val('endTempC')), endTime: val('endTime'),
     })
     : null;
-  const deliveryIssues = kind === 'receivingSending' ? receivingIssues(items) : [];
-  const anythingWrong = problems === true || deliveryIssues.length > 0;
+  const deliveryIssues = kind !== 'receivingSending' ? []
+    : groupedMode ? groupedDeliveryIssues(items, grouped)
+    : receivingIssues(items);
+  const anythingWrong = problems === true || deliveryIssues.length > 0 || exceptionIncomplete.length > 0;
   const updateItem = (id: string, patch: Partial<ReceivingItem>) => {
     const next = items.map((it) => it.id === id ? { ...it, ...patch } : it);
     setItems(next);
-    if (receivingIssues(next).length) setProblems(true);
+    if (!groupedMode && receivingIssues(next).length) setProblems(true);
+  };
+  // Grouped exceptions: untick an item, then mark short / damaged / missing.
+  const toggleException = (item: ReceivingItem) => {
+    if (exceptionOpenIds.has(item.id) || (item.condition ?? 'ok') !== 'ok') {
+      setExceptionOpenIds((prev) => { const n = new Set(prev); n.delete(item.id); return n; });
+      updateItem(item.id, {
+        condition: 'ok',
+        quantity: item.expectedQuantity ?? item.quantity,
+      });
+    } else {
+      setExceptionOpenIds((prev) => new Set(prev).add(item.id));
+    }
+  };
+  const chooseException = (item: ReceivingItem, condition: 'short' | 'damaged' | 'missing') => {
+    updateItem(item.id, {
+      condition,
+      quantity: condition === 'missing' ? '0'
+        : item.quantity === '0' ? item.expectedQuantity ?? '' : item.quantity,
+    });
   };
   // Video-checklist state (display only — the same assessReceivingItem
   // verdicts drive issues/corrective/photo logic): an item is "checked"
@@ -519,7 +589,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                   <div className="mt-3.5 space-y-2.5 pt-3.5" style={{ borderTop: '1px solid var(--fl-border)' }}>
                     {!sending && orders.length > 0 && (
                       <select value={selectedOrderId} aria-label="Expected supplier order" className={inputCls} style={inputStyle}
-                        onChange={(e) => { const order = orders.find((o) => o.id === e.target.value); if (order) applyOrder(order); else { setSelectedOrderId(''); setItems([emptyItem()]); } }}>
+                        onChange={(e) => { const order = orders.find((o) => o.id === e.target.value); if (order) applyOrder(order); else { setSelectedOrderId(''); setItems([emptyItem()]); resetGrouped(); } }}>
                         <option value="">No expected order — enter manually</option>
                         {orders.map((o) => <option key={o.id} value={o.id}>{o.supplierName} · expected {o.expectedDate}{o.reference ? ` · ${o.reference}` : ''} · {o.items.length} items</option>)}
                       </select>
@@ -568,7 +638,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
               {val('direction') !== 'sending' && orders.length > 0 && (
                 <Field label="Expected supplier order" hint="Pick the order that arrived — items, quantities and categories fill in for item-by-item checking.">
                   <select value={selectedOrderId} aria-label="Expected supplier order" className={inputCls} style={inputStyle}
-                    onChange={(e) => { const order = orders.find((o) => o.id === e.target.value); if (order) applyOrder(order); else { setSelectedOrderId(''); setItems([emptyItem()]); } }}>
+                    onChange={(e) => { const order = orders.find((o) => o.id === e.target.value); if (order) applyOrder(order); else { setSelectedOrderId(''); setItems([emptyItem()]); resetGrouped(); } }}>
                     <option value="">No expected order — enter manually</option>
                     {orders.map((o) => <option key={o.id} value={o.id}>{o.supplierName} · expected {o.expectedDate}{o.reference ? ` · ${o.reference}` : ''} · {o.items.length} items</option>)}
                   </select>
@@ -595,6 +665,19 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                   Select delivered items from order ({orders.length})
                 </button>
               )}
+              {groupedMode && (
+                <GroupedDeliveryFlow
+                  items={items}
+                  state={grouped}
+                  onState={(patch) => setGrouped((prev) => ({ ...prev, ...patch }))}
+                  exceptionOpenIds={exceptionOpenIds}
+                  onToggleException={toggleException}
+                  onChooseException={chooseException}
+                  onUpdateItem={updateItem}
+                  recorder={recorder}
+                />
+              )}
+              {!groupedMode && (
               <div className={videoReceiving ? 'fl-card rounded-[18px] px-4 pt-4 pb-2' : 'space-y-3'}
                 style={videoReceiving ? { background: 'var(--fl-surface)', border: '1px solid var(--fl-border)', boxShadow: 'var(--fl-shadow)' } : undefined}>
                 {videoReceiving ? (
@@ -787,7 +870,8 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                   <Plus size={16} /> Add item
                 </button>
               </div>
-              {resultCards.length > 0 && (
+              )}
+              {!groupedMode && resultCards.length > 0 && (
                 <div className="grid grid-cols-1 min-[430px]:grid-cols-2 gap-3" aria-label="Delivery temperature results">
                   {resultCards.map((card) => (
                     <div key={card.key} className="fl-card rounded-[18px] p-4" style={{ background: 'var(--fl-surface)', border: '1px solid var(--fl-border)', boxShadow: 'var(--fl-shadow)' }}>
@@ -815,13 +899,23 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
                     <AlertTriangle size={16} /> Out of limit — {deliveryIssues.join('; ')}
                   </p>
                   <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-                    Anything wrong is set to Yes. Choose what you did and add a photo before saving.
+                    {groupedMode
+                      ? 'Choose the corrective action and add a photo before confirming.'
+                      : 'Anything wrong is set to Yes. Choose what you did and add a photo before saving.'}
                   </p>
                 </div>
               )}
               <div className={videoReceiving ? 'fl-card rounded-[18px] p-4 space-y-4' : 'space-y-4'}
                 style={videoReceiving ? { background: 'var(--fl-surface)', border: '1px solid var(--fl-border)', boxShadow: 'var(--fl-shadow)' } : undefined}>
-              <YesNo label="Anything wrong? (damaged, packaging, use-by, smell, short delivery…)" value={anythingWrong ? true : problems} onChange={setProblems} />
+              {groupedMode ? (
+                anythingWrong && (
+                  <h2 className="text-[17px] font-bold" style={{ color: 'var(--fl-ink)' }}>
+                    Problem — corrective action + photo
+                  </h2>
+                )
+              ) : (
+                <YesNo label="Anything wrong? (damaged, packaging, use-by, smell, short delivery…)" value={anythingWrong ? true : problems} onChange={setProblems} />
+              )}
               {anythingWrong && (
                 <>
                   {area('problemDetail', 'What was wrong?', deliveryIssues.join('; ') || 'What was wrong?')}

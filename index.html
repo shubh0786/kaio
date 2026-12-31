@@ -2,14 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <!-- L5 meta-CSP (enforcing, conservative): same-origin app/PWA + Google
-         Fonts only; photos/exports via data:/blob:. 'unsafe-inline' is kept
-         for script/style because index.html carries an inline hash-routing
-         bootstrap and the UI uses inline styles — tightening script-src to
-         a hash is a follow-up once it can be browser-verified (and dev HMR
-         injects inline scripts). frame-ancestors/clickjacking cannot be set
-         via meta and still needs a response header from the host. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; manifest-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <!-- Meta-CSP (enforcing): same-origin app/PWA + Google Fonts only;
+         photos/exports via data:/blob:. Inline bootstrap scripts are
+         allow-listed by sha256 hash, injected at build/serve time by
+         cspHashPlugin in vite.config.ts — script-src has no
+         'unsafe-inline'. style-src keeps 'unsafe-inline' because React
+         renders inline style attributes/elements. frame-ancestors /
+         clickjacking cannot be set via meta and still needs a response
+         header from the host (GitHub Pages cannot set one). -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <script type="text/javascript">
       // Flat lime is MAIN (28 Dec 2026): force data-design="new" before
       // first paint and overwrite any stored 'old' flag, so a stale
@@ -79,7 +81,7 @@
           var decoded = l.search.slice(1).split('&').map(function (s) {
             return s.replace(/~and~/g, '&');
           }).join('?');
-          window.history.replaceState(null, null, l.pathname.slice(0, -1) + decoded.slice(1) + l.hash);
+          window.history.replaceState(null, null, l.pathname.slice(0, -1) + decoded + l.hash);
         }
       }(window.location));
     </script>

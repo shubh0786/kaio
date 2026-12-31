@@ -6,6 +6,7 @@ import { STORAGE_KEYS } from '../lib/storageKeys';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
 import { isInRange, saveGridEntries, type GridEntry } from '../lib/chillerGrid';
 import { correctiveSummary } from '../lib/correctiveActions';
+import { attachCorrectiveToLatest, latestTempRecord } from '../temp-log/tempSecurity';
 import { save } from '../lib/storage';
 import { pinSessionSignOff, pinsEnabled, unsignedSignOff, type SignOff } from '../lib/pinAuth';
 import { Card } from './ui/Card';
@@ -47,7 +48,8 @@ export default function ChillerGrid({
     const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
     const init: Record<string, string> = {};
     for (const u of units) {
-      const rec = records.find((r) => r.unitId === u.id && r.date === today && r.temperature);
+      const latest = latestTempRecord(records, u.id, today);
+      const rec = latest?.temperature ? latest : undefined;
       if (rec) init[u.id] = rec.temperature;
     }
     return init;
@@ -107,11 +109,8 @@ export default function ChillerGrid({
       const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
       save(
         STORAGE_KEYS.tempRecords,
-        records.map((r) =>
-          r.unitId === current.unit.id && r.date === today
-            ? { ...r, correctiveAction: correctiveSummary(`${current.unit.id}-${today}`) }
-            : r,
-        ),
+        attachCorrectiveToLatest(records, current.unit.id, today,
+          correctiveSummary(`${current.unit.id}-${today}`)),
       );
     }
     setFailedQueue(rest);

@@ -10,6 +10,7 @@ import { FieldError, fieldA11yProps, invalidFieldStyle } from './FieldError';
 import { prefersReducedMotion, useBetaCollapseDelete } from '../lib/betaTransitions';
 import { useSheetA11y } from './useSheetA11y';
 import { staffRestricted } from '../lib/roles';
+import { validateComplaint, type ComplaintErrors } from '../lib/mpiRecords';
 
 interface Complaint {
   id: string;
@@ -17,6 +18,10 @@ interface Complaint {
   contact: string;
   purchaseDate: string;
   affectedFood: string;
+  /** Batch/lot of the affected food. Absent on legacy records. */
+  batchLot?: string;
+  /** Suspected cause. Absent on legacy records. */
+  cause?: string;
   complaint: string;
   actionTaken: string;
   prevention: string;
@@ -36,7 +41,7 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
   const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm(recorder));
-  const [errors, setErrors] = useState<{ customerName?: string; complaint?: string }>({});
+  const [errors, setErrors] = useState<ComplaintErrors>({});
 
   function emptyForm(rec: string) {
     return {
@@ -44,6 +49,8 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
       contact: '',
       purchaseDate: format(new Date(), "yyyy-MM-dd'T'HH:mm"),
       affectedFood: '',
+      batchLot: '',
+      cause: '',
       complaint: '',
       actionTaken: '',
       prevention: '',
@@ -59,9 +66,7 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
 
   const addComplaint = () => {
     if (staffRestricted()) return;
-    const nextErrors: typeof errors = {};
-    if (!form.customerName.trim()) nextErrors.customerName = 'Customer name is required.';
-    if (!form.complaint.trim()) nextErrors.complaint = 'Complaint description is required.';
+    const nextErrors = validateComplaint(form);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
     const entry: Complaint = {
@@ -93,9 +98,7 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
 
   const set = (field: string, value: string) => {
     setForm((f) => ({ ...f, [field]: value }));
-    if (field === 'customerName' || field === 'complaint') {
-      setErrors((e) => ({ ...e, [field]: undefined }));
-    }
+    setErrors((e) => ({ ...e, [field]: undefined }));
   };
 
   // Manager-only (defence in depth: App routing already keeps staff
@@ -147,6 +150,13 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
                 <div className="mt-3 pt-3 border-t space-y-3" style={{ borderColor: 'var(--border)' }}>
                   {c.contact && <DetailRow label="Contact" value={c.contact} />}
                   {c.affectedFood && <DetailRow label="Affected Food" value={c.affectedFood} />}
+                  {c.batchLot && <DetailRow label="Batch / Lot" value={c.batchLot} />}
+                  {c.cause && (
+                    <div>
+                      <p className="text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Suspected Cause</p>
+                      <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>{c.cause}</p>
+                    </div>
+                  )}
                   <div>
                     <p className="text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Complaint</p>
                     <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>{c.complaint}</p>
@@ -191,7 +201,9 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
               <InputField label="Customer Name" id="complaint-customer-name" error={errors.customerName} value={form.customerName} onChange={(v) => set('customerName', v)} />
               <InputField label="Contact Details" value={form.contact} onChange={(v) => set('contact', v)} />
               <InputField label="Date/Time of Purchase" value={form.purchaseDate} onChange={(v) => set('purchaseDate', v)} type="datetime-local" />
-              <InputField label="Affected Food (batch/lot)" value={form.affectedFood} onChange={(v) => set('affectedFood', v)} />
+              <InputField label="Affected Food *" id="complaint-affected-food" error={errors.affectedFood} value={form.affectedFood} onChange={(v) => set('affectedFood', v)} />
+              <InputField label="Batch / Lot * (write “unknown” if untraceable)" id="complaint-batch-lot" error={errors.batchLot} value={form.batchLot} onChange={(v) => set('batchLot', v)} />
+              <AreaField label="Suspected Cause * (write “not yet known” while investigating)" id="complaint-cause" error={errors.cause} value={form.cause} onChange={(v) => set('cause', v)} />
               <AreaField label="Complaint Description" id="complaint-description" error={errors.complaint} value={form.complaint} onChange={(v) => set('complaint', v)} />
               <AreaField label="Action Taken Immediately" value={form.actionTaken} onChange={(v) => set('actionTaken', v)} />
               <AreaField label="Steps to Prevent Recurrence" value={form.prevention} onChange={(v) => set('prevention', v)} />
