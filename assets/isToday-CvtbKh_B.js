@@ -1,0 +1,1 @@
+import{n as i,am as r,c as m}from"./VerifierShare-CIT5PRT5.js";import{m as c}from"./App-2Si53_Rp.js";function e(t,o,a){const[n,s]=i(a?.in,t,o);return+r(n)==+r(s)}function p(t,o){return e(m(t,t),c(t))}export{p as i};
