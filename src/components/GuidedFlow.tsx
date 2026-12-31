@@ -228,7 +228,7 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
           return (
             <li key={item.id}>
               <div onClick={() => toggle(item.id)} role="checkbox" aria-checked={on} tabIndex={0}
-                onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(item.id); } }}
+                onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(item.id); } }}
                 aria-label={`${item.label}${locked ? ', missed check, locked' : on ? ', ticked done' : ', not ticked'}`} aria-disabled={locked || undefined}
                 className="mock-check-row w-full min-h-[64px] text-left px-4 py-3 flex items-center gap-3.5 cursor-pointer focus-visible:outline-2"
                 style={{
@@ -263,7 +263,7 @@ function TaskChecklist({ title, items, onComplete, onSkip }: {
                   </span>
                   <button type="button" aria-label={`Details for ${item.label}`}
                     onClick={(e) => { e.stopPropagation(); setSheetItem(item); }}
-                    className="text-xs font-bold underline underline-offset-2 min-h-[32px] px-1"
+                    className="text-xs font-bold underline underline-offset-2 min-h-[44px] min-w-[44px] px-2"
                     style={{ color: FL.muted }}>
                     Details
                   </button>

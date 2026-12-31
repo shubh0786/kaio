@@ -30,10 +30,11 @@
  * unconditionally under the field. Clear the error as the user fixes
  * the field (on change or blur) so aria-invalid doesn't linger.
  *
- * Note: src/components/ui/InputField.tsx already applies a
- * `kinput-error` class when it has an error, but that class has no CSS
- * yet and its error <p> has no id — migrating it onto these helpers
- * (id + aria-invalid + aria-describedby) is the intended follow-up.
+ * Note: src/components/ui/InputField.tsx (InputField / SelectField /
+ * TextareaField) already wires these helpers with a useId-generated
+ * field id — prefer it over hand-rolling label + input markup. The
+ * `kinput-error` / aria-invalid border styles live in src/index.css,
+ * restated at winning specificity in src/components/design.css.
  */
 /* eslint-disable react-refresh/only-export-components -- the a11y helpers ship with the component by design, like motion.tsx */
 import type { CSSProperties, ReactNode } from 'react';

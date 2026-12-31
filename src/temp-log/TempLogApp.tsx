@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { format } from 'date-fns';
-import { Thermometer, ClipboardList, BarChart3, CalendarDays, Settings, ArrowRight, Plus } from 'lucide-react';
+import { Thermometer, ClipboardList, BarChart3, CalendarDays, ArrowRight, Plus } from 'lucide-react';
 import { TempLogProvider } from './TempLogContext';
 import { useTempLog } from './useTempLog';
 import { LoggingScreen } from './screens/LoggingScreen';
@@ -8,20 +8,17 @@ import { CompleteScreen } from './screens/CompleteScreen';
 import { RecordsScreen } from './screens/RecordsScreen';
 import { DashboardScreen } from './screens/DashboardScreen';
 import { CalendarScreen } from './screens/CalendarScreen';
-import { BackupRestoreModal } from './modals';
 import { FridgeIllustration } from './visuals';
 import { ACCENT } from './types';
-import { useState } from 'react';
-import { staffRestricted } from '../lib/roles';
+import { latestTempRecord } from './tempSecurity';
 
 function LandingView() {
   const { units, records, recorder, setScreen } = useTempLog();
-  const [showBackup, setShowBackup] = useState(false);
 
   const selectedDate = format(new Date(), 'yyyy-MM-dd');
   const dailyProgress = useMemo(() =>
     units.filter(u => {
-      const t = records.find(r => r.unitId === u.id && r.date === selectedDate)?.temperature;
+      const t = latestTempRecord(records, u.id, selectedDate)?.temperature;
       return t !== undefined && t !== '';
     }).length,
   [units, records, selectedDate]);
@@ -29,20 +26,9 @@ function LandingView() {
   const pct = units.length > 0 ? Math.round((dailyProgress / units.length) * 100) : 0;
 
   return (
-    <div className="p-4 pb-24" style={{ background: 'var(--bg-alt)' }}>
+    <div className="p-4 pb-24">
       <div className="max-w-lg mx-auto">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h2 className="text-lg font-bold" style={{ color: 'var(--navy)' }}>Temperature Log</h2>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{format(new Date(), 'EEEE, d MMMM yyyy')}</p>
-          </div>
-          {/* H3: Backup & Restore (import/export) is manager-only. */}
-          {!staffRestricted() && (
-            <button onClick={() => setShowBackup(true)} className="p-3 rounded-xl transition-all" style={{ color: 'var(--text-faint)' }} title="Backup & Restore">
-              <Settings size={18} />
-            </button>
-          )}
-        </div>
+        <p className="text-xs font-semibold mb-4" style={{ color: 'var(--text-muted)' }}>{format(new Date(), 'EEEE, d MMMM yyyy')}</p>
 
         <div className="card rounded-2xl p-5 mb-4 shadow-sm">
           <div className="flex items-center gap-4">
@@ -109,7 +95,6 @@ function LandingView() {
         )}
       </div>
 
-      {showBackup && !staffRestricted() && <BackupRestoreModal onClose={() => setShowBackup(false)} />}
     </div>
   );
 }

@@ -17,7 +17,7 @@ import type { TemperatureRecord, Unit } from '../temp-log/types';
  *    TodayTask shape from lib/todayTasks, injected or derived below),
  *    daily checks still undone late in the day (same 2pm/6pm escalation as
  *    lib/reminders), and the stored missed-tasks categories
- *    (kaio-missed-tasks-v1, shape from components/MissedTasksAlerts).
+ *    (kaio-missed-tasks-v1 stored shape).
  *  - recent out-of-range temperatures — last 7 days, one item per unit
  *    (same window as lib/trends), skipped once a corrective action exists
  *    for that reading (a follow-up then surfaces as a corrective item
@@ -84,7 +84,7 @@ export interface ExceptionTodayTask {
   tab: string;
 }
 
-/** Stored missed-tasks shape (components/MissedTasksAlerts). */
+/** Stored missed-tasks shape (kaio-missed-tasks-v1). */
 export interface ExceptionMissedCategory {
   id: string;
   name: string;

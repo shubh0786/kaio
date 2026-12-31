@@ -1,5 +1,5 @@
 import type ExcelJS from 'exceljs';
-import { createContext, useEffect, useCallback, useRef, type ReactNode } from 'react';
+import { createContext, useEffect, useCallback, useRef, useState, type ReactNode } from 'react';
 import {
   format, startOfWeek, addDays, eachDayOfInterval, parseISO,
 } from 'date-fns';
@@ -10,14 +10,14 @@ import { isDemoMode } from '../lib/storage';
 import { deleteWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
 import { getPinSession, pinSessionSignOff, pinsEnabled, unsignedSignOff, type SignOff } from '../lib/pinAuth';
-import { hasManagerPin } from '../lib/staffMode';
 import { staffRestricted } from '../lib/roles';
 import {
-  applyBulkUpdate, applyTempWrite, classifyTempWrite, exportSignatureLine,
-  isIntermediateTempInput, localToday, parseTemperature, sanitizeTempImport,
-  validateBulkUpdate,
+  BULK_OVERWRITE_DISABLED, appendTempRecord, applyTempWrite, classifyTempWrite,
+  escapeSpreadsheetText, exportSignatureLine, isIntermediateTempInput,
+  latestTempRecord, localToday, newTempRecordId, parseTemperature,
 } from './tempSecurity';
 import type { Unit, TemperatureRecord, DailyNote, TempScreen } from './types';
+import { tempStatus } from '../lib/tempStatus';
 
 function migrateUnits(raw: unknown[]): Unit[] {
   return raw.map((u) => {
@@ -50,6 +50,9 @@ export interface TempLogContextType {
   notes: DailyNote[];
   screen: TempScreen;
   setScreen: (s: TempScreen) => void;
+  /** Day shown by Records; set by Calendar. In-memory only. */
+  selectedDate: string;
+  setSelectedDate: (date: string) => void;
   addUnit: (name: string, min: number, max: number) => void;
   updateUnit: (id: string, name: string, min: number, max: number) => void;
   deleteUnit: (id: string) => void;
@@ -64,8 +67,6 @@ export interface TempLogContextType {
   setCorrectiveAction: (uid: string, date: string, action: string) => void;
   getNote: (date: string) => DailyNote | undefined;
   setNoteText: (date: string, text: string) => void;
-  exportBackup: () => void;
-  importBackup: (json: string, opts?: { managerPinVerified?: boolean }) => TempActionResult;
   exportExcel: (fromDate: string, toDate: string) => void;
   exportPDF: (fromDate: string, toDate: string) => void;
   doBulkUpdate: (
@@ -93,7 +94,12 @@ export function TempLogProvider({ recorder, children }: Props) {
   ));
   const [records, setRecords] = useLocalStorage<TemperatureRecord[]>('cafe-tl-records', []);
   const [notes, setNotes] = useLocalStorage<DailyNote[]>('cafe-tl-notes', []);
-  const [screen, setScreen] = useLocalStorage<TempScreen>('cafe-tl-screen', 'landing');
+  // Screen + selected day are navigation state, not records: never
+  // persisted, so reopening Temps always lands on the overview for
+  // today instead of a stale sub-screen/day. (The old cafe-tl-screen
+  // key is simply no longer read or written; records keys untouched.)
+  const [screen, setScreen] = useState<TempScreen>('landing');
+  const [selectedDate, setSelectedDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
   const logoBase64 = useRef<string | null>(null);
   // Last value per unit/day already covered by an audit entry, so the
   // keystroke-driven Logging screen can audit once on commit (Next/Finish)
@@ -101,6 +107,11 @@ export function TempLogProvider({ recorder, children }: Props) {
   const lastAuditedTemp = useRef<Map<string, string>>(
     new Map(records.map((r) => [`${r.unitId}|${r.date}`, r.temperature])),
   );
+  // Entries typed in this Logging session but not yet committed
+  // (Next/Finish). Only these drafts may be overwritten keystroke by
+  // keystroke; a committed reading is never mutated in place — an
+  // amendment appends a new entry carrying the original (E3).
+  const draftTempIds = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const logoUrl = `${import.meta.env.BASE_URL}images/logo.png`;
@@ -157,7 +168,7 @@ export function TempLogProvider({ recorder, children }: Props) {
         setRecords(prev => {
           const next = [...prev];
           for (const { record, index } of removedRecords) {
-            if (next.some(r => r.unitId === record.unitId && r.date === record.date)) continue;
+            if (next.some(r => r === record || (record.id && r.id === record.id))) continue;
             next.splice(Math.min(index, next.length), 0, record);
           }
           return next;
@@ -170,12 +181,13 @@ export function TempLogProvider({ recorder, children }: Props) {
     });
   }, [units, records, recorder, setUnits, setRecords]);
 
+  // Latest entry wins: rechecks append history, reads show the newest.
   const getTemp = useCallback((uid: string, date: string) =>
-    records.find(r => r.unitId === uid && r.date === date)?.temperature || ''
+    latestTempRecord(records, uid, date)?.temperature || ''
   , [records]);
 
   const getRecord = useCallback((uid: string, date: string) =>
-    records.find(r => r.unitId === uid && r.date === date)
+    latestTempRecord(records, uid, date)
   , [records]);
 
   /**
@@ -191,7 +203,7 @@ export function TempLogProvider({ recorder, children }: Props) {
    * deletes the record as an audited delete, leaving no signed shell.
    */
   const setTemp = useCallback((uid: string, date: string, val: string, opts?: TempWriteOptions): boolean => {
-    const existing = records.find(r => r.unitId === uid && r.date === date);
+    const existing = latestTempRecord(records, uid, date);
     const today = localToday();
     // Peek only for classification: a refused/no-op write must not slide
     // (extend) the PIN session. It is consumed below once the write applies.
@@ -210,22 +222,38 @@ export function TempLogProvider({ recorder, children }: Props) {
     // Keystroke path (Logging screen, light writes only — gated writes were
     // refused above): allow intermediate states like '-' or '3.' without
     // auditing them, but still re-attribute so no stale signature survives.
+    const isDraft = !!existing?.id && draftTempIds.current.has(existing.id);
     if (!opts?.audit && isIntermediateTempInput(val) && parseTemperature(val) === null) {
+      // A committed reading cannot be edited by typing over it: refuse,
+      // so the original stays until the Records amendment gate (reason
+      // + sign-off) appends a corrected entry.
+      if (existing?.temperature && !isDraft) return false;
       if (val.trim() === '' || val.trim() === '-') {
         // Clearing mid-typing removes the just-created record entirely.
         if (existing && !existing.correctiveAction) {
-          setRecords(prev => prev.filter(r => !(r.unitId === uid && r.date === date)));
+          // Remove only the latest (just-typed) entry; earlier history stays.
+          setRecords(prev => {
+            const latest = latestTempRecord(prev, uid, date);
+            return latest ? prev.filter(r => r !== latest) : prev;
+          });
         } else if (existing) {
-          setRecords(prev => prev.map(r => (r.unitId === uid && r.date === date)
-            ? { ...r, temperature: '', recorder: signOff.staffName || r.recorder, signed: false, signedAt: undefined }
-            : r));
+          setRecords(prev => {
+            const latest = latestTempRecord(prev, uid, date);
+            return prev.map(r => (r === latest)
+              ? { ...r, temperature: '', recorder: signOff.staffName || r.recorder, signed: false, signedAt: undefined }
+              : r);
+          });
         }
         return true;
       }
       const nowISO = new Date().toISOString();
+      const draftId = isDraft && existing?.id ? existing.id : newTempRecordId();
+      draftTempIds.current.add(draftId);
       setRecords(prev => {
-        const i = prev.findIndex(r => r.unitId === uid && r.date === date);
+        const latest = latestTempRecord(prev, uid, date);
+        const i = latest ? prev.indexOf(latest) : -1;
         const record: TemperatureRecord = {
+          id: draftId,
           unitId: uid, date, temperature: val.trim(),
           ...(existing?.correctiveAction ? { correctiveAction: existing.correctiveAction } : {}),
           recorder: signOff.staffName || undefined,
@@ -240,6 +268,17 @@ export function TempLogProvider({ recorder, children }: Props) {
       return true;
     }
 
+    // Still typing over this session's uncommitted draft: replace the
+    // draft in place. It becomes a committed reading (and thereafter
+    // amendable only via the gate) at auditTempCommit.
+    if (!opts?.audit && isDraft && existing && parseTemperature(val) !== null) {
+      const value = parseTemperature(val) as string;
+      setRecords(prev => prev.map(r => (r.id === existing.id
+        ? { ...r, temperature: value, recorder: signOff.staffName || r.recorder, signed: signOff.signed, ...(signOff.signed ? { signedAt: signOff.signedAt } : { signedAt: undefined }) }
+        : r)));
+      return true;
+    }
+
     let applied;
     try {
       applied = applyTempWrite({
@@ -250,8 +289,38 @@ export function TempLogProvider({ recorder, children }: Props) {
       return false; // invalid temperature — no change
     }
     setRecords(prev => {
-      const rest = prev.filter(r => !(r.unitId === uid && r.date === date));
-      return applied.record ? [...rest, applied.record] : rest;
+      const latest = latestTempRecord(prev, uid, date);
+      if (!applied.record) {
+        // Clearing a reading appends a tombstone carrying the amendment
+        // (original value/recorder/time + reason, E3): the original
+        // entry stays in history and the current value reads cleared.
+        // Only an empty corrective shell is removed outright.
+        if (latest?.temperature) {
+          return appendTempRecord(prev, {
+            id: newTempRecordId(),
+            unitId: uid, date, temperature: '',
+            recorder: signOff.staffName || undefined, signed: signOff.signed,
+            ...(signOff.signed ? { signedAt: signOff.signedAt } : {}),
+            enteredAt: new Date().toISOString(),
+            editedAt: new Date().toISOString(),
+            ...(opts?.reason ? { lateReason: opts.reason } : {}),
+            ...(applied.amendment ? { amendment: applied.amendment } : {}),
+          });
+        }
+        return latest ? prev.filter(r => r !== latest) : prev;
+      }
+      // Recheck / correction APPENDS a new entry (K03/S5) — the previous
+      // reading, recorder and signature remain in history untouched.
+      const entry: TemperatureRecord = {
+        ...applied.record,
+        id: applied.record.id ?? `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        enteredAt: new Date().toISOString(),
+      };
+      if (latest?.temperature) return appendTempRecord(prev, entry);
+      // First value for the day (or filling a corrective shell): replace
+      // only the latest shell entry, keep any earlier history.
+      if (latest) return prev.map(r => (r === latest ? entry : r));
+      return appendTempRecord(prev, entry);
     });
     if (opts?.audit && applied.audit) {
       appendAudit(signOff, 'temps', `${uid}-${date}`, applied.audit.action, applied.audit.detail);
@@ -261,7 +330,8 @@ export function TempLogProvider({ recorder, children }: Props) {
   }, [records, units, recorder, setRecords]);
 
   const auditTempCommit = useCallback((uid: string, date: string) => {
-    const record = records.find(r => r.unitId === uid && r.date === date);
+    const record = latestTempRecord(records, uid, date);
+    if (record?.id) draftTempIds.current.delete(record.id); // now committed
     const value = record?.temperature ?? '';
     const key = `${uid}|${date}`;
     const previous = lastAuditedTemp.current.get(key);
@@ -281,19 +351,17 @@ export function TempLogProvider({ recorder, children }: Props) {
     lastAuditedTemp.current.set(key, value);
   }, [records, units, recorder]);
 
-  const getTempStatus = useCallback((unit: Unit, temp: string): 'ok' | 'warn' | 'none' => {
-    if (!temp) return 'none';
-    const v = parseFloat(temp);
-    if (isNaN(v)) return 'none';
-    return v >= unit.minTemp && v <= unit.maxTemp ? 'ok' : 'warn';
-  }, []);
+  const getTempStatus = useCallback(
+    (unit: Unit, temp: string): 'ok' | 'warn' | 'none' => tempStatus(unit, temp),
+    [],
+  );
 
   const getCorrectiveAction = useCallback((uid: string, date: string) =>
-    records.find(r => r.unitId === uid && r.date === date)?.correctiveAction || ''
+    latestTempRecord(records, uid, date)?.correctiveAction || ''
   , [records]);
 
   const setCorrectiveAction = useCallback((uid: string, date: string, action: string) => {
-    const existing = records.find(r => r.unitId === uid && r.date === date);
+    const existing = latestTempRecord(records, uid, date);
     const trimmed = action.trim();
     if ((existing?.correctiveAction ?? '') === trimmed) return;
     const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
@@ -304,21 +372,25 @@ export function TempLogProvider({ recorder, children }: Props) {
     // signature unless the editor is the signer with a live session.
     const sameSigner = signOff.signed && existing?.recorder === signOff.staffName;
     setRecords(prev => {
-      const rest = prev.filter(r => !(r.unitId === uid && r.date === date));
-      if (!trimmed && !(existing?.temperature)) return rest; // no empty shell
+      const latest = latestTempRecord(prev, uid, date);
+      if (!trimmed && !(existing?.temperature)) {
+        return latest ? prev.filter(r => r !== latest) : prev; // no empty shell
+      }
+      // Spread the existing entry so its id, enteredAt, lateReason and
+      // amendment block survive a corrective-action edit (E3), and keep
+      // its position in history instead of moving it to the end.
       const record: TemperatureRecord = {
+        ...(latest ?? {}),
         unitId: uid, date,
         temperature: existing?.temperature ?? '',
-        ...(trimmed ? { correctiveAction: trimmed } : {}),
+        correctiveAction: trimmed || undefined,
         recorder: existing?.recorder ?? (signOff.staffName || undefined),
         signed: sameSigner ? true : false,
-        ...(sameSigner ? { signedAt: signOff.signedAt } : {}),
+        signedAt: sameSigner ? signOff.signedAt : undefined,
         enteredAt: existing?.enteredAt ?? nowISO,
         ...(existing ? { editedAt: nowISO } : {}),
-        ...(existing?.imported ? { imported: true } : {}),
-        ...(existing?.lateReason ? { lateReason: existing.lateReason } : {}),
       };
-      return [...rest, record];
+      return latest ? prev.map(r => (r === latest ? record : r)) : [...prev, record];
     });
     appendAudit(signOff, 'temps', `${uid}-${date}`, existing ? 'edit' : 'create',
       `${unitName} ${date}: corrective action ${existing?.correctiveAction ? `"${existing.correctiveAction}" → ` : ''}` +
@@ -330,69 +402,19 @@ export function TempLogProvider({ recorder, children }: Props) {
   const setNoteText = useCallback((date: string, text: string) => {
     setNotes(prev => {
       const i = prev.findIndex(n => n.date === date);
-      if (i >= 0) { const u = [...prev]; u[i] = { ...u[i], note: text, recorder }; return u; }
+      if (i >= 0) { const u = [...prev]; u[i] = { ...u[i], note: text, recorder: u[i].recorder || recorder }; return u; }
       return [...prev, { date, note: text, recorder, enteredAt: new Date().toISOString() }];
     });
   }, [setNotes, recorder]);
 
-  const exportBackup = useCallback(() => {
-    // H3: backup export is manager-only — never in staff mode.
-    if (staffRestricted()) return;
-    const data = JSON.stringify({ units, records, notes, recorder, exportedAt: new Date().toISOString() }, null, 2);
-    const blob = new Blob([data], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = `temperature_backup_${format(new Date(), 'yyyy-MM-dd')}.json`; a.click();
-    URL.revokeObjectURL(url);
-    const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
-    appendAudit(signOff, 'temps', 'temp-backup', 'create',
-      `Temperature backup exported by ${signOff.staffName || 'Recorder'}: ` +
-      `${units.length} units, ${records.length} records, ${notes.length} notes`);
-  }, [units, records, notes, recorder]);
-
-  const importBackup = useCallback((json: string, opts?: { managerPinVerified?: boolean }): TempActionResult => {
-    // H3: import is manager-only, and PIN-gated when a manager PIN is set.
-    // The modal verifies the PIN (with throttle feedback) before passing
-    // managerPinVerified; with no manager PIN the modal's explicit
-    // overwrite confirmation is the gate.
-    if (staffRestricted()) return { ok: false, error: 'Backup restore is not available in staff mode.' };
-    if (hasManagerPin() && !opts?.managerPinVerified) {
-      return { ok: false, error: 'Manager PIN required to restore a backup.' };
-    }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(json);
-    } catch {
-      return { ok: false, error: 'Backup file is not valid JSON — nothing was changed.' };
-    }
-    // All-or-nothing sanitisation: signatures stripped, temperatures/dates
-    // validated, unit references checked. Any failure rejects the whole
-    // file before anything is replaced.
-    const result = sanitizeTempImport(parsed, units, {
-      today: localToday(), nowISO: new Date().toISOString(),
-    });
-    if (!result.ok) return { ok: false, error: `${result.error} Nothing was changed.` };
-    const { data } = result;
-    if (data.units !== undefined) setUnits(data.units);
-    if (data.records !== undefined) {
-      setRecords(data.records);
-      lastAuditedTemp.current = new Map(data.records.map((r) => [`${r.unitId}|${r.date}`, r.temperature]));
-    }
-    if (data.notes !== undefined) setNotes(data.notes);
-    const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
-    appendAudit(signOff, 'temps', 'temp-backup', 'edit',
-      `Temperature backup imported by ${signOff.staffName || 'Recorder'} ` +
-      `(${opts?.managerPinVerified ? 'manager PIN verified' : 'no manager PIN set, explicit confirmation'}): ` +
-      `${data.counts.units} units, ${data.counts.records} records, ${data.counts.notes} notes; ` +
-      'imported records are unsigned');
-    return { ok: true, counts: data.counts };
-  }, [units, recorder, setUnits, setRecords, setNotes]);
-
   const exportExcel = useCallback(async (fromDate: string, toDate: string) => {
     if (staffRestricted()) return; // H3: export is manager-only
+    const startD = parseISO(fromDate);
+    const endD = parseISO(toDate);
+    if (isNaN(startD.getTime()) || isNaN(endD.getTime()) || startD > endD) return;
+    const allDays = eachDayOfInterval({ start: startD, end: endD });
+    if (allDays.length === 0 || allDays.length > 366) return;
     const ExcelJS = (await import('exceljs')).default;
-    const allDays = eachDayOfInterval({ start: parseISO(fromDate), end: parseISO(toDate) });
-    if (allDays.length === 0) return;
 
     const weeks: Date[][] = [];
     let buf: Date[] = [];
@@ -457,7 +479,7 @@ export function TempLogProvider({ recorder, children }: Props) {
 
       sheet.mergeCells('A3:H3');
       const recCell = sheet.getCell('A3');
-      recCell.value = recorder ? `Recorded by: ${recorder}` : '';
+      recCell.value = recorder ? escapeSpreadsheetText(`Recorded by: ${recorder}`) : '';
       recCell.font = { name: 'Calibri', size: 9, color: { argb: '666666' } };
       recCell.alignment = { indent: 1 };
 
@@ -480,7 +502,7 @@ export function TempLogProvider({ recorder, children }: Props) {
         const isAlt = ui % 2 === 1;
 
         const nameCell = sheet.getCell(r, 1);
-        nameCell.value = u.name;
+        nameCell.value = escapeSpreadsheetText(u.name);
         nameCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: NAVY } };
         nameCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY_LT } };
         nameCell.alignment = { vertical: 'middle', indent: 1 };
@@ -490,7 +512,7 @@ export function TempLogProvider({ recorder, children }: Props) {
           const cell = sheet.getCell(r, di + 2);
           if (inRange(d)) {
             const t = getTemp(u.id, format(d, 'yyyy-MM-dd'));
-            cell.value = t ? `${t}°C` : '';
+            cell.value = t ? escapeSpreadsheetText(`${t}°C`) : '';
           }
           cell.font = { name: 'Calibri', size: 11, color: { argb: '333333' } };
           cell.alignment = { horizontal: 'center', vertical: 'middle' };
@@ -512,7 +534,7 @@ export function TempLogProvider({ recorder, children }: Props) {
       const nr = sigRow + 1;
       sheet.getRow(nr).height = 22;
       const setLabel = (r: number, c: number, v: string) => { const cl = sheet.getCell(r, c); cl.value = v; cl.font = { name: 'Calibri', size: 9, color: { argb: '888888' } }; cl.border = borders; };
-      const setVal = (r: number, c: number, v: string, opts?: Partial<ExcelJS.Font>) => { const cl = sheet.getCell(r, c); cl.value = v; cl.font = { name: 'Calibri', size: 10, bold: true, color: { argb: NAVY }, ...opts }; cl.border = borders; };
+      const setVal = (r: number, c: number, v: string, opts?: Partial<ExcelJS.Font>) => { const cl = sheet.getCell(r, c); cl.value = escapeSpreadsheetText(v); cl.font = { name: 'Calibri', size: 10, bold: true, color: { argb: NAVY }, ...opts }; cl.border = borders; };
       setLabel(nr, 1, 'Name:');
       setVal(nr, 2, signedBy);
       setLabel(nr, 5, 'Date:');
@@ -525,7 +547,7 @@ export function TempLogProvider({ recorder, children }: Props) {
         setVal(sr, 2, signedBy, { size: 14, italic: true });
       }
       const tsCell = sheet.getCell(sr, 5);
-      tsCell.value = sig.line;
+      tsCell.value = escapeSpreadsheetText(sig.line);
       tsCell.font = { name: 'Calibri', size: 8, color: { argb: '999999' } };
       tsCell.border = borders;
       for (let r2 = nr; r2 <= sr; r2++) for (let c = 1; c <= 8; c++) { if (!sheet.getCell(r2, c).border) sheet.getCell(r2, c).border = borders; }
@@ -717,41 +739,22 @@ export function TempLogProvider({ recorder, children }: Props) {
   }, [units, recorder, getTemp, getCorrectiveAction]);
 
   const doBulkUpdate = useCallback((
-    from: string, to: string, unitId: string, temp: string,
-    opts: { reason: string; managerPinVerified?: boolean },
+    _from: string, _to: string, _unitId: string, _temp: string,
+    _opts: { reason: string; managerPinVerified?: boolean },
   ): TempActionResult => {
-    // H4: bulk overwrite is manager-only, reasoned, capped and audited.
-    if (staffRestricted()) return { ok: false, error: 'Bulk update is not available in staff mode.' };
-    if (!opts?.reason?.trim()) return { ok: false, error: 'A reason is required for bulk update.' };
-    if (hasManagerPin() && !opts.managerPinVerified) {
-      return { ok: false, error: 'Manager PIN required for bulk update.' };
-    }
-    const us = unitId === 'all' ? units : units.filter(u => u.id === unitId);
-    const validation = validateBulkUpdate({ from, to, temp, unitCount: us.length });
-    if (!validation.ok) return { ok: false, error: validation.error };
-    const signOff = pinSessionSignOff() ?? unsignedSignOff(recorder);
-    const applied = applyBulkUpdate({
-      records, from, to, units: us, temp, signOff,
-      reason: opts.reason,
-      managerPinVerified: !!opts.managerPinVerified,
-      nowISO: new Date().toISOString(),
-    });
-    setRecords(applied.records);
-    for (const r of applied.records) {
-      lastAuditedTemp.current.set(`${r.unitId}|${r.date}`, r.temperature);
-    }
-    appendAudit(signOff, 'temps', 'temp-bulk', 'edit', applied.auditDetail);
-    return { ok: true };
-  }, [units, records, recorder, setRecords]);
+    // Bulk overwrite removed/disabled: it rewrote history en masse.
+    void _from; void _to; void _unitId; void _temp; void _opts;
+    return { ok: false, error: BULK_OVERWRITE_DISABLED };
+  }, []);
 
   return (
     <TempLogCtx.Provider value={{
       units, records, recorder, notes, screen,
-      setScreen, addUnit, updateUnit, deleteUnit,
+      setScreen, selectedDate, setSelectedDate, addUnit, updateUnit, deleteUnit,
       getTemp, getRecord, setTemp, auditTempCommit, getTempStatus,
       getCorrectiveAction, setCorrectiveAction,
       getNote, setNoteText,
-      exportBackup, importBackup, exportExcel, exportPDF, doBulkUpdate,
+      exportExcel, exportPDF, doBulkUpdate,
     }}>
       {children}
     </TempLogCtx.Provider>

@@ -1,12 +1,14 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useId } from 'react';
 import { load, save } from '../lib/storage';
-import { Plus, ChevronDown, ChevronUp, Flame, CalendarDays, Trash2, CheckCircle2, Thermometer, Clock, User, FileText, StickyNote, X, AlertTriangle } from 'lucide-react';
+import { Plus, ChevronDown, ChevronUp, Flame, CalendarDays, Pencil, Trash2, CheckCircle2, Thermometer, Clock, User, FileText, StickyNote, X, AlertTriangle } from 'lucide-react';
 import { format } from 'date-fns';
 import { loadPdfTools, addPdfTitle, TABLE_HEAD_STYLE, lastAutoTableY } from '../lib/exportPdf';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { deleteListItemWithUndo, deleteWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
-import { unsignedSignOff } from '../lib/pinAuth';
+import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
+import { applyRecordEdit, editedLabel, recordEditDiff, replaceRecordById, type EditedMeta } from '../lib/recordEdit';
+import { toast } from '../lib/toast';
 import { useSheetA11y } from './useSheetA11y';
 import { staffRestricted } from '../lib/roles';
 import {
@@ -14,7 +16,7 @@ import {
   weeklyCookingCheckStatus,
 } from '../lib/recordsStatus';
 
-interface CookingAttempt {
+interface CookingAttempt extends EditedMeta {
   date: string;
   finalTemp: string;
   timeMinutes: string;
@@ -23,8 +25,8 @@ interface CookingAttempt {
   isProvingRecord?: boolean;
   holdKey?: '30s' | '1m' | '2m' | '10m';
 }
-interface CookingMethod { id: string; dishName: string; method: string; attempts: CookingAttempt[]; provenDate: string; }
-interface WeeklyCookingCheck { id: string; dishId: string; date: string; temperature: string; holdKey?: CookingAttempt['holdKey']; timeMinutes?: string; recorder: string; notes: string; }
+interface CookingMethod extends EditedMeta { id: string; dishName: string; method: string; attempts: CookingAttempt[]; provenDate: string; }
+interface WeeklyCookingCheck extends EditedMeta { id: string; dishId: string; date: string; temperature: string; holdKey?: CookingAttempt['holdKey']; timeMinutes?: string; recorder: string; notes: string; }
 
 const METHODS_KEY = STORAGE_KEYS.cookingMethods;
 const CHECKS_KEY = STORAGE_KEYS.weeklyCookingChecks;
@@ -52,10 +54,11 @@ function emptyCheck(recorder: string): WeeklyCookingCheck {
 function InputField({ label, value, onChange, type = 'text', placeholder = '', inputMode }: {
   label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string; inputMode?: 'text' | 'numeric' | 'decimal' | 'email' | 'tel';
 }) {
+  const id = useId();
   return (
     <div>
-      <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>{label}</label>
-      <input type={type} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} inputMode={inputMode}
+      <label htmlFor={id} className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>{label}</label>
+      <input id={id} type={type} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} inputMode={inputMode}
         className="glass-input w-full min-h-[44px] px-4 rounded-xl" style={{ color: 'var(--text)' }} />
     </div>
   );
@@ -64,10 +67,11 @@ function InputField({ label, value, onChange, type = 'text', placeholder = '', i
 function AreaField({ label, value, onChange, placeholder = '' }: {
   label: string; value: string; onChange: (v: string) => void; placeholder?: string;
 }) {
+  const id = useId();
   return (
     <div>
-      <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>{label}</label>
-      <textarea value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} rows={2}
+      <label htmlFor={id} className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>{label}</label>
+      <textarea id={id} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} rows={2}
         className="glass-input w-full min-h-[44px] px-4 py-3 rounded-xl resize-y" style={{ color: 'var(--text)' }} />
     </div>
   );
@@ -107,21 +111,65 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
   const [attemptForm, setAttemptForm] = useState<CookingAttempt>(emptyAttempt(recorder));
   const [attemptTargetId, setAttemptTargetId] = useState('');
   const [checkForm, setCheckForm] = useState<WeeklyCookingCheck>(emptyCheck(recorder));
+  const [editing, setEditing] = useState<{ kind: 'dish' | 'attempt' | 'check'; id: string; attemptIndex?: number } | null>(null);
 
-  const persistMethods = useCallback((m: CookingMethod[]) => { setMethods(m); save(METHODS_KEY, m); }, []);
-  const persistChecks = useCallback((c: WeeklyCookingCheck[]) => { setChecks(c); save(CHECKS_KEY, c); }, []);
+  const persistMethods = useCallback((m: CookingMethod[]) => { setMethods(m); return save(METHODS_KEY, m); }, []);
+  const persistChecks = useCallback((c: WeeklyCookingCheck[]) => { setChecks(c); return save(CHECKS_KEY, c); }, []);
 
   // Proven = 3 QUALIFYING proving records (MPI 75°C/30s, 70°C/1min,
   // 65°C/10min); trials and below-tier attempts never count.
   const isProven = (m: CookingMethod) => isCookingProven(m.attempts);
   const qualifying = (m: CookingMethod) => cookingQualifyingCount(m.attempts);
 
-  const openAddDish = () => { setMethodForm(emptyMethod()); setSheetMode('addDish'); setShowSheet(true); };
-  const openAddAttempt = (id: string) => { setAttemptTargetId(id); setAttemptForm(emptyAttempt(recorder)); setSheetMode('addAttempt'); setShowSheet(true); };
-  const openAddCheck = () => { setCheckForm(emptyCheck(recorder)); setSheetMode('addCheck'); setShowSheet(true); };
+  const openAddDish = () => { setEditing(null); setMethodForm(emptyMethod()); setSheetMode('addDish'); setShowSheet(true); };
+  const openAddAttempt = (id: string) => { setEditing(null); setAttemptTargetId(id); setAttemptForm(emptyAttempt(recorder)); setSheetMode('addAttempt'); setShowSheet(true); };
+  const openAddCheck = () => { setEditing(null); setCheckForm(emptyCheck(recorder)); setSheetMode('addCheck'); setShowSheet(true); };
+
+  const openEditDish = (m: CookingMethod) => {
+    if (staffRestricted()) return;
+    setEditing({ kind: 'dish', id: m.id });
+    setMethodForm({ ...emptyMethod(), ...m, attempts: m.attempts });
+    setSheetMode('addDish'); setShowSheet(true);
+  };
+  const openEditAttempt = (m: CookingMethod, index: number) => {
+    if (staffRestricted()) return;
+    const a = m.attempts[index];
+    if (!a) return;
+    setEditing({ kind: 'attempt', id: m.id, attemptIndex: index });
+    setAttemptTargetId(m.id);
+    setAttemptForm({
+      ...emptyAttempt(recorder), ...a,
+      holdKey: a.holdKey ?? (a.timeMinutes === '0.5' ? '30s' : a.timeMinutes === '1' ? '1m' : a.timeMinutes === '10' ? '10m' : a.timeMinutes === '2' ? '2m' : undefined),
+    });
+    setSheetMode('addAttempt'); setShowSheet(true);
+  };
+  const openEditCheck = (c: WeeklyCookingCheck) => {
+    if (staffRestricted()) return;
+    setEditing({ kind: 'check', id: c.id });
+    setCheckForm({ ...emptyCheck(recorder), ...c });
+    setSheetMode('addCheck'); setShowSheet(true);
+  };
 
   const saveDish = () => {
     if (!methodForm.dishName.trim()) return;
+    if (editing?.kind === 'dish') {
+      if (staffRestricted()) return;
+      const original = methods.find(m => m.id === editing.id);
+      if (!original) { setShowSheet(false); return; }
+      const edited = applyRecordEdit(original, {
+        dishName: methodForm.dishName.trim(), method: methodForm.method,
+      }, recorder);
+      if (!persistMethods(replaceRecordById(methods, edited))) {
+        toast.error('Dish could not be saved — device storage may be full.');
+        return;
+      }
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'cooking', edited.id, 'edit',
+        `Cooking method edited: ${recordEditDiff(original, edited, { exclude: ['attempts'] })}`);
+      toast.success('Dish saved');
+      setEditing(null);
+      setShowSheet(false);
+      return;
+    }
     persistMethods([...methods, { ...methodForm, id: crypto.randomUUID() }]);
     setShowSheet(false);
   };
@@ -131,6 +179,29 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
     const holdMinutes =
       attemptForm.holdKey === '30s' ? '0.5' : attemptForm.holdKey === '1m' ? '1' : attemptForm.holdKey === '10m' ? '10' : '2';
     const payload: CookingAttempt = { ...attemptForm, timeMinutes: holdMinutes };
+    if (editing?.kind === 'attempt') {
+      if (staffRestricted()) return;
+      const method = methods.find(m => m.id === editing.id);
+      const original = method?.attempts[editing.attemptIndex ?? -1];
+      if (!method || !original) { setShowSheet(false); return; }
+      const editedAttempt = applyRecordEdit(original, { ...payload }, recorder);
+      const newAttempts = method.attempts.map((a, i) => (i === editing.attemptIndex ? editedAttempt : a));
+      const proven = isCookingProven(newAttempts);
+      const editedMethod = {
+        ...method, attempts: newAttempts,
+        provenDate: proven ? (method.provenDate || editedAttempt.date || format(new Date(), 'yyyy-MM-dd')) : '',
+      };
+      if (!persistMethods(replaceRecordById(methods, editedMethod))) {
+        toast.error('Attempt could not be saved — device storage may be full.');
+        return;
+      }
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'cooking', method.id, 'edit',
+        `Cooking attempt #${(editing.attemptIndex ?? 0) + 1} edited (${method.dishName}): ${recordEditDiff(original, editedAttempt)}`);
+      toast.success('Attempt saved');
+      setEditing(null);
+      setShowSheet(false);
+      return;
+    }
     const updated = methods.map(m => {
       if (m.id !== attemptTargetId) return m;
       const newAttempts = [...m.attempts, payload];
@@ -192,6 +263,22 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
   const saveCheck = () => {
     if (!checkForm.dishId || !checkForm.temperature.trim()) return;
     const timeMinutes = checkForm.holdKey === '30s' ? '0.5' : checkForm.holdKey === '1m' ? '1' : checkForm.holdKey === '10m' ? '10' : checkForm.holdKey === '2m' ? '2' : undefined;
+    if (editing?.kind === 'check') {
+      if (staffRestricted()) return;
+      const original = checks.find(c => c.id === editing.id);
+      if (!original) { setShowSheet(false); return; }
+      const edited = applyRecordEdit(original, { ...checkForm, timeMinutes }, recorder);
+      if (!persistChecks(replaceRecordById(checks, edited))) {
+        toast.error('Weekly check could not be saved — device storage may be full.');
+        return;
+      }
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'cooking', edited.id, 'edit',
+        `Weekly cooking check edited (${getDishName(edited.dishId)}): ${recordEditDiff(original, edited)}`);
+      toast.success('Weekly check saved');
+      setEditing(null);
+      setShowSheet(false);
+      return;
+    }
     persistChecks([{ ...checkForm, timeMinutes, id: crypto.randomUUID(), recorder }, ...checks]);
     setShowSheet(false);
   };
@@ -284,11 +371,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
   };
 
   return (
-    <div className="space-y-4 content-area px-4 p-4 pb-24 min-h-screen" style={{ background: 'var(--bg-alt)' }}>
-      <div className="section-header flex items-center gap-2">
-        <Flame className="w-5 h-5" style={{ color: 'var(--navy)' }} />
-        Cooking Validation
-      </div>
+    <div className="space-y-4 content-area px-4 p-4 pb-24">
 
       <div className="flex gap-2">
         <button type="button" onClick={() => setActiveTab('prove')}
@@ -390,6 +473,13 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
                               />
                               <DetailRow label="Recorder" value={a.recorder} icon={<User size={13} />} />
                               {a.notes && <DetailRow label="Notes" value={a.notes} icon={<StickyNote size={13} />} />}
+                              {editedLabel(a) && <p className="text-xs" style={{ color: 'var(--text-faint)' }}>{editedLabel(a)}</p>}
+                              {!restricted && (
+                                <button type="button" onClick={() => openEditAttempt(m, i)}
+                                  className="min-h-[44px] px-3 rounded-xl btn-outline flex items-center gap-2 text-sm font-medium">
+                                  <Pencil size={14} /> Edit attempt
+                                </button>
+                              )}
                             </div>
                           ))}
                         </div>
@@ -400,6 +490,12 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
                           className="flex-1 min-h-[44px] px-4 rounded-xl btn-outline flex items-center justify-center gap-2 text-sm font-medium">
                           <Thermometer size={14} /> Record Attempt
                         </button>
+                        {!restricted && (
+                          <button type="button" onClick={() => openEditDish(m)}
+                            className="min-h-[44px] px-4 rounded-xl btn-outline flex items-center justify-center gap-2 text-sm font-medium">
+                            <Pencil size={14} /> Edit
+                          </button>
+                        )}
                         {!restricted && (
 <button type="button" onClick={() => deleteMethod(m.id)}
                           className="min-h-[44px] px-4 rounded-xl text-red-500 hover-danger flex items-center justify-center gap-2 text-sm font-medium">
@@ -467,7 +563,14 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
                       <DetailRow label="Temperature" value={`${c.temperature}°C`} icon={<Thermometer size={13} />} />
                       <DetailRow label="Recorder" value={c.recorder} icon={<User size={13} />} />
                       {c.notes && <DetailRow label="Notes" value={c.notes} icon={<StickyNote size={13} />} />}
-                      <div className="flex justify-end mt-3 pt-2" style={{ borderTop: '1px solid var(--border)' }}>
+                      {editedLabel(c) && <p className="text-xs" style={{ color: 'var(--text-faint)' }}>{editedLabel(c)}</p>}
+                      <div className="flex justify-end gap-2 mt-3 pt-2" style={{ borderTop: '1px solid var(--border)' }}>
+                        {!restricted && (
+                          <button type="button" onClick={() => openEditCheck(c)}
+                            className="min-h-[44px] px-4 rounded-xl btn-outline flex items-center justify-center gap-2 text-sm font-medium">
+                            <Pencil size={14} /> Edit
+                          </button>
+                        )}
                         {!restricted && (
 <button type="button" onClick={() => deleteCheck(c.id)}
                           className="min-h-[44px] px-4 rounded-xl text-red-500 hover-danger flex items-center justify-center gap-2 text-sm font-medium">
@@ -492,9 +595,9 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
       {showSheet && sheetMode === 'addDish' && (
         <>
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
-          <div className="sheet p-6" {...sheetProps} aria-label="Add cooking method">
+          <div className="sheet p-6" {...sheetProps} aria-label={editing?.kind === 'dish' ? 'Edit cooking method' : 'Add cooking method'}>
             <div className="sheet-handle" />
-            <h3 className="text-lg font-semibold mb-4" style={{ color: 'var(--text)' }}>Add Cooking Method</h3>
+            <h3 className="text-lg font-semibold mb-4" style={{ color: 'var(--text)' }}>{editing?.kind === 'dish' ? 'Edit Cooking Method' : 'Add Cooking Method'}</h3>
             <div className="space-y-3">
               <InputField label="Dish Name *" value={methodForm.dishName} onChange={v => setMethodForm({ ...methodForm, dishName: v })} placeholder="e.g. Sausage Rolls, Sausages" />
               <AreaField label="Cooking Method" value={methodForm.method} onChange={v => setMethodForm({ ...methodForm, method: v })} placeholder="e.g. Bake at 180°C for 25 min, internal temp ≥75°C" />
@@ -502,7 +605,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
             <div className="flex gap-2 justify-end mt-6">
               <button type="button" onClick={() => setShowSheet(false)} className="btn-outline min-h-[44px] px-4 rounded-xl text-sm">Cancel</button>
               <button type="button" onClick={saveDish} disabled={!methodForm.dishName.trim()}
-                className="btn-primary min-h-[44px] px-4 rounded-xl text-sm disabled:opacity-40">Add Dish</button>
+                className="btn-primary min-h-[44px] px-4 rounded-xl text-sm disabled:opacity-40">{editing?.kind === 'dish' ? 'Save Changes' : 'Add Dish'}</button>
             </div>
           </div>
         </>
@@ -673,7 +776,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
                   title="Select dish"
                   className="glass-input w-full min-h-[44px] px-4 rounded-xl" style={{ color: 'var(--text)' }}>
                   <option value="">Select dish</option>
-                  {provenMethods.map(m => <option key={m.id} value={m.id}>{m.dishName}</option>)}
+                  {(checkForm.dishId && !provenMethods.some(m => m.id === checkForm.dishId) ? [...provenMethods, ...methods.filter(m => m.id === checkForm.dishId)] : provenMethods).map(m => <option key={m.id} value={m.id}>{m.dishName}</option>)}
                 </select>
                 {provenMethods.length === 0 && (
                   <p className="text-xs mt-1 text-amber-500">Prove a cooking method first (3 qualifying proving records)</p>
@@ -704,7 +807,7 @@ export default function CookingValidation({ recorder }: { recorder: string }) {
             <div className="flex gap-2 justify-end mt-6">
               <button type="button" onClick={() => setShowSheet(false)} className="btn-outline min-h-[44px] px-4 rounded-xl text-sm">Cancel</button>
               <button type="button" onClick={saveCheck} disabled={!checkForm.dishId || !checkForm.temperature.trim()}
-                className="btn-primary min-h-[44px] px-4 rounded-xl text-sm disabled:opacity-40">Save Check</button>
+                className="btn-primary min-h-[44px] px-4 rounded-xl text-sm disabled:opacity-40">{editing?.kind === 'check' ? 'Save Changes' : 'Save Check'}</button>
             </div>
           </div>
         </>

@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import { load, save } from '../lib/storage';
 import {
   Thermometer, Plus, Trash2, ChevronDown, ChevronUp,
-  CheckCircle2, AlertTriangle, Camera, Download, X,
+  CheckCircle2, AlertTriangle, Camera, Download, Pencil, X,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { loadPdfTools, addPdfTitle, TABLE_HEAD_STYLE } from '../lib/exportPdf';
@@ -10,12 +10,14 @@ import { STORAGE_KEYS } from '../lib/storageKeys';
 import { compressPhotoToDataUrl, isStorablePhotoDataUrl, PHOTO_ACCEPT, PhotoError } from '../lib/photo';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
-import { unsignedSignOff } from '../lib/pinAuth';
+import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
+import { applyRecordEdit, editedLabel, recordEditDiff, replaceRecordById, type EditedMeta } from '../lib/recordEdit';
+import { staffRestricted } from '../lib/roles';
 import { toast } from '../lib/toast';
 import { prefersReducedMotion, useBetaCollapseDelete } from '../lib/betaTransitions';
 import { useSheetA11y } from './useSheetA11y';
 
-interface CalibrationRecord {
+interface CalibrationRecord extends EditedMeta {
   id: string;
   date: string;
   thermometerId: string;
@@ -41,6 +43,7 @@ export default function Calibration({ recorder }: { recorder: string }) {
   const collapseClass = (id: string) => (prefersReducedMotion() ? '' : betaCollapseClass(id));
   const [records, setRecords] = useState<CalibrationRecord[]>(() => load(STORAGE_KEY, []));
   const [showSheet, setShowSheet] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
   const [procedureOpen, setProcedureOpen] = useState(false);
 
@@ -67,7 +70,22 @@ export default function Calibration({ recorder }: { recorder: string }) {
   };
 
   const openSheet = () => {
+    setEditingId(null);
     resetForm();
+    setShowSheet(true);
+  };
+
+  const openEdit = (r: CalibrationRecord) => {
+    if (staffRestricted()) return;
+    setEditingId(r.id);
+    setFormDate(r.date);
+    setFormThermId(r.thermometerId);
+    setFormIce(r.icePointReading);
+    setFormBoil(r.boilingPointReading);
+    setFormAction(r.actionTaken ?? '');
+    setFormRecorder(r.recorder ?? '');
+    setFormPhoto(r.photoDataUrl ?? '');
+    setPhotoError('');
     setShowSheet(true);
   };
 
@@ -91,6 +109,29 @@ export default function Calibration({ recorder }: { recorder: string }) {
     // compress + cap + quota guard keeps one consistent store.
     if (entry.photoDataUrl && !isStorablePhotoDataUrl(entry.photoDataUrl)) {
       setPhotoError('That photo could not be stored safely. Remove it or choose another photo.');
+      return;
+    }
+    if (editingId) {
+      if (staffRestricted()) return;
+      const original = records.find((r) => r.id === editingId);
+      if (!original) { setShowSheet(false); return; }
+      const edited = applyRecordEdit(original, {
+        date: entry.date, thermometerId: entry.thermometerId,
+        icePointReading: entry.icePointReading, boilingPointReading: entry.boilingPointReading,
+        isAccurate: entry.isAccurate, actionTaken: entry.actionTaken,
+        recorder: entry.recorder, photoDataUrl: entry.photoDataUrl,
+      }, recorder);
+      const updated = replaceRecordById(records, edited);
+      if (!save(STORAGE_KEY, updated)) {
+        toast.error('Calibration could not be saved — device storage may be full. Download a backup, free up space, then try again.');
+        return;
+      }
+      setRecords(updated);
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'calibration', edited.id, 'edit',
+        `Calibration record edited: ${recordEditDiff(original, edited)}`);
+      toast.success(`Calibration saved for ${edited.thermometerId}`);
+      setEditingId(null);
+      setShowSheet(false);
       return;
     }
     const updated = [entry, ...records];
@@ -371,7 +412,18 @@ export default function Calibration({ recorder }: { recorder: string }) {
                   <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>
                     Recorded by {r.recorder}
                   </p>
+                  {editedLabel(r) && <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>{editedLabel(r)}</p>}
                 </div>
+                {!staffRestricted() && (
+                <button
+                  onClick={() => openEdit(r)}
+                  aria-label="Edit record"
+                  className="w-11 h-11 flex items-center justify-center rounded-xl active:scale-95 transition-all shrink-0"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <Pencil size={17} />
+                </button>
+                )}
                 <button
                   onClick={() => requestDelete(r.id, () => deleteRecord(r.id))}
                   aria-label="Delete record"
@@ -394,11 +446,11 @@ export default function Calibration({ recorder }: { recorder: string }) {
       {showSheet && (
         <>
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
-          <div className="sheet" {...sheetProps} aria-label="New calibration record">
+          <div className="sheet" {...sheetProps} aria-label={editingId ? 'Edit calibration record' : 'New calibration record'}>
             <div className="sheet-handle" />
             <div className="p-5 space-y-4">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>
-                New Calibration Record
+                {editingId ? 'Edit' : 'New'} Calibration Record
               </h3>
 
               <div>
@@ -556,7 +608,7 @@ export default function Calibration({ recorder }: { recorder: string }) {
                   Cancel
                 </button>
                 <button onClick={addRecord} disabled={photoBusy} className="btn-primary flex-1 py-3 min-h-[44px] rounded-xl text-sm">
-                  Save
+                  {editingId ? 'Save Changes' : 'Save'}
                 </button>
               </div>
             </div>

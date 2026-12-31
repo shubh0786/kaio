@@ -15,10 +15,12 @@ import { parseBidfoodCsv, ordersFromRows, importSupplierOrders, bidfoodImportSiz
 import { listReceivingDeliveries, receivingSummary } from '../lib/deliveryRecords';
 import { useSheetA11y } from './useSheetA11y';
 import { isoToNz, nzToIso, formatNzDate } from '../lib/nzDate';
-import { deliveryCorrectiveAction, saveCorrectiveAction } from '../lib/correctiveActions';
+import { deliveryCorrectiveAction, saveCorrectiveAction, syncMirroredCorrectiveAction } from '../lib/correctiveActions';
+import { applyRecordEdit, editedLabel, recordEditDiff, replaceRecordById, type EditedMeta } from '../lib/recordEdit';
+import { staffRestricted } from '../lib/roles';
 import { invalidDateLabel, isValidDateStr, parseValidDate } from '../lib/openingDays';
 
-interface Supplier {
+interface Supplier extends EditedMeta {
   id: string;
   name: string;
   contactPerson: string;
@@ -32,7 +34,7 @@ interface Supplier {
   registrationVerified: boolean;
 }
 
-interface DeliveryRecord {
+interface DeliveryRecord extends EditedMeta {
   id: string;
   date: string;
   supplierId: string;
@@ -120,7 +122,7 @@ function CheckItem({ label, checked, onChange }: { label: string; checked: boole
   const isNew = useNewDesign();
   if (isNew) {
     return (
-      <button type="button" onClick={() => onChange(!checked)} aria-pressed={checked}
+      <button type="button" role="checkbox" aria-checked={checked} onClick={() => onChange(!checked)}
         className="fl-check-row flex w-full items-center gap-3 min-h-[52px] px-3 py-2.5 text-left"
         style={{ background: checked ? 'var(--fl-pale-soft)' : FL.surface, border: `1px solid ${checked ? FL.lime : FL.border}`, borderRadius: 16 }}>
         <FlCheckbox checked={checked} />
@@ -130,7 +132,7 @@ function CheckItem({ label, checked, onChange }: { label: string; checked: boole
     );
   }
   return (
-    <button type="button" onClick={() => onChange(!checked)} aria-pressed={checked}
+    <button type="button" role="checkbox" aria-checked={checked} onClick={() => onChange(!checked)}
       className={`check-row min-h-[44px] ${checked ? 'checked' : ''}`}>
       <div className="check-box">
         {checked && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>}
@@ -161,7 +163,11 @@ const dateLabel = (value: string, pattern: string): string => {
 const nzDateLabel = (value: string): string =>
   isValidDateStr(value) ? formatNzDate(value) : invalidDateLabel(value);
 
-export default function SuppliersDeliveries({ recorder }: { recorder: string }) {
+export default function SuppliersDeliveries({ recorder, onEditReceiving }: {
+  recorder: string;
+  /** Open a receiving record in Daily Records for editing (E1). */
+  onEditReceiving?: (id: string) => void;
+}) {
   const isNew = useNewDesign();
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => load(SUPPLIERS_KEY, []));
   const [deliveries, setDeliveries] = useState<DeliveryRecord[]>(() => load(DELIVERIES_KEY, []));
@@ -171,6 +177,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
   const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
+  const [editingDeliveryId, setEditingDeliveryId] = useState<string | null>(null);
   const [supplierForm, setSupplierForm] = useState<Supplier>(emptySupplier());
   const [deliveryForm, setDeliveryForm] = useState<DeliveryRecord>(emptyDelivery(recorder));
   const [deliveryOrderId, setDeliveryOrderId] = useState('');
@@ -229,12 +236,21 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
     if (res.imported) toast.success('Bidfood orders imported');
   };
 
-  const persistSuppliers = useCallback((s: Supplier[]) => { setSuppliers(s); save(SUPPLIERS_KEY, s); }, []);
-  const persistDeliveries = useCallback((d: DeliveryRecord[]) => { setDeliveries(d); save(DELIVERIES_KEY, d); }, []);
+  const persistSuppliers = useCallback((s: Supplier[]) => { setSuppliers(s); return save(SUPPLIERS_KEY, s); }, []);
+  const persistDeliveries = useCallback((d: DeliveryRecord[]) => { setDeliveries(d); return save(DELIVERIES_KEY, d); }, []);
 
   const openAddSupplier = () => { setEditingSupplier(null); setSupplierForm(emptySupplier()); setShowSheet(true); };
   const openEditSupplier = (s: Supplier) => { setEditingSupplier(s); setSupplierForm({ ...s }); setShowSheet(true); };
+  const openEditDelivery = (d: DeliveryRecord) => {
+    if (staffRestricted()) return;
+    setEditingDeliveryId(d.id);
+    setDeliveryOrderId('');
+    setSelectedDeliveryItems([]);
+    setDeliveryForm({ ...emptyDelivery(recorder), ...d });
+    setShowSheet(true);
+  };
   const openAddDelivery = () => {
+    setEditingDeliveryId(null);
     const open = orders.filter((o) => o.status === 'expected');
     if (open.length === 1) {
       const o = open[0];
@@ -254,6 +270,8 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
     setDeliveryForm((prev) => ({ ...prev, supplierId, itemsReceived: o.items.map((i) => `${i.name} ×${i.quantity} ${i.unit}`).join(', ') }));
   };
   const chooseDeliverySupplier = (supplierId: string) => {
+    // Editing an existing record never pulls in an expected order.
+    if (editingDeliveryId) { setDeliveryForm((prev) => ({ ...prev, supplierId })); return; }
     const supplier = suppliers.find((x) => x.id === supplierId);
     const matches = ordersForSupplier(orders.filter((o) => o.status === 'expected'), supplierId, supplier?.name ?? '');
     if (matches.length >= 1) applyDeliveryOrder(matches[0], supplierId);
@@ -263,7 +281,13 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
   const saveSupplier = () => {
     if (!supplierForm.name.trim()) return;
     if (editingSupplier) {
-      persistSuppliers(suppliers.map(s => s.id === editingSupplier.id ? { ...supplierForm, id: editingSupplier.id } : s));
+      const edited = applyRecordEdit(editingSupplier, { ...supplierForm }, recorder);
+      if (!persistSuppliers(replaceRecordById(suppliers, edited))) {
+        toast.error('Supplier could not be saved — device storage may be full.');
+        return;
+      }
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'suppliers', edited.id, 'edit',
+        `Supplier edited: ${recordEditDiff(editingSupplier, edited, { redact: ['phone', 'email', 'contactPerson'] })}`);
     } else {
       persistSuppliers([...suppliers, { ...supplierForm, id: crypto.randomUUID() }]);
     }
@@ -299,6 +323,35 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
     // A problem delivery without a corrective action is incomplete
     // evidence — it must not save (B4).
     if (problemWithoutAction) return;
+    if (editingDeliveryId) {
+      if (staffRestricted()) return;
+      const original = deliveries.find((d) => d.id === editingDeliveryId);
+      if (!original) { setShowSheet(false); return; }
+      const edited = applyRecordEdit(original, { ...deliveryForm, recordedBy: original.recordedBy }, recorder);
+      if (!persistDeliveries(replaceRecordById(deliveries, edited))) {
+        toast.error('Delivery record could not be saved — device storage may be full.');
+        return;
+      }
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'suppliers', edited.id, 'edit',
+        `Delivery record edited (${getSupplierName(edited.supplierId)}): ${recordEditDiff(original, edited)}`);
+      // Keep the unified corrective register in sync with the edit.
+      const mirror = deliveryCorrectiveAction({
+        deliveryId: edited.id, date: edited.date,
+        supplierName: getSupplierName(edited.supplierId),
+        itemsReceived: edited.itemsReceived, problems: deliveryProblems,
+        accepted: edited.accepted, correctiveAction: edited.correctiveAction,
+        handledBy: original.recordedBy || recorder,
+      });
+      const synced = syncMirroredCorrectiveAction(`delivery:${edited.id}`, mirror);
+      if (synced !== 'none') {
+        appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'corrective', edited.id, 'edit',
+          `Delivery corrective action ${synced} after delivery edit (${getSupplierName(edited.supplierId)} ${edited.date})`);
+      }
+      toast.success('Delivery record saved');
+      setEditingDeliveryId(null);
+      setShowSheet(false);
+      return;
+    }
     const record = { ...deliveryForm, id: crypto.randomUUID(), recordedBy: recorder };
     persistDeliveries([record, ...deliveries]);
     // Mirror into the unified corrective register (idempotent by
@@ -365,7 +418,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
   };
 
   return (
-    <div className={`space-y-4 content-area px-4 p-4 pb-24 min-h-screen ${isNew ? 'mx-auto w-full max-w-3xl' : ''}`} style={{ background: isNew ? FL.paper : 'var(--bg-alt)' }}>
+    <div className={`space-y-4 content-area px-4 p-4 pb-24 ${isNew ? 'mx-auto w-full max-w-3xl' : ''}`}>
       {isNew ? (
         <div className="flex flex-wrap items-start justify-between gap-3 pt-2">
           <div className="min-w-0">
@@ -380,12 +433,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
             </span>
           )}
         </div>
-      ) : (
-        <div className="section-header flex items-center gap-2">
-          <Truck className="w-5 h-5" style={{ color: 'var(--navy)' }} />
-          Suppliers & Deliveries
-        </div>
-      )}
+      ) : null}
 
       <div className="flex gap-2">
         <button type="button" onClick={() => setActiveTab('deliveries')}
@@ -629,6 +677,11 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                 <p className="text-xs" style={{color:'var(--text-muted)'}}>{dateLabel(r.date, 'EEE dd MMM yyyy')} · {r.recorder}</p>
                 <p className="text-sm" style={{color:'var(--text-muted)'}}>{receivingSummary(r)}</p>
                 {r.problems && <p className="text-sm text-red-500">{r.problemDetail} · {r.correctiveAction}</p>}
+                {!staffRestricted() && onEditReceiving && (
+                  <button type="button" onClick={() => onEditReceiving(r.id)} className="min-h-[44px] px-3 rounded-xl btn-outline inline-flex items-center gap-2 text-sm font-medium">
+                    <Pencil size={14} /> Edit
+                  </button>
+                )}
               </div>
               );
               return (
@@ -696,6 +749,11 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                   </div>
                 )}
                 {r.problems && <p className="text-sm font-medium" style={{ color: '#991b1b' }}>{r.problemDetail} · {r.correctiveAction}</p>}
+                {!staffRestricted() && onEditReceiving && (
+                  <button type="button" onClick={() => onEditReceiving(r.id)} className="min-h-[44px] px-4 rounded-full inline-flex items-center gap-2 text-sm font-semibold" style={{ background: FL.surface, border: `1px solid ${FL.border}`, color: FL.ink }}>
+                    <Pencil size={14} /> Edit delivery
+                  </button>
+                )}
               </div>
               );
             })}
@@ -765,7 +823,13 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                       </>)}
                       {d.correctiveAction && <DetailRow label="Corrective Action" value={d.correctiveAction} />}
                       <DetailRow label="Recorded By" value={d.recordedBy} />
-                      <div className="flex justify-end mt-3 pt-2" style={{ borderTop: '1px solid var(--border)' }}>
+                      {editedLabel(d) && <DetailRow label="Last edited" value={editedLabel(d).replace('Edited ', '')} />}
+                      <div className="flex justify-end gap-2 mt-3 pt-2" style={{ borderTop: '1px solid var(--border)' }}>
+                        {!staffRestricted() && (
+                        <button type="button" onClick={() => openEditDelivery(d)} className="min-h-[44px] px-4 rounded-xl btn-outline flex items-center justify-center gap-2 text-sm font-medium">
+                          <Pencil size={14} /> Edit
+                        </button>
+                        )}
                         <button type="button" onClick={() => deleteDelivery(d.id)} className="min-h-[44px] px-4 rounded-xl text-red-500 hover-danger flex items-center justify-center gap-2 text-sm font-medium">
                           <Trash2 size={14} /> Delete
                         </button>
@@ -837,11 +901,11 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
       {showSheet && activeTab === 'deliveries' && (
         <>
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
-          <div className="sheet" {...sheetProps} aria-label="Record delivery">
+          <div className="sheet" {...sheetProps} aria-label={editingDeliveryId ? 'Edit delivery' : 'Record delivery'}>
             <div className="sheet-head">
             <div className="sheet-handle" />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className={`${isNew ? 'text-[22px] font-bold' : 'text-lg font-semibold'}`} style={{ color: isNew ? FL.ink : 'var(--text)' }}>{isNew ? 'Delivery Receiving' : 'Record Delivery'}</h3>
+              <h3 className={`${isNew ? 'text-[22px] font-bold' : 'text-lg font-semibold'}`} style={{ color: isNew ? FL.ink : 'var(--text)' }}>{editingDeliveryId ? 'Edit Delivery' : isNew ? 'Delivery Receiving' : 'Record Delivery'}</h3>
               {isNew && deliveryForm.supplierId && (
                 <span className="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ background: FL.pale, color: FL.limeDeep }}>
                   <Truck size={15} /> {getSupplierName(deliveryForm.supplierId)} Delivery
@@ -873,6 +937,9 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                 <select value={deliveryForm.supplierId} onChange={e => chooseDeliverySupplier(e.target.value)}
                   className="glass-input w-full min-h-[44px] px-4 rounded-xl" style={{ color: 'var(--text)' }}>
                   <option value="">Select supplier</option>
+                  {deliveryForm.supplierId && !suppliers.some(s => s.id === deliveryForm.supplierId) && (
+                    <option value={deliveryForm.supplierId}>Former supplier</option>
+                  )}
                   {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
                 {suppliers.length === 0 && (
@@ -881,6 +948,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
               </div>
 
               {(() => {
+                if (editingDeliveryId) return null;
                 const matches = ordersForSupplier(orders.filter((o) => o.status === 'expected'), deliveryForm.supplierId, getSupplierName(deliveryForm.supplierId));
                 const active = matches.find((o) => o.id === deliveryOrderId) ?? matches[0];
                 if (!active) return null;
@@ -960,7 +1028,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
             <div className={`${isNew ? 'space-y-2' : 'flex gap-2 justify-end'} sheet-foot`}>
               {isNew ? (<>
                 <button type="button" onClick={saveDelivery} disabled={!deliveryForm.supplierId || !deliveryForm.itemsReceived.trim() || problemWithoutAction}
-                  className="flex w-full items-center justify-center gap-2 text-[15px] disabled:opacity-40" style={limeCta}>Confirm Delivery <ArrowRight size={18} /></button>
+                  className="flex w-full items-center justify-center gap-2 text-[15px] disabled:opacity-40" style={limeCta}>{editingDeliveryId ? 'Save Delivery' : 'Confirm Delivery'} <ArrowRight size={18} /></button>
                 <button type="button" onClick={() => setShowSheet(false)} className="w-full min-h-[48px] px-5 rounded-full text-sm font-semibold" style={{ background: FL.surface, border: `1px solid ${FL.border}`, color: FL.ink }}>Cancel</button>
                 <p className="flex items-center justify-center gap-1.5 text-center text-[13px]" style={{ color: FL.muted }}>
                   <ShieldCheck size={15} /> Food safety record saved automatically
@@ -968,7 +1036,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
               </>) : (<>
                 <button type="button" onClick={() => setShowSheet(false)} className="btn-outline min-h-[44px] px-4 rounded-xl text-sm">Cancel</button>
                 <button type="button" onClick={saveDelivery} disabled={!deliveryForm.supplierId || !deliveryForm.itemsReceived.trim() || problemWithoutAction}
-                  className="btn-primary min-h-[44px] px-4 rounded-xl text-sm disabled:opacity-40">Save Record</button>
+                  className="btn-primary min-h-[44px] px-4 rounded-xl text-sm disabled:opacity-40">{editingDeliveryId ? 'Save Changes' : 'Save Record'}</button>
               </>)}
             </div>
           </div>

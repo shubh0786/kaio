@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  AlertTriangle, Building2, CalendarOff, CheckCircle2, ClipboardList,
+  AlertTriangle, CalendarOff, CheckCircle2, ClipboardList,
   FolderOpen, Plus, Trash2, Truck, Users, Wrench,
 } from 'lucide-react';
 import { load } from '../lib/storage';
@@ -156,11 +156,7 @@ export default function AdminRecords({ recorder = 'Manager' }: { recorder?: stri
   ];
 
   return (
-    <div className="space-y-4 content-area px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] min-h-dvh min-w-0" style={{ background: isNew ? 'var(--fl-paper)' : 'var(--bg-alt)' }}>
-      <div className="section-header flex items-center gap-2">
-        <Building2 className="w-5 h-5" style={{ color: 'var(--navy)' }} />
-        Admin
-      </div>
+    <div className="space-y-4 content-area px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] min-w-0">
 
       <div className="flex gap-2 flex-wrap" role="tablist" aria-label="Admin sections">
         {sections.map((s) => (

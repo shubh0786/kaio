@@ -1,9 +1,13 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { format, formatDistanceToNow, parseISO } from 'date-fns';
-import { CloudUpload, Download, Upload, AlertTriangle } from 'lucide-react';
+import { CloudUpload, Download, Upload, AlertTriangle, HardDrive, RefreshCw } from 'lucide-react';
 import { Card } from './ui/Card';
 import { Button } from './ui/Button';
 import { AlertBanner } from './ui/AlertBanner';
 import { backupStatus } from '../lib/backupStatus';
+import {
+  formatStorageBytes, loadStorageSummary, storageHealth, type StorageSummary,
+} from '../lib/storageMeter';
 
 export default function BackupStatusCard({
   onBackup,
@@ -13,6 +17,34 @@ export default function BackupStatusCard({
   onRestore: () => void;
 }) {
   const st = backupStatus();
+  // E6 storage health (read-only): same summary as StorageMeterCard,
+  // compact here so backup urgency and storage pressure sit together.
+  const [summary, setSummary] = useState<StorageSummary | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  const refreshStorage = useCallback(async () => {
+    const next = await loadStorageSummary();
+    if (mounted.current) setSummary(next);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadStorageSummary().then((next) => {
+      if (!cancelled) setSummary(next);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  const health = summary ? storageHealth(summary) : null;
+  const barColour = health?.level === 'critical'
+    ? '#ef4444'
+    : health?.level === 'warning'
+      ? '#f59e0b'
+      : 'var(--navy)';
 
   return (
     <Card size="lg" className="min-w-0 max-w-full">
@@ -46,6 +78,67 @@ export default function BackupStatusCard({
           </AlertBanner>
         </div>
       )}
+
+      <div className="mb-3 rounded-xl p-3 min-w-0" style={{ border: '1px solid var(--border)' }}>
+        <div className="flex items-center gap-2 min-w-0">
+          <HardDrive size={16} className="shrink-0" aria-hidden style={{ color: 'var(--text-muted)' }} />
+          <p className="text-xs font-semibold flex-1 min-w-0 break-words" style={{ color: 'var(--text)' }}>
+            Storage health{health ? `: ${health.label}` : ''}
+          </p>
+          <button
+            type="button"
+            onClick={() => void refreshStorage()}
+            className="flex items-center gap-1 text-xs font-semibold underline shrink-0"
+            style={{ color: 'var(--text-muted)', minHeight: 44 }}
+            aria-label="Refresh storage health check"
+          >
+            <RefreshCw size={13} aria-hidden /> Refresh
+          </button>
+        </div>
+        {summary === null || health === null ? (
+          <p className="text-xs mt-1" role="status" style={{ color: 'var(--text-muted)' }}>Checking storage…</p>
+        ) : (
+          <>
+            <div
+              role="meter"
+              aria-label="Device storage used"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={health.worstPercent === null ? undefined : Math.round(health.worstPercent)}
+              aria-valuetext={health.worstPercent === null
+                ? 'Storage usage not reported by this browser'
+                : `${health.worstPercent}% of the tighter storage limit used`}
+              className="w-full overflow-hidden rounded-full mt-2"
+              style={{ height: 8, background: 'var(--bg-alt, var(--border))' }}
+            >
+              <div style={{
+                height: '100%',
+                width: `${health.worstPercent ?? 0}%`,
+                minWidth: health.worstPercent !== null && health.worstPercent > 0 ? 6 : 0,
+                background: barColour,
+                borderRadius: 999,
+                transition: 'width 0.3s ease',
+              }} />
+            </div>
+            <p className="text-xs mt-2 break-words leading-snug" style={{ color: 'var(--text-muted)' }}>
+              Kaio records on this device: {formatStorageBytes(summary.localBytes)}
+              {summary.localPercent !== null
+                ? ` — about ${summary.localPercent}% of the roughly 5 MB most browsers allow for records like these.`
+                : '.'}
+              {summary.quotaBytes !== null
+                ? ` Browser storage overall: ${formatStorageBytes(summary.usageBytes)} of ${formatStorageBytes(summary.quotaBytes)}${summary.percent !== null ? ` (${summary.percent}%)` : ''}.`
+                : ''}
+            </p>
+            <p
+              className="text-xs mt-1 break-words leading-snug"
+              role={health.needsBackupPrompt ? 'alert' : undefined}
+              style={{ color: health.needsBackupPrompt ? 'var(--kaio-orange)' : 'var(--text-muted)' }}
+            >
+              {health.message}
+            </p>
+          </>
+        )}
+      </div>
 
       <div className="flex flex-col gap-2 min-w-0">
         <Button block size="md" icon={Download} onClick={onBackup} className="max-w-full whitespace-normal break-words [&>svg]:shrink-0">Backup now</Button>

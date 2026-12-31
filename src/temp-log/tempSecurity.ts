@@ -1,4 +1,4 @@
-import type { DailyNote, TemperatureRecord, Unit } from './types';
+import type { DailyNote, TempAmendment, TemperatureRecord, Unit } from './types';
 
 /**
  * Pure integrity helpers for the temperature log (audit H3/H4).
@@ -128,13 +128,56 @@ function cleanText(v: unknown, max: number): string | null {
  * - Unknown fields are dropped (allowlist construction), duplicates and
  *   oversized datasets are rejected.
  */
+/**
+ * Validate an imported amendment block. Returns undefined for anything
+ * malformed. `originalSigned`/`originalSignedAt` are deliberately NOT
+ * carried over: a file cannot import PIN authority, even historical.
+ */
+export function sanitizeTempAmendment(raw: unknown): TempAmendment | undefined {
+  if (!isPlainObject(raw)) return undefined;
+  const originalTemperature = parseTemperature(raw.originalTemperature ?? '');
+  if (originalTemperature === null || originalTemperature === '') return undefined;
+  const amendedBy = cleanText(raw.amendedBy ?? '', 100);
+  const reason = cleanText(raw.reason ?? '', 500);
+  if (amendedBy === null || reason === null) return undefined;
+  if (typeof raw.amendedAt !== 'string' || Number.isNaN(Date.parse(raw.amendedAt))) return undefined;
+  const originalRecorder = raw.originalRecorder === undefined
+    ? undefined : cleanText(raw.originalRecorder, 100);
+  if (originalRecorder === null) return undefined;
+  const originalEnteredAt = typeof raw.originalEnteredAt === 'string' &&
+    !Number.isNaN(Date.parse(raw.originalEnteredAt)) ? raw.originalEnteredAt : undefined;
+  const originalRecordId = typeof raw.originalRecordId === 'string' && raw.originalRecordId.trim()
+    ? raw.originalRecordId.slice(0, 100) : undefined;
+  return {
+    ...(originalRecordId ? { originalRecordId } : {}),
+    originalTemperature,
+    ...(originalRecorder ? { originalRecorder } : {}),
+    ...(originalEnteredAt ? { originalEnteredAt } : {}),
+    amendedBy: amendedBy || 'unknown recorder',
+    amendedAt: raw.amendedAt,
+    reason,
+  };
+}
+
 export function sanitizeTempImport(
   data: unknown,
   currentUnits: Unit[],
-  opts: { today: string; nowISO: string },
+  opts: { today: string; nowISO: string; allowHistory?: boolean },
 ): TempImportResult {
   const fail = (error: string): TempImportResult => ({ ok: false, error });
   if (!isPlainObject(data)) return fail('Backup file is not a temperature backup object.');
+  // App check: a metadata block, when present, must be Kaio's (legacy
+  // temp-only exports carried none and are still accepted, strictly
+  // sanitised below; arrays / foreign-app files never are).
+  if (data._backup !== undefined) {
+    if (!isPlainObject(data._backup)) return fail('Backup file details are damaged.');
+    if (data._backup.app !== undefined && data._backup.app !== 'Kaio') {
+      return fail('Backup file was not made by Kaio.');
+    }
+  }
+  if (data.app !== undefined && data.app !== 'Kaio') {
+    return fail('Backup file was not made by Kaio.');
+  }
   const { units: rawUnits, records: rawRecords, notes: rawNotes } = data;
   if (rawUnits === undefined && rawRecords === undefined && rawNotes === undefined) {
     return fail('Backup file contains no units, records or notes.');
@@ -183,9 +226,22 @@ export function sanitizeTempImport(
         return fail('A temperature record refers to a unit that is not in the backup.');
       }
       if (!dateOk(raw.date)) return fail(`A temperature record has an invalid or future date (${String(raw.date)}).`);
-      const key = `${unitId}|${raw.date}`;
-      if (seen.has(key)) return fail('Backup contains duplicate records for the same unit and day.');
-      seen.add(key);
+      // Default (strict): one record per unit/day, as before. With
+      // allowHistory (legacy temp restore via Global Backup), recheck
+      // entries for the same unit/day are legitimate history, kept in
+      // file order (latest wins on read); duplicate ids still reject.
+      const rawId = raw.id === undefined ? undefined : cleanText(raw.id, 100);
+      if (rawId === null || rawId === '') return fail('A temperature record has an invalid id.');
+      if (opts.allowHistory) {
+        if (rawId) {
+          if (seen.has(rawId)) return fail('Backup contains duplicate record ids.');
+          seen.add(rawId);
+        }
+      } else {
+        const key = `${unitId}|${raw.date}`;
+        if (seen.has(key)) return fail('Backup contains duplicate records for the same unit and day.');
+        seen.add(key);
+      }
       // '' is allowed only as the corrective-action shell the app itself
       // creates; anything non-empty must be a sane number.
       const temperature = parseTemperature(raw.temperature ?? '');
@@ -197,7 +253,22 @@ export function sanitizeTempImport(
       const correctiveAction =
         raw.correctiveAction === undefined ? undefined : cleanText(raw.correctiveAction, 500);
       if (correctiveAction === null) return fail('A temperature record has an invalid corrective action.');
+      const enteredAt =
+        opts.allowHistory &&
+        typeof raw.enteredAt === 'string' && !Number.isNaN(Date.parse(raw.enteredAt))
+          ? raw.enteredAt
+          : opts.nowISO;
+      // Amendment evidence survives import (original value/recorder/time,
+      // amended by/at, reason) — only signature authority is stripped,
+      // exactly like the record's own signed flag. A malformed amendment
+      // is dropped, never trusted and never fatal to the restore.
+      const amendment = sanitizeTempAmendment(raw.amendment);
+      const editedAt = typeof raw.editedAt === 'string' && !Number.isNaN(Date.parse(raw.editedAt))
+        ? raw.editedAt : undefined;
+      const lateReason = raw.lateReason === undefined ? undefined : cleanText(raw.lateReason, 500);
+      if (lateReason === null) return fail('A temperature record has an invalid edit reason.');
       records.push({
+        ...(rawId ? { id: rawId } : {}),
         unitId,
         date: raw.date,
         temperature,
@@ -206,7 +277,10 @@ export function sanitizeTempImport(
         // Authority is stripped, never imported.
         signed: false,
         imported: true,
-        enteredAt: opts.nowISO,
+        enteredAt,
+        ...(editedAt ? { editedAt } : {}),
+        ...(lateReason ? { lateReason } : {}),
+        ...(amendment ? { amendment } : {}),
       });
     }
   }
@@ -294,6 +368,8 @@ export interface TempWriteClassification {
   needsGate: boolean;
   /** A late/edit reason is required. */
   needsReason: boolean;
+  /** An existing non-empty reading is being corrected or cleared. */
+  isAmendment: boolean;
 }
 
 /**
@@ -301,6 +377,12 @@ export interface TempWriteClassification {
  * - today + new record, or today + own unsigned record edit  -> light
  * - any non-today date (backfill / history edit / future)    -> gate + reason
  * - editing/clearing a PIN-signed record, or someone else's  -> gate + reason
+ *
+ * E3: correcting/clearing an existing reading is an amendment and always
+ * needs a reason at the explicit edit surface (Records), even when it is
+ * light enough to skip the PIN gate. The amendment metadata (original
+ * value/recorder/time, editor, reason) is stamped on the new entry by
+ * applyTempWrite either way.
  */
 export function classifyTempWrite(args: {
   existing: TemperatureRecord | undefined;
@@ -318,8 +400,9 @@ export function classifyTempWrite(args: {
   const isCreate = !existing && newValue !== '';
   const isDelete = !!existing && oldValue !== '' && newValue === '';
   const isBackfill = date !== today;
+  const isAmendment = !!existing && oldValue !== '' && changed;
   if (!changed) {
-    return { changed, isCreate, isDelete, isBackfill, needsGate: false, needsReason: false };
+    return { changed, isCreate, isDelete, isBackfill, needsGate: false, needsReason: false, isAmendment: false };
   }
   const editorNames = new Set(
     [recorder.trim(), (sessionName ?? '').trim()].filter(Boolean),
@@ -334,7 +417,8 @@ export function classifyTempWrite(args: {
     isDelete,
     isBackfill,
     needsGate: !light,
-    needsReason: !light,
+    needsReason: !light || isAmendment,
+    isAmendment,
   };
 }
 
@@ -342,6 +426,53 @@ export interface AppliedTempWrite {
   /** Record to store, or null when the write deletes / is a no-op. */
   record: TemperatureRecord | null;
   audit: { action: 'create' | 'edit' | 'delete'; detail: string } | null;
+  /** Amendment metadata for a correction/clear (also on `record`). */
+  amendment?: TempAmendment;
+}
+
+/** Stamp what an amendment replaces: original value/recorder/time/signature. */
+export function buildTempAmendment(
+  existing: TemperatureRecord,
+  signOff: TempSignOff,
+  reason: string | undefined,
+  nowISO: string,
+): TempAmendment {
+  return {
+    ...(existing.id ? { originalRecordId: existing.id } : {}),
+    originalTemperature: existing.temperature,
+    ...(existing.recorder ? { originalRecorder: existing.recorder } : {}),
+    ...(existing.signed ? { originalSigned: true } : {}),
+    ...(existing.signed && existing.signedAt ? { originalSignedAt: existing.signedAt } : {}),
+    ...(existing.enteredAt ? { originalEnteredAt: existing.enteredAt } : {}),
+    amendedBy: signOff.staffName || 'Recorder',
+    amendedAt: nowISO,
+    reason: reason?.trim() ?? '',
+  };
+}
+
+/**
+ * One-line amendment summary for the verifier pack / record rows, e.g.
+ * "Amended from 8°C (Ben, PIN-signed, entered 2026-12-29T08:00…) by Sam
+ * at 2026-12-31T09:00… — reason: Misread display". '' when not amended.
+ * A legacy edited record (editedAt/lateReason, no amendment block) is
+ * still described from what it carries, never silently as original.
+ */
+export function describeTempAmendment(record: TemperatureRecord): string {
+  const a = record.amendment;
+  if (!a) {
+    if (record.editedAt || record.lateReason) {
+      return `Edited${record.editedAt ? ` at ${record.editedAt}` : ''}` +
+        (record.lateReason ? ` — reason: ${record.lateReason}` : ' — no reason recorded');
+    }
+    return '';
+  }
+  const who = a.originalRecorder?.trim() || 'unknown recorder';
+  const original = `${a.originalTemperature}°C (${who}` +
+    `${a.originalSigned ? ', PIN-signed' : ', unsigned'}` +
+    `${a.originalEnteredAt ? `, entered ${a.originalEnteredAt}` : ''})`;
+  const verb = record.temperature === '' ? 'Cleared — was' : 'Amended from';
+  return `${verb} ${original} by ${a.amendedBy} at ${a.amendedAt}` +
+    (a.reason ? ` — reason: ${a.reason}` : ' — no reason recorded (same-day correction)');
 }
 
 function describeOriginal(existing: TemperatureRecord): string {
@@ -354,9 +485,10 @@ function describeOriginal(existing: TemperatureRecord): string {
 /**
  * Apply one committed temperature write. The editor's sign-off REPLACES any
  * previous signature — an altered value never keeps the original signer's
- * PIN stamp; the original recorder/signature is preserved in the audit
- * detail instead. Clearing a value deletes the record outright (audited),
- * never leaving a signed shell behind.
+ * PIN stamp; the original value/recorder/time/signature and the reason
+ * are preserved on the new entry's `amendment` block (E3), in history,
+ * and in the audit detail. Clearing a value deletes the record outright
+ * (audited), never leaving a signed shell behind.
  */
 export function applyTempWrite(args: {
   existing: TemperatureRecord | undefined;
@@ -379,9 +511,12 @@ export function applyTempWrite(args: {
 
   if (value === '') {
     // Audited delete — including any corrective action on the record.
+    // The amendment block rides on the tombstone the context appends,
+    // so a cleared reading still shows what was there and why.
     if (!existing) return { record: null, audit: null };
     return {
       record: null,
+      amendment: oldValue !== '' ? buildTempAmendment(existing, signOff, reason, nowISO) : undefined,
       audit: {
         action: 'delete',
         detail:
@@ -403,7 +538,16 @@ export function applyTempWrite(args: {
     ...(signOff.signed ? { signedAt: signOff.signedAt } : {}),
     enteredAt: existing?.enteredAt ?? nowISO,
     ...(existing ? { editedAt: nowISO } : {}),
-    ...(reason ? { lateReason: reason } : existing?.lateReason ? { lateReason: existing.lateReason } : {}),
+    // An amendment's reason is its own; never carry the original
+    // entry's late reason forward as if it explained the correction.
+    ...(reason
+      ? { lateReason: reason }
+      : existing && oldValue === '' && existing.lateReason
+        ? { lateReason: existing.lateReason }
+        : {}),
+    ...(existing && oldValue !== ''
+      ? { amendment: buildTempAmendment(existing, signOff, reason, nowISO) }
+      : {}),
   };
 
   if (!existing || oldValue === '') {
@@ -422,6 +566,7 @@ export function applyTempWrite(args: {
 
   return {
     record: base,
+    amendment: base.amendment,
     audit: {
       action: 'edit',
       detail:
@@ -534,6 +679,9 @@ export function applyBulkUpdate(args: {
         enteredAt: existing?.enteredAt ?? args.nowISO,
         ...(existing ? { editedAt: args.nowISO } : {}),
         lateReason: args.reason.trim(),
+        ...(existing && existing.temperature !== ''
+          ? { amendment: buildTempAmendment(existing, args.signOff, args.reason, args.nowISO) }
+          : {}),
       };
       if (i >= 0) next[i] = record;
       else next.push(record);
@@ -555,4 +703,91 @@ export function applyBulkUpdate(args: {
       `${args.managerPinVerified ? 'manager PIN verified' : 'no manager PIN set, explicit confirmation'}; ` +
       `reason: ${args.reason.trim()}`,
   };
+}
+
+/* ------------------------------------------- recheck history (K03/S5) -- */
+
+/**
+ * Temperature history is append-only: a recheck (or a gated correction)
+ * adds a NEW entry for the unit/day instead of overwriting the previous
+ * reading, so the original value, recorder and signature stay on record.
+ * Reads use the latest entry for the unit/day (last appended; enteredAt
+ * breaks ties only when both entries carry one, so legacy order is kept).
+ */
+export function latestTempRecord(
+  records: readonly TemperatureRecord[],
+  unitId: string,
+  date: string,
+): TemperatureRecord | undefined {
+  let latest: TemperatureRecord | undefined;
+  for (const r of records) {
+    if (r.unitId !== unitId || r.date !== date) continue;
+    if (!latest) { latest = r; continue; }
+    const a = latest.enteredAt ? Date.parse(latest.enteredAt) : NaN;
+    const b = r.enteredAt ? Date.parse(r.enteredAt) : NaN;
+    // Later position wins unless both timestamps prove it is older.
+    if (!(Number.isFinite(a) && Number.isFinite(b) && b < a)) latest = r;
+  }
+  return latest;
+}
+
+/** All entries for a unit/day, oldest first as stored. */
+export function tempRecordHistory(
+  records: readonly TemperatureRecord[],
+  unitId: string,
+  date: string,
+): TemperatureRecord[] {
+  return records.filter((r) => r.unitId === unitId && r.date === date);
+}
+
+/** Append a recheck entry; never mutates or drops earlier entries. */
+export function appendTempRecord(
+  records: readonly TemperatureRecord[],
+  record: TemperatureRecord,
+): TemperatureRecord[] {
+  return [...records, record];
+}
+
+/** Unique id for a new history entry (kept out of components: purity lint). */
+export function newTempRecordId(): string {
+  return `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/**
+ * Attach a corrective summary to the LATEST entry for a unit/day only —
+ * earlier history entries keep their own corrective text/recorder/signature.
+ * Returns the input unchanged when there is no entry for the unit/day.
+ */
+export function attachCorrectiveToLatest(
+  records: readonly TemperatureRecord[],
+  unitId: string,
+  date: string,
+  correctiveAction: string,
+): TemperatureRecord[] {
+  const latest = latestTempRecord(records, unitId, date);
+  if (!latest) return [...records];
+  return records.map((r) => (r === latest ? { ...r, correctiveAction } : r));
+}
+
+/** Bulk overwrite is disabled in the product (history must not be rewritten
+ *  en masse). The pure applyBulkUpdate above is retained only so old audit
+ *  details/tests stay interpretable; every UI/context entry point refuses. */
+export const BULK_OVERWRITE_DISABLED =
+  'Bulk overwrite is disabled — it would rewrite temperature history. ' +
+  'Record each check individually so every reading stays on record.';
+
+/* ------------------------------------------------- spreadsheet safety -- */
+
+/**
+ * Escape user-derived text for a spreadsheet cell (Excel formula
+ * injection): a value whose first non-space character is =, +, -, @, |
+ * or % (or that starts with tab/CR) is prefixed with an apostrophe so
+ * Excel/Sheets render it as text, never evaluate it. Plain negative
+ * numbers (e.g. a -19 freezer reading) are left alone.
+ */
+export function escapeSpreadsheetText(value: string): string {
+  if (!value) return value;
+  if (/^-?\d+(\.\d+)?\s*(°C)?$/.test(value.trim())) return value;
+  if (/^[\t\r]/.test(value) || /^\s*[=+\-@|%]/.test(value)) return `'${value}`;
+  return value;
 }

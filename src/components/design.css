@@ -1149,3 +1149,38 @@ html[data-design="new"] .mock-search input{border:none!important;background:tran
 html[data-design="new"] .motion-tab-item .bar-icon{color:inherit!important;background:transparent!important;border:none!important}
 html[data-design="new"] .motion-tab-item[aria-current="page"] svg{color:#007aff!important;stroke:#007aff!important}
 html[data-design="new"].dark .motion-tab-item[aria-current="page"] svg{color:#0a84ff!important;stroke:#0a84ff!important}
+
+/* ===== D3/D4 fixes (31 Dec 2026): input borders, dark text, targets =====
+   The generic input rules above (html[data-design="new"] input) out-specify
+   .kinput in index.css, so kinput/kselect/glass-input borders took the
+   stale --fl-border and error/focus colours lost. Restate them here at
+   winning specificity with current tokens; visual design unchanged. */
+html[data-design="new"] .kinput,html[data-design="new"] .kselect,html[data-design="new"] .glass-input{
+  border:.5px solid var(--border);background:var(--bg-input);color:var(--text)}
+html[data-design="new"] .kinput:focus,html[data-design="new"] .kselect:focus,html[data-design="new"] .glass-input:focus{
+  border-color:var(--focus-ring)}
+html[data-design="new"] .kinput.kinput-error,html[data-design="new"] .kselect.kinput-error,
+html[data-design="new"] .glass-input.kinput-error,
+html[data-design="new"] .kinput[aria-invalid="true"],html[data-design="new"] .kselect[aria-invalid="true"],
+html[data-design="new"] .glass-input[aria-invalid="true"]{
+  border-color:var(--kaio-red)}
+html[data-design="new"] .kinput.kinput-error:focus,html[data-design="new"] .kselect.kinput-error:focus,
+html[data-design="new"] .glass-input.kinput-error:focus,
+html[data-design="new"] .kinput[aria-invalid="true"]:focus,html[data-design="new"] .kselect[aria-invalid="true"]:focus,
+html[data-design="new"] .glass-input[aria-invalid="true"]:focus{
+  border-color:var(--kaio-red);box-shadow:0 0 0 3px var(--kaio-danger-bg)}
+/* Native checkbox/radio/range must not inherit text-field chrome or the
+   44px min-height (their label row is the 44px target). */
+html[data-design="new"] input[type="checkbox"],html[data-design="new"] input[type="radio"],
+html[data-design="new"] input[type="range"],html[data-design="new"] input[type="color"],
+html[data-design="new"] input[type="file"],html[data-design="new"] input[type="hidden"]{
+  border:none;background:transparent;min-height:0;box-shadow:none}
+/* Hardcoded light-mode pill text that stayed dark-on-dark in dark mode. */
+html[data-design="new"].dark .mock-pill-late{background:rgba(255,69,58,.18);color:#ff9f0a}
+html[data-design="new"].dark .mock-search{color:#98989f}
+/* 44px targets the blanket button rule missed or distorted: the switch
+   track is drawn by ::before so the button itself can be 44px tall. */
+html[data-design="new"] button.toggle{min-height:44px;height:44px}
+html[data-design="new"] .ca-pill{min-height:44px}
+html[data-design="new"] .filter-tab{min-height:44px}
+html[data-design="new"] .setup-step-btn{width:44px;height:44px}

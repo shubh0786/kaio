@@ -4,24 +4,29 @@ interface ThemeTransitionProps {
   animTarget: boolean;
 }
 
+/**
+ * Decorative full-screen wipe when toggling light/dark. Colours come
+ * from the .theme-wipe/.theme-stage rules in index.css (data-target
+ * picks the destination theme, currentColor carries the accent), so
+ * this stays in step with the app tokens instead of hardcoding the
+ * old teal palette. Hidden entirely under prefers-reduced-motion.
+ */
 export default function ThemeTransition({ animTarget }: ThemeTransitionProps) {
+  const target = animTarget ? 'dark' : 'light';
   return (
-    <>
-      <div
-        className="theme-wipe"
-        style={{ background: animTarget ? '#0f1419' : '#ffffff' }}
-      />
+    <div aria-hidden="true">
+      <div className="theme-wipe" data-target={target} />
 
-      <div className="theme-stage">
-        <div className="theme-glow" style={{ borderColor: animTarget ? '#5eead4' : '#14b8a6' }} />
+      <div className="theme-stage" data-target={target}>
+        <div className="theme-glow" style={{ borderColor: 'currentColor' }} />
 
-        <svg className="theme-rays-svg" viewBox="0 0 200 200">
+        <svg className="theme-rays-svg" viewBox="0 0 200 200" focusable="false">
           {animTarget
             ? [[40, 30], [160, 25], [25, 140], [170, 155], [100, 15], [60, 170], [15, 90], [185, 100], [130, 20], [70, 180], [20, 60], [180, 140]].map(([cx, cy], i) => (
-              <circle key={i} cx={cx} cy={cy} r={i % 3 === 0 ? 2.5 : 1.5} fill="#5eead4" className="theme-star" style={{ animationDelay: `${0.3 + i * 0.04}s` }} />
+              <circle key={i} cx={cx} cy={cy} r={i % 3 === 0 ? 2.5 : 1.5} fill="currentColor" className="theme-star" style={{ animationDelay: `${0.3 + i * 0.04}s` }} />
             ))
             : [...Array(12)].map((_, i) => (
-              <line key={i} x1="100" y1="12" x2="100" y2="32" stroke="#14b8a6" strokeWidth="2.5" strokeLinecap="round"
+              <line key={i} x1="100" y1="12" x2="100" y2="32" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"
                 transform={`rotate(${i * 30} 100 100)`} className="theme-ray-line" style={{ animationDelay: `${0.25 + i * 0.03}s` }} />
             ))}
         </svg>
@@ -34,7 +39,7 @@ export default function ThemeTransition({ animTarget }: ThemeTransitionProps) {
           ].map((p, i) => (
             <div key={i} className="theme-dot"
               style={{
-                background: animTarget ? '#5eead4' : '#14b8a6',
+                background: 'currentColor',
                 '--tx': `${p.x}px`, '--ty': `${p.y}px`,
                 animationDelay: `${0.28 + i * 0.03}s`,
                 width: i % 3 === 0 ? '6px' : '4px',
@@ -44,10 +49,10 @@ export default function ThemeTransition({ animTarget }: ThemeTransitionProps) {
           ))}
         </div>
 
-        <div className="theme-icon-main" style={{ color: animTarget ? '#5eead4' : '#14b8a6' }}>
+        <div className="theme-icon-main">
           {animTarget ? <Moon size={52} strokeWidth={1.5} /> : <Sun size={52} strokeWidth={1.5} />}
         </div>
       </div>
-    </>
+    </div>
   );
 }

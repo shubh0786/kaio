@@ -1,7 +1,7 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useId } from 'react';
 import { load, save } from '../lib/storage';
 import {
-  Snowflake, CalendarDays, Plus, Trash2, ChevronDown, ChevronUp,
+  Snowflake, CalendarDays, Pencil, Plus, Trash2, ChevronDown, ChevronUp,
   CheckCircle2, XCircle, Timer, Info, FileText, ArrowDown,
 } from 'lucide-react';
 import { format } from 'date-fns';
@@ -9,7 +9,9 @@ import { loadPdfTools, addPdfTitle, TABLE_HEAD_STYLE, lastAutoTableY } from '../
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { deleteListItemWithUndo, deleteWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
-import { unsignedSignOff } from '../lib/pinAuth';
+import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
+import { applyRecordEdit, editedLabel, recordEditDiff, replaceRecordById, type EditedMeta } from '../lib/recordEdit';
+import { toast } from '../lib/toast';
 import { useSheetA11y } from './useSheetA11y';
 import { staffRestricted } from '../lib/roles';
 import {
@@ -17,7 +19,7 @@ import {
   weeklyCoolingCheckStatus,
 } from '../lib/recordsStatus';
 
-interface CoolingAttempt {
+interface CoolingAttempt extends EditedMeta {
   date: string;
   startTemp: string;
   startTime: string;
@@ -29,7 +31,7 @@ interface CoolingAttempt {
   notes: string;
 }
 
-interface CoolingMethod {
+interface CoolingMethod extends EditedMeta {
   id: string;
   dishName: string;
   method: string;
@@ -37,7 +39,7 @@ interface CoolingMethod {
   provenDate: string;
 }
 
-interface WeeklyCoolingCheck {
+interface WeeklyCoolingCheck extends EditedMeta {
   id: string;
   dishId: string;
   date: string;
@@ -80,10 +82,11 @@ function InputField({ label, value, onChange, type = 'text', placeholder = '', i
   label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string;
   inputMode?: 'text' | 'numeric' | 'decimal';
 }) {
+  const id = useId();
   return (
     <div>
-      <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>{label}</label>
-      <input type={type} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
+      <label htmlFor={id} className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>{label}</label>
+      <input id={id} type={type} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
         inputMode={inputMode}
         className="glass-input w-full min-h-[44px] px-4 rounded-xl" style={{ color: 'var(--text)' }} />
     </div>
@@ -93,10 +96,11 @@ function InputField({ label, value, onChange, type = 'text', placeholder = '', i
 function AreaField({ label, value, onChange, placeholder = '' }: {
   label: string; value: string; onChange: (v: string) => void; placeholder?: string;
 }) {
+  const id = useId();
   return (
     <div>
-      <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>{label}</label>
-      <textarea value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} rows={2}
+      <label htmlFor={id} className="block text-sm font-medium mb-1" style={{ color: 'var(--text)' }}>{label}</label>
+      <textarea id={id} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} rows={2}
         className="glass-input w-full min-h-[44px] px-4 py-3 rounded-xl resize-y" style={{ color: 'var(--text)' }} />
     </div>
   );
@@ -126,16 +130,57 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
   const [attemptForm, setAttemptForm] = useState(emptyAttempt(recorder));
   const [attemptDishId, setAttemptDishId] = useState('');
   const [checkForm, setCheckForm] = useState(emptyCheck(recorder));
+  const [editing, setEditing] = useState<{ kind: 'dish' | 'attempt' | 'check'; id: string; attemptIndex?: number } | null>(null);
 
-  const persistMethods = useCallback((m: CoolingMethod[]) => { setMethods(m); save(METHODS_KEY, m); }, []);
-  const persistChecks = useCallback((c: WeeklyCoolingCheck[]) => { setChecks(c); save(CHECKS_KEY, c); }, []);
+  const persistMethods = useCallback((m: CoolingMethod[]) => { setMethods(m); return save(METHODS_KEY, m); }, []);
+  const persistChecks = useCallback((c: WeeklyCoolingCheck[]) => { setChecks(c); return save(CHECKS_KEY, c); }, []);
 
-  const openAddDish = () => { setDishForm(emptyMethod()); setSheetMode('dish'); setShowSheet(true); };
-  const openAddAttempt = (dishId: string) => { setAttemptDishId(dishId); setAttemptForm(emptyAttempt(recorder)); setSheetMode('attempt'); setShowSheet(true); };
-  const openAddCheck = () => { setCheckForm(emptyCheck(recorder)); setSheetMode('check'); setShowSheet(true); };
+  const openAddDish = () => { setEditing(null); setDishForm(emptyMethod()); setSheetMode('dish'); setShowSheet(true); };
+  const openAddAttempt = (dishId: string) => { setEditing(null); setAttemptDishId(dishId); setAttemptForm(emptyAttempt(recorder)); setSheetMode('attempt'); setShowSheet(true); };
+  const openAddCheck = () => { setEditing(null); setCheckForm(emptyCheck(recorder)); setSheetMode('check'); setShowSheet(true); };
+
+  const openEditDish = (m: CoolingMethod) => {
+    if (staffRestricted()) return;
+    setEditing({ kind: 'dish', id: m.id });
+    setDishForm({ ...emptyMethod(), ...m });
+    setSheetMode('dish'); setShowSheet(true);
+  };
+  const openEditAttempt = (m: CoolingMethod, index: number) => {
+    if (staffRestricted()) return;
+    const a = m.attempts[index];
+    if (!a) return;
+    setEditing({ kind: 'attempt', id: m.id, attemptIndex: index });
+    setAttemptDishId(m.id);
+    setAttemptForm({ ...emptyAttempt(recorder), ...a });
+    setSheetMode('attempt'); setShowSheet(true);
+  };
+  const openEditCheck = (c: WeeklyCoolingCheck) => {
+    if (staffRestricted()) return;
+    setEditing({ kind: 'check', id: c.id });
+    setCheckForm({ ...emptyCheck(recorder), ...c });
+    setSheetMode('check'); setShowSheet(true);
+  };
 
   const saveDish = () => {
     if (!dishForm.dishName.trim()) return;
+    if (editing?.kind === 'dish') {
+      if (staffRestricted()) return;
+      const original = methods.find(m => m.id === editing.id);
+      if (!original) { setShowSheet(false); return; }
+      const edited = applyRecordEdit(original, {
+        dishName: dishForm.dishName.trim(), method: dishForm.method,
+      }, recorder);
+      if (!persistMethods(replaceRecordById(methods, edited))) {
+        toast.error('Dish could not be saved — device storage may be full.');
+        return;
+      }
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'cooling', edited.id, 'edit',
+        `Cooling method edited: ${recordEditDiff(original, edited, { exclude: ['attempts'] })}`);
+      toast.success('Dish saved');
+      setEditing(null);
+      setShowSheet(false);
+      return;
+    }
     persistMethods([...methods, { ...dishForm, id: crypto.randomUUID() }]);
     setShowSheet(false);
   };
@@ -162,6 +207,29 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
 
   const saveAttempt = () => {
     if (!attemptForm.startTemp || !attemptForm.startTime) return;
+    if (editing?.kind === 'attempt') {
+      if (staffRestricted()) return;
+      const method = methods.find(m => m.id === editing.id);
+      const original = method?.attempts[editing.attemptIndex ?? -1];
+      if (!method || !original) { setShowSheet(false); return; }
+      const editedAttempt = applyRecordEdit(original, { ...attemptForm }, recorder);
+      const newAttempts = method.attempts.map((a, i) => (i === editing.attemptIndex ? editedAttempt : a));
+      const proven = isCoolingProven(newAttempts);
+      const editedMethod = {
+        ...method, attempts: newAttempts,
+        provenDate: proven ? (method.provenDate || editedAttempt.date || format(new Date(), 'yyyy-MM-dd')) : '',
+      };
+      if (!persistMethods(replaceRecordById(methods, editedMethod))) {
+        toast.error('Attempt could not be saved — device storage may be full.');
+        return;
+      }
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'cooling', method.id, 'edit',
+        `Cooling attempt ${((editing.attemptIndex ?? 0) + 1)} edited (${method.dishName}): ${recordEditDiff(original, editedAttempt)}`);
+      toast.success('Attempt saved');
+      setEditing(null);
+      setShowSheet(false);
+      return;
+    }
     persistMethods(methods.map(m => {
       if (m.id !== attemptDishId) return m;
       const updated = { ...m, attempts: [...m.attempts, attemptForm] };
@@ -213,6 +281,22 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
     // Status is derived from checkpoints: incomplete is never a Pass,
     // whatever any legacy/manual flag said.
     const passed = weeklyCoolingCheckStatus(checkForm) === 'pass';
+    if (editing?.kind === 'check') {
+      if (staffRestricted()) return;
+      const original = checks.find(c => c.id === editing.id);
+      if (!original) { setShowSheet(false); return; }
+      const edited = applyRecordEdit(original, { ...checkForm, passed }, recorder);
+      if (!persistChecks(replaceRecordById(checks, edited))) {
+        toast.error('Weekly check could not be saved — device storage may be full.');
+        return;
+      }
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'cooling', edited.id, 'edit',
+        `Weekly cooling check edited (${getDishName(edited.dishId)}): ${recordEditDiff(original, edited)}`);
+      toast.success('Weekly check saved');
+      setEditing(null);
+      setShowSheet(false);
+      return;
+    }
     persistChecks([{ ...checkForm, passed, id: crypto.randomUUID(), recorder }, ...checks]);
     setShowSheet(false);
   };
@@ -288,11 +372,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
   };
 
   return (
-    <div className="space-y-4 content-area px-4 p-4 pb-24 min-h-screen" style={{ background: 'var(--bg-alt)' }}>
-      <div className="section-header flex items-center gap-2">
-        <Snowflake className="w-5 h-5" style={{ color: 'var(--navy)' }} />
-        Cooling Records
-      </div>
+    <div className="space-y-4 content-area px-4 p-4 pb-24">
 
       {/* TFCP Rules Card */}
       <div className="card rounded-2xl overflow-hidden shadow-sm">
@@ -427,6 +507,14 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
                             <div className="flex items-center justify-between mb-1">
                               <span className="text-xs font-bold" style={{ color: 'var(--navy)' }}>Attempt {idx + 1} — {a.date}</span>
                               {!restricted && (
+<button type="button" onClick={() => openEditAttempt(m, idx)}
+                                className="w-11 h-11 flex items-center justify-center rounded-lg"
+                                style={{ color: 'var(--text-muted)' }}
+                                aria-label="Edit attempt">
+                                <Pencil size={14} />
+                              </button>
+)}
+                              {!restricted && (
 <button type="button" onClick={() => deleteAttempt(m.id, idx)}
                                 className="w-8 h-8 flex items-center justify-center rounded-lg text-red-400 hover-danger"
                                 aria-label="Delete attempt">
@@ -448,6 +536,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
                               {coolingAttemptQualifies(a) ? 'Qualifying attempt' : 'Does not qualify (checkpoints/times incomplete or out of limit)'}
                             </p>
                             <p className="text-xs" style={{ color: 'var(--text-faint)' }}>Recorder: {a.recorder}</p>
+                            {editedLabel(a) && <p className="text-xs" style={{ color: 'var(--text-faint)' }}>{editedLabel(a)}</p>}
                             {a.notes && <p className="text-xs" style={{ color: 'var(--text-faint)' }}>Notes: {a.notes}</p>}
                           </div>
                         ))
@@ -458,6 +547,12 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
                           className="flex-1 min-h-[44px] px-4 rounded-xl btn-outline flex items-center justify-center gap-2 text-sm font-medium">
                           <Plus size={14} /> Record Attempt
                         </button>
+                        {!restricted && (
+                          <button type="button" onClick={() => openEditDish(m)}
+                            className="min-h-[44px] px-4 rounded-xl btn-outline flex items-center justify-center gap-2 text-sm font-medium">
+                            <Pencil size={14} /> Edit
+                          </button>
+                        )}
                         {!restricted && (
 <button type="button" onClick={() => deleteDish(m.id)}
                           className="min-h-[44px] px-4 rounded-xl text-red-500 hover-danger flex items-center justify-center gap-2 text-sm font-medium">
@@ -509,6 +604,14 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
                       {status === 'pass' ? 'Pass' : status === 'fail' ? 'Fail' : 'Incomplete'}
                     </span>
                     {!restricted && (
+<button type="button" onClick={() => openEditCheck(c)}
+                      className="w-11 h-11 flex items-center justify-center rounded-xl"
+                      style={{ color: 'var(--text-muted)' }}
+                      aria-label="Edit check">
+                      <Pencil size={16} />
+                    </button>
+)}
+                    {!restricted && (
 <button type="button" onClick={() => deleteCheck(c.id)}
                       className="w-9 h-9 flex items-center justify-center rounded-xl text-red-400 hover-danger"
                       aria-label="Delete check">
@@ -521,6 +624,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
                   <div className="px-4 pb-3 space-y-1" style={{ borderTop: '1px solid var(--border)' }}>
                     {c.recorder && <DetailRow label="Recorder" value={c.recorder} />}
                     {c.notes && <DetailRow label="Notes" value={c.notes} />}
+                    {editedLabel(c) && <p className="text-xs" style={{ color: 'var(--text-faint)' }}>{editedLabel(c)}</p>}
                   </div>
                 )}
               </div>
@@ -552,7 +656,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
             <div className="flex gap-2 justify-end mt-6">
               <button type="button" onClick={() => setShowSheet(false)} className="btn-outline min-h-[44px] px-4 rounded-xl text-sm">Cancel</button>
               <button type="button" onClick={saveDish} disabled={!dishForm.dishName.trim()}
-                className="btn-primary min-h-[44px] px-4 rounded-xl text-sm disabled:opacity-40">Add Dish</button>
+                className="btn-primary min-h-[44px] px-4 rounded-xl text-sm disabled:opacity-40">{editing?.kind === 'dish' ? 'Save Changes' : 'Add Dish'}</button>
             </div>
           </div>
         </>
@@ -636,7 +740,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
                   title="Select dish"
                   className="glass-input w-full min-h-[44px] px-4 rounded-xl" style={{ color: 'var(--text)' }}>
                   <option value="">Select dish</option>
-                  {provenMethods.map(m => <option key={m.id} value={m.id}>{m.dishName}</option>)}
+                  {(checkForm.dishId && !provenMethods.some(m => m.id === checkForm.dishId) ? [...provenMethods, ...methods.filter(m => m.id === checkForm.dishId)] : provenMethods).map(m => <option key={m.id} value={m.id}>{m.dishName}</option>)}
                 </select>
                 {provenMethods.length === 0 && (
                   <p className="text-xs mt-1 text-amber-500">Prove a cooling method first (3 qualifying attempts)</p>
@@ -673,7 +777,7 @@ export default function CoolingRecords({ recorder }: { recorder: string }) {
             <div className="flex gap-2 justify-end mt-6">
               <button type="button" onClick={() => setShowSheet(false)} className="btn-outline min-h-[44px] px-4 rounded-xl text-sm">Cancel</button>
               <button type="button" onClick={saveCheck} disabled={!checkForm.dishId}
-                className="btn-primary min-h-[44px] px-4 rounded-xl text-sm disabled:opacity-40">Save Check</button>
+                className="btn-primary min-h-[44px] px-4 rounded-xl text-sm disabled:opacity-40">{editing?.kind === 'check' ? 'Save Changes' : 'Save Check'}</button>
             </div>
           </div>
         </>

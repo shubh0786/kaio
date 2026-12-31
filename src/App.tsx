@@ -14,6 +14,7 @@ import QuickTempCheck from './components/QuickTempCheck';
 import ChillerGrid from './components/ChillerGrid';
 import GuidedFlow from './components/GuidedFlow';
 import StaffLockBar from './components/StaffLockBar';
+import StaffSwitcher from './components/StaffSwitcher';
 import StaffHome, { type StaffEvent } from './components/StaffHome';
 import type { StaffGroupId } from './lib/staffGroups';
 import type { ChompKind } from './lib/chompRecords';
@@ -383,7 +384,11 @@ function App() {
       case 'diary': return <DailyDiary recorder={recorder} />;
       case 'cleaning': return <CleaningMaintenance recorder={recorder} />;
       case 'staff': return <StaffTraining recorder={recorder} venueTitle={loadStr(STORAGE_KEYS.venueTitle) || undefined} />;
-      case 'suppliers': return <SuppliersDeliveries recorder={recorder} />;
+      case 'suppliers': return <SuppliersDeliveries recorder={recorder} onEditReceiving={(id) => {
+        try { sessionStorage.setItem('kaio-edit-receiving-id', id); } catch { /* ignore */ }
+        setChompKind('receivingSending');
+        go('daily-records');
+      }} />;
       case 'allergens': return <AllergenRegister recorder={recorder} />;
       case 'cooking': return <CookingValidation recorder={recorder} />;
       case 'cooling': return <CoolingRecords recorder={recorder} />;
@@ -510,6 +515,8 @@ function App() {
           })}
         </nav>
         <div className="px-4 py-3 space-y-2">
+          <StaffSwitcher recorder={recorder} onSwitch={updateRecorder} variant="sidebar"
+            pinLockedName={roleSession?.name ?? null} onLockSwitch={lockToPin} />
           {roleSession && !isStaff && (
             <span className="kaio-role-chip">{roleSession.name} · Manager</span>
           )}
@@ -563,6 +570,8 @@ function App() {
               )}
             </div>
             <div className="flex items-center gap-1 shrink-0">
+              <StaffSwitcher recorder={recorder} onSwitch={updateRecorder} variant="header"
+                pinLockedName={roleSession?.name ?? null} onLockSwitch={lockToPin} />
               {isStaff && (
                 <button onClick={requestExitStaffMode} className="motion-tap motion-tap--sm flex items-center justify-center gap-1 min-h-11 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap" style={{ color: 'var(--text-muted)' }} aria-label="Lock">
                   <Lock size={15} /> Lock
@@ -586,6 +595,8 @@ function App() {
               <ArrowLeft size={16} /> Back
             </button>
             <h2 className="text-base font-semibold min-w-0 truncate flex-1" style={{ color: 'var(--text)' }}>{detailTitle}</h2>
+            <StaffSwitcher recorder={recorder} onSwitch={updateRecorder} variant="header"
+              pinLockedName={roleSession?.name ?? null} onLockSwitch={lockToPin} />
             {isStaff && (
               <button onClick={requestExitStaffMode} className="motion-tap flex items-center gap-1.5 min-h-11 px-4 rounded-full text-sm font-extrabold shrink-0" style={{ color: 'var(--text)', border: '1.5px solid var(--border)' }} aria-label="Exit Staff mode">
                 <Lock size={15} /> Exit staff mode
@@ -594,7 +605,15 @@ function App() {
           </div>
         )}
 
-        {isStaff && !isGuided && <div className="px-4 pt-3"><StaffLockBar /></div>}
+        {isStaff && !isGuided && (
+          <div className="px-4 pt-3 flex items-start gap-2">
+            <div className="flex-1 min-w-0"><StaffLockBar /></div>
+            {isStaffHome && (
+              <StaffSwitcher recorder={recorder} onSwitch={updateRecorder} variant="bar"
+                pinLockedName={roleSession?.name ?? null} onLockSwitch={lockToPin} />
+            )}
+          </div>
+        )}
         <main id="kaio-main" tabIndex={-1} className={`flex-1 min-w-0 w-full outline-none ${!isStaff ? 'content-area-mobile' : ''}`} style={{ background: 'var(--bg-content)' }}>
           <div key={view} className="motion-page-enter min-w-0 max-w-full">
           {isStaffHome ? (

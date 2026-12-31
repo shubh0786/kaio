@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useId } from 'react';
 import { load, save } from '../lib/storage';
-import { Plus, Trash2, Users, BookOpen, Thermometer, ChevronRight, Grid, FileDown, Check, X, Star, GraduationCap, ClipboardList } from 'lucide-react';
+import { Plus, Trash2, Users, BookOpen, Thermometer, ChevronRight, Grid, FileDown, Check, X, Star, GraduationCap, ClipboardList, Pencil } from 'lucide-react';
 import { format } from 'date-fns';
 import { loadPdfTools, addPdfTitle, TABLE_HEAD_STYLE, lastAutoTableY } from '../lib/exportPdf';
 import { STORAGE_KEYS } from '../lib/storageKeys';
@@ -14,6 +14,7 @@ import type { QuizAttempt } from '../lib/trainingQuizzes';
 import { useSheetA11y } from './useSheetA11y';
 import { staffRestricted } from '../lib/roles';
 import { validateSicknessRecord, validateTrainingRecord } from '../lib/mpiRecords';
+import { applyRecordEdit, editedLabel, recordEditDiff, replaceRecordById, type EditedMeta } from '../lib/recordEdit';
 
 const TFCP_TOPICS = [
   'Temperature control (fridge/chiller)',
@@ -31,7 +32,7 @@ const TFCP_TOPICS = [
   'Complaint handling',
 ];
 
-interface StaffMember {
+interface StaffMember extends EditedMeta {
   id: string;
   name: string;
   position: string;
@@ -41,7 +42,7 @@ interface StaffMember {
   isManager?: boolean;
 }
 
-interface TrainingRecord {
+interface TrainingRecord extends EditedMeta {
   id: string;
   staffId: string;
   staffName: string;
@@ -57,7 +58,7 @@ interface TrainingRecord {
   competent: boolean;
 }
 
-interface SicknessRecord {
+interface SicknessRecord extends EditedMeta {
   id: string;
   name: string;
   symptoms: string;
@@ -100,6 +101,7 @@ export default function StaffTraining({
   });
   const [sickness, setSickness] = useState<SicknessRecord[]>(() => load(SICKNESS_KEY, []));
   const [showSheet, setShowSheet] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
   const detailSheetProps = useSheetA11y(detailId !== null, () => setDetailId(null));
@@ -111,7 +113,45 @@ export default function StaffTraining({
   const [sicknessForm, setSicknessForm] = useState({ name: '', symptoms: '', date: format(new Date(), 'yyyy-MM-dd'), actionTaken: '', returnDate: '' });
   const [formError, setFormError] = useState('');
 
+  const openEditStaff = (member: StaffMember) => {
+    setEditingId(member.id);
+    setStaffForm({
+      name: member.name, position: member.position ?? '', startDate: member.startDate ?? '',
+      email: member.email ?? '', phone: member.phone ?? '', isManager: !!member.isManager,
+    });
+    setFormError('');
+    setDetailId(null);
+    setShowSheet(true);
+  };
+
+  const openEditTraining = (record: TrainingRecord) => {
+    setEditingId(record.id);
+    const knownTopic = TFCP_TOPICS.includes(record.topic);
+    setTrainingForm({
+      staffId: record.staffId,
+      topic: knownTopic ? record.topic : '__other__',
+      customTopic: knownTopic ? '' : record.topic,
+      traineeSignature: record.traineeSignature || record.employeeSigned || '',
+      trainerSignature: record.trainerSignature || record.supervisorSigned || '',
+      date: record.date,
+      competent: record.competent ?? true,
+    });
+    setFormError('');
+    setShowSheet(true);
+  };
+
+  const openEditSickness = (record: SicknessRecord) => {
+    setEditingId(record.id);
+    setSicknessForm({
+      name: record.name, symptoms: record.symptoms, date: record.date,
+      actionTaken: record.actionTaken ?? '', returnDate: record.returnDate ?? '',
+    });
+    setFormError('');
+    setShowSheet(true);
+  };
+
   const openSheet = () => {
+    setEditingId(null);
     if (tab === 'staff') setStaffForm({ name: '', position: '', startDate: format(new Date(), 'yyyy-MM-dd'), email: '', phone: '', isManager: false });
     if (tab === 'training') setTrainingForm({ staffId: staff[0]?.id || '', topic: '', customTopic: '', traineeSignature: '', trainerSignature: '', date: format(new Date(), 'yyyy-MM-dd'), competent: true });
     if (tab === 'sickness') setSicknessForm({ name: '', symptoms: '', date: format(new Date(), 'yyyy-MM-dd'), actionTaken: '', returnDate: '' });
@@ -121,6 +161,29 @@ export default function StaffTraining({
 
   const addStaff = () => {
     if (!staffForm.name.trim()) return;
+    if (editingId) {
+      const original = staff.find((m) => m.id === editingId);
+      if (!original) { setShowSheet(false); return; }
+      // isManager:false must clear a previous manager flag, so the patch
+      // carries it explicitly; role revalidation then locks any live
+      // session whose role no longer matches (demotion is immediate).
+      const edited = applyRecordEdit(original, {
+        ...staffForm, name: staffForm.name.trim(),
+        isManager: staffForm.isManager ? true : undefined,
+      }, recorder);
+      const updated = replaceRecordById(staff, edited);
+      if (!save(STAFF_KEY, updated)) {
+        toast.error('Staff member could not be saved — device storage may be full.');
+        return;
+      }
+      setStaff(updated);
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'staff', edited.id, 'edit',
+        `Staff member edited: ${recordEditDiff(original, edited, { redact: ['email', 'phone'] })}`);
+      toast.success(`${edited.name} saved`);
+      setEditingId(null);
+      setShowSheet(false);
+      return;
+    }
     const entry: StaffMember = { id: crypto.randomUUID(), ...staffForm, isManager: staffForm.isManager || undefined };
     const updated = [entry, ...staff];
     setStaff(updated);
@@ -181,6 +244,34 @@ export default function StaffTraining({
       date: trainingForm.date,
       competent: trainingForm.competent,
     };
+    if (editingId) {
+      const original = training.find((t) => t.id === editingId);
+      if (!original) { setShowSheet(false); return; }
+      const edited = applyRecordEdit(original, {
+        staffId: entry.staffId,
+        // Keep the historical name snapshot if the person left the list.
+        staffName: entry.staffName || original.staffName,
+        topic: entry.topic,
+        employeeSigned: entry.employeeSigned,
+        supervisorSigned: entry.supervisorSigned,
+        traineeSignature: entry.traineeSignature,
+        trainerSignature: entry.trainerSignature,
+        date: entry.date,
+        competent: entry.competent,
+      }, recorder);
+      const updated = replaceRecordById(training, edited);
+      if (!save(TRAINING_KEY, updated)) {
+        setFormError('Not saved — device storage could not be written. Free up space and tap Save again.');
+        return;
+      }
+      setTraining(updated);
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'training', edited.id, 'edit',
+        `Training record edited: ${recordEditDiff(original, edited)}`);
+      toast.success('Training record saved');
+      setEditingId(null);
+      setShowSheet(false);
+      return;
+    }
     const updated = [entry, ...training];
     setTraining(updated);
     save(TRAINING_KEY, updated);
@@ -233,6 +324,23 @@ export default function StaffTraining({
     const error = validateSicknessRecord(sicknessForm);
     if (error) { setFormError(error); return; }
     setFormError('');
+    if (editingId) {
+      const original = sickness.find((r) => r.id === editingId);
+      if (!original) { setShowSheet(false); return; }
+      const edited = applyRecordEdit(original, { ...sicknessForm, name: sicknessForm.name.trim() }, recorder);
+      const updated = replaceRecordById(sickness, edited);
+      if (!save(SICKNESS_KEY, updated)) {
+        setFormError('Not saved — device storage could not be written. Free up space and tap Save again.');
+        return;
+      }
+      setSickness(updated);
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'sickness', edited.id, 'edit',
+        `Sickness record edited: ${recordEditDiff(original, edited)}`);
+      toast.success('Sickness record saved');
+      setEditingId(null);
+      setShowSheet(false);
+      return;
+    }
     const entry: SicknessRecord = { id: crypto.randomUUID(), ...sicknessForm, name: sicknessForm.name.trim() };
     const updated = [entry, ...sickness];
     setSickness(updated);
@@ -517,7 +625,16 @@ export default function StaffTraining({
                     <span>Trainee signature: {t.traineeSignature || t.employeeSigned || '—'}</span>
                     <span>Trainer signature: {t.trainerSignature || t.supervisorSigned || '—'}</span>
                   </div>
+                  {editedLabel(t) && <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>{editedLabel(t)}</p>}
                 </div>
+                <button
+                  onClick={() => openEditTraining(t)}
+                  aria-label={`Edit training record ${t.topic}`}
+                  className="w-11 h-11 flex items-center justify-center rounded-xl active:scale-95 transition-all shrink-0"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <Pencil size={17} />
+                </button>
                 <button
                   onClick={() => deleteTraining(t.id)}
                   aria-label="Delete record"
@@ -555,7 +672,16 @@ export default function StaffTraining({
                   <p className="text-xs mt-1" style={{ color: 'var(--navy)' }}>
                     {s.returnDate ? `Returned to work: ${s.returnDate}` : 'Not yet returned to work'}
                   </p>
+                  {editedLabel(s) && <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>{editedLabel(s)}</p>}
                 </div>
+                <button
+                  onClick={() => openEditSickness(s)}
+                  aria-label={`Edit sickness record for ${s.name}`}
+                  className="w-11 h-11 flex items-center justify-center rounded-xl active:scale-95 transition-all shrink-0"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <Pencil size={17} />
+                </button>
                 <button
                   onClick={() => deleteSickness(s.id)}
                   aria-label="Delete record"
@@ -624,10 +750,17 @@ export default function StaffTraining({
                 <DetailRow label="Start Date" value={selectedStaff.startDate} />
                 <DetailRow label="Email" value={selectedStaff.email || '—'} />
                 <DetailRow label="Phone" value={selectedStaff.phone || '—'} />
+                {editedLabel(selectedStaff) && <DetailRow label="Last edited" value={editedLabel(selectedStaff).replace('Edited ', '')} />}
               </div>
               <div className="flex gap-3 pt-2">
                 <button onClick={() => setDetailId(null)} className="btn-outline flex-1 py-3 min-h-[44px] rounded-xl text-sm">
                   Close
+                </button>
+                <button
+                  onClick={() => openEditStaff(selectedStaff)}
+                  className="btn-primary flex-1 py-3 min-h-[44px] rounded-xl text-sm flex items-center justify-center gap-2"
+                >
+                  <Pencil size={15} /> Edit Staff
                 </button>
                 <button
                   onClick={() => deleteStaff(selectedStaff.id)}
@@ -644,13 +777,13 @@ export default function StaffTraining({
       {showSheet && (
         <>
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
-          <div className="sheet" {...sheetProps} aria-label={tab === 'staff' ? 'Add staff member' : tab === 'training' ? 'Add training record' : 'Add sickness record'}>
+          <div className="sheet" {...sheetProps} aria-label={editingId ? 'Edit record' : tab === 'staff' ? 'Add staff member' : tab === 'training' ? 'Add training record' : 'Add sickness record'}>
             <div className="sheet-handle" />
             <div className="p-4 sm:p-5 space-y-4">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>
-                {tab === 'staff' && 'Add Staff Member'}
-                {tab === 'training' && 'Add Training Record'}
-                {tab === 'sickness' && 'Add Sickness Record'}
+                {tab === 'staff' && (editingId ? 'Edit Staff Member' : 'Add Staff Member')}
+                {tab === 'training' && (editingId ? 'Edit Training Record' : 'Add Training Record')}
+                {tab === 'sickness' && (editingId ? 'Edit Sickness Record' : 'Add Sickness Record')}
               </h3>
 
               {tab === 'staff' && (
@@ -689,7 +822,12 @@ export default function StaffTraining({
                       aria-label="Staff Member"
                       className="glass-input w-full px-4 py-3 rounded-xl text-sm"
                     >
-                      {staff.length === 0 && <option value="">No staff available</option>}
+                      {staff.length === 0 && !trainingForm.staffId && <option value="">No staff available</option>}
+                      {trainingForm.staffId && !staff.some((s) => s.id === trainingForm.staffId) && (
+                        <option value={trainingForm.staffId}>
+                          {training.find((t) => t.id === editingId)?.staffName || 'Former staff member'}
+                        </option>
+                      )}
                       {staff.map((s) => (
                         <option key={s.id} value={s.id}>{s.name}</option>
                       ))}
@@ -793,10 +931,12 @@ export default function StaffTraining({
 function InputField({ label, value, onChange, type = 'text', placeholder }: {
   label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string;
 }) {
+  const id = useId();
   return (
     <div>
-      <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>{label}</label>
+      <label htmlFor={id} className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>{label}</label>
       <input
+        id={id}
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}

@@ -9,6 +9,7 @@ import { isOpeningDay, loadSetupConfig } from './setupConfig';
 import { listCorrectiveActions } from './correctiveActions';
 import { loadCertificates, CATEGORY_LABELS, expiryInfo } from './expiry';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
+import { describeTempAmendment } from '../temp-log/tempSecurity';
 import { assessReceivingItem, groupedDeliverySummary, listChompRecords, receivingCategoryLabel, receivingIssues, type ReceivingSendingRecord } from './chompRecords';
 import {
   allergenAssessment, allergenAssessmentLabel, cookingQualifyingCount, coolingQualifyingCount,
@@ -281,7 +282,14 @@ export function gatherPack(from: string, to: string, options: VerificationPackOp
   const business = (rawTitle.startsWith('"') ? load<string>(STORAGE_KEYS.venueTitle, rawTitle) : rawTitle) || 'Kaio venue';
 
   const tempRecords = rows<TemperatureRecord>(STORAGE_KEYS.tempRecords);
-  const tempIn = tempRecords.filter((r) => inRange(r.date, from, to)).sort(byDate((r) => r.date));
+  // History order within a day: original first, amendments/rechecks
+  // after (enteredAt when both carry one; stored order otherwise).
+  const tempIn = tempRecords.filter((r) => inRange(r.date, from, to)).sort((a, b) => {
+    const byDay = datePart(a.date).localeCompare(datePart(b.date));
+    if (byDay) return byDay;
+    return a.enteredAt && b.enteredAt ? a.enteredAt.localeCompare(b.enteredAt) : 0;
+  });
+  const tempAmendments = tempIn.filter((r) => r.amendment).length;
   const units = rows<Unit>(STORAGE_KEYS.tempUnits).filter((u) => typeof u.id === 'string');
   const unitById = new Map(units.map((u) => [u.id, u]));
 
@@ -408,7 +416,7 @@ export function gatherPack(from: string, to: string, options: VerificationPackOp
   const closedDays = closedDatesBetween(from, to, closedRangesAll).map((d) => format(parseISO(d), 'd MMM yyyy'));
 
   const sections: PackSection[] = [
-    { id: 'temps', label: 'Temperature logs', count: tempIn.length, detail: `${units.length} equipment units` },
+    { id: 'temps', label: 'Temperature logs', count: tempIn.length, detail: `${units.length} equipment units${tempAmendments ? ` · ${tempAmendments} amended/cleared (originals kept)` : ''}` },
     { id: 'cleaning', label: 'Cleaning records', count: cleaningIn.length },
     { id: 'maintenance', label: 'Maintenance records', count: maintenanceIn.length },
     { id: 'diary', label: 'Daily diary', count: diaryCompleteDays, detail: `complete days of ${diaryDays.length} recorded` },
@@ -436,12 +444,12 @@ export function gatherPack(from: string, to: string, options: VerificationPackOp
 
   const details = [
     detailTable('temps', 'Temperature logs',
-      ['Date', 'Unit', 'Target', 'Recorded', 'Status', 'Recorder', 'Corrective action'],
+      ['Date', 'Unit', 'Target', 'Recorded', 'Status', 'Recorder', 'Corrective action', 'Amendment (original kept)'],
       tempIn.map((r) => {
         const unit = unitById.get(r.unitId);
         const value = parseFloat(r.temperature);
         const status = !r.temperature || Number.isNaN(value)
-          ? 'Not recorded'
+          ? (r.amendment ? 'Cleared' : 'Not recorded')
           : unit
             ? (value >= unit.minTemp && value <= unit.maxTemp ? 'In range' : 'OUT OF RANGE')
             : '—';
@@ -453,6 +461,9 @@ export function gatherPack(from: string, to: string, options: VerificationPackOp
           status,
           `${r.recorder || '—'}${r.signed ? ' (PIN)' : ''}`,
           clip(r.correctiveAction),
+          // E3: original value/recorder/time + editor + reason, printed
+          // even in the minimized pack (recorder names already remain).
+          clip(describeTempAmendment(r)) || '—',
         ];
       })),
     detailTable('diary', 'Daily diary',

@@ -190,6 +190,7 @@ export const AUDIT_MODULE_LABELS: Record<string, string> = {
   incidents: 'Incidents',
   reviews: 'Four-week reviews',
   training: 'Staff training',
+  staff: 'Staff & shift',
   sickness: 'Sickness log',
   'chomp-admin': 'Kaio admin',
   certificates: 'Certificates',

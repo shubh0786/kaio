@@ -210,3 +210,77 @@ export async function requestPersistentStorage(
     return { supported: true, persisted: already, granted: false };
   }
 }
+
+export interface StorageHealth {
+  level: StorageLevel;
+  /** Short label for compact surfaces (e.g. BackupStatusCard). */
+  label: string;
+  /** One-line explanation; never claims safety the numbers don't support. */
+  message: string;
+  /** Worse of origin-quota % and localStorage-budget %, or null. */
+  worstPercent: number | null;
+  needsBackupPrompt: boolean;
+}
+
+/**
+ * E6 — compact storage-health verdict for the backup card, derived
+ * from the same summary the detailed StorageMeterCard shows. The
+ * worse percentage wins (see summariseStorage): a huge origin quota
+ * must not hide records nearing the localStorage cap.
+ */
+export function storageHealth(summary: StorageSummary): StorageHealth {
+  const worstPercent =
+    summary.percent === null && summary.localPercent === null
+      ? null
+      : Math.max(summary.percent ?? -1, summary.localPercent ?? -1);
+  const persistedNote =
+    summary.persisted === true
+      ? 'Protected from automatic browser clean-up.'
+      : summary.persisted === false
+        ? 'Not protected from automatic browser clean-up yet.'
+        : 'Browser storage protection is unavailable or unknown.';
+
+  switch (summary.level) {
+    case 'critical':
+      return {
+        level: summary.level, worstPercent, needsBackupPrompt: true,
+        label: 'Storage nearly full',
+        message: `Download a backup now — new records may stop saving once storage fills. ${persistedNote}`,
+      };
+    case 'warning':
+      return {
+        level: summary.level, worstPercent, needsBackupPrompt: true,
+        label: 'Storage filling up',
+        message: `Download a backup soon and free up space on this device. ${persistedNote}`,
+      };
+    case 'ok':
+      return {
+        level: summary.level, worstPercent, needsBackupPrompt: false,
+        label: 'Storage healthy',
+        message: persistedNote,
+      };
+    default:
+      return {
+        level: 'unknown', worstPercent, needsBackupPrompt: false,
+        label: 'Storage not reported',
+        message: `This browser did not report storage usage, so health cannot be confirmed. ${persistedNote}`,
+      };
+  }
+}
+
+/** Load the full summary (estimate + persisted + local bytes) in one call. */
+export async function loadStorageSummary(
+  manager: StorageManagerLike | null = defaultManager(),
+  storage?: StorageLike | null,
+): Promise<StorageSummary> {
+  const [estimate, persisted] = await Promise.all([
+    getStorageEstimate(manager),
+    getPersistedState(manager),
+  ]);
+  return summariseStorage({
+    usage: estimate.usage,
+    quota: estimate.quota,
+    localBytes: localStorageUsageBytes(storage),
+    persisted,
+  });
+}

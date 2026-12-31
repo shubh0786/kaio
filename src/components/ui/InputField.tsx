@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { FieldError, fieldA11yProps, fieldClassName } from '../FieldError';
 
 interface FieldProps {
@@ -101,6 +101,29 @@ export function SelectField({
           <option key={o.value} value={o.value}>{o.label}</option>
         ))}
       </select>
+    </FieldShell>
+  );
+}
+
+export function TextareaField({
+  label,
+  helper,
+  error,
+  id: idProp,
+  className = '',
+  'aria-describedby': callerDescribedBy,
+  'aria-invalid': callerInvalid,
+  ...rest
+}: FieldProps & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id'> & { id?: string }) {
+  const id = useFieldId(idProp);
+  return (
+    <FieldShell label={label} helper={helper} error={error} id={id}>
+      <textarea
+        id={id}
+        className={fieldClassName(`kinput ${className}`, error)}
+        {...fieldAriaProps(id, helper, error, callerDescribedBy, callerInvalid)}
+        {...rest}
+      />
     </FieldShell>
   );
 }

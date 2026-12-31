@@ -375,8 +375,8 @@ interface StoredMissedCategory {
 }
 
 /**
- * Missed tasks from storage (kaio-missed-tasks-v1, the list behind
- * MissedTasksAlerts) as escalation inputs. Defensive about shape:
+ * Missed tasks from storage (kaio-missed-tasks-v1) as escalation
+ * inputs. Defensive about shape:
  * entries without a usable id/due time are skipped, never thrown on.
  */
 export function loadMissedEscalationTasks(): EscalationTaskInput[] {

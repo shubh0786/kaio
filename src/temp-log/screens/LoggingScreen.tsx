@@ -12,6 +12,13 @@ export function LoggingScreen() {
   const { units, records, recorder, getTemp, getRecord, setTemp, auditTempCommit, getTempStatus, setScreen } = useTempLog();
 
   const [selectedDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  // Readings already on record when this screen opened are committed:
+  // correcting one is an amendment (reason + sign-off in Records, E3),
+  // not typing over it here. Values typed in this session stay editable
+  // until Next/Finish commits them.
+  const [committedUnitIds] = useState<Set<string>>(() => new Set(
+    units.filter(u => latestTempRecord(records, u.id, selectedDate)?.temperature).map(u => u.id),
+  ));
   const [idx, setIdx] = useState(0);
   const [showAdd, setShowAdd] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -107,7 +114,7 @@ export function LoggingScreen() {
                     const status = unit ? getTempStatus(unit, temp) : 'none';
                     const existing = unit ? getRecord(unit.id, selectedDate) : undefined;
                     const sessionName = getPinSession()?.staffName;
-                    const locked = !!existing && !!temp && (existing.signed ||
+                    const locked = !!existing && !!temp && (committedUnitIds.has(unit?.id || '') || existing.signed ||
                       (!!existing.recorder && existing.recorder !== recorder && existing.recorder !== sessionName));
                     return (
                       <>
@@ -125,7 +132,7 @@ export function LoggingScreen() {
                         {locked && (
                           <div className="flex items-center justify-center gap-1.5 mt-2" style={{ color: 'var(--text-muted)' }}>
                             <span className="text-xs font-bold">
-                              {existing?.signed ? `PIN-signed${existing.recorder ? ` by ${existing.recorder}` : ''}` : `Recorded by ${existing?.recorder}`} — change it in Records, with a reason.
+                              {existing?.signed ? `PIN-signed${existing.recorder ? ` by ${existing.recorder}` : ''}` : existing?.recorder ? `Recorded by ${existing.recorder}` : 'Already recorded'} — to correct it, use Records and give a reason (the original stays on record).
                             </span>
                           </div>
                         )}

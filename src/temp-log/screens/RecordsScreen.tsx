@@ -1,19 +1,20 @@
 import { useState, useMemo } from 'react';
 import { format, subDays, addDays, parseISO, isToday, startOfWeek } from 'date-fns';
-import { ArrowLeft, ChevronLeft, ChevronRight, Plus, Calendar, Pencil, Trash2, CheckCircle2, Download, StickyNote, AlertTriangle, BarChart3 } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Plus, Pencil, Trash2, CheckCircle2, Download, StickyNote, AlertTriangle, BarChart3 } from 'lucide-react';
 import { useTempLog } from '../useTempLog';
-import { AddUnitModal, EditUnitModal, BulkUpdateModal, ExportModal, TempEditGateModal } from '../modals';
+import { AddUnitModal, EditUnitModal, ExportModal, TempEditGateModal } from '../modals';
 import { staffRestricted } from '../../lib/roles';
 import { getPinSession, type SignOff } from '../../lib/pinAuth';
-import { classifyTempWrite, localToday, parseTemperature } from '../tempSecurity';
+import { classifyTempWrite, describeTempAmendment, localToday, parseTemperature } from '../tempSecurity';
 import type { Unit } from '../types';
 
 /**
  * One unit row. Typing edits a local draft only — nothing is written until
- * blur/Enter commits it. Light commits (today, new/own unsigned) save
- * straight away; gated commits (non-today, PIN-signed, someone else's
- * record, or clearing a value) go through TempEditGateModal for a reason +
- * PIN sign-off, and every commit is audited old → new (H4).
+ * blur/Enter commits it. A brand-new reading saves straight away; any
+ * amendment of an existing reading (E3), backfill, PIN-signed or
+ * someone else's record goes through TempEditGateModal for a reason +
+ * sign-off, and the original value/recorder/time stays in history and
+ * on the new entry's amendment block.
  */
 function TempRow({ unit: u, date, onEditUnit }: { unit: Unit; date: string; onEditUnit: (id: string) => void }) {
   const { getTemp, getRecord, setTemp, getTempStatus, getCorrectiveAction, recorder, deleteUnit } = useTempLog();
@@ -36,7 +37,7 @@ function TempRow({ unit: u, date, onEditUnit }: { unit: Unit; date: string; onEd
       existing: record, date, today: localToday(), newValue: canonical,
       recorder, sessionName: getPinSession()?.staffName,
     });
-    if (!classification.needsGate) {
+    if (!classification.needsGate && !classification.needsReason) {
       if (setTemp(u.id, date, canonical, { audit: true })) setError('');
       else setError('Could not save that temperature.');
       return;
@@ -88,6 +89,9 @@ function TempRow({ unit: u, date, onEditUnit }: { unit: Unit; date: string; onEd
         </div>
       </div>
       {error && <p className="text-xs font-bold text-red-400 mt-1 ml-7" role="alert">{error}</p>}
+      {record && describeTempAmendment(record) && (
+        <p className="text-xs mt-1 ml-7" style={{ color: 'var(--text-muted)' }}>{describeTempAmendment(record)}</p>
+      )}
       {ca && <p className="text-xs text-amber-600 mt-1 ml-7">Action: {ca}</p>}
       {gate && (
         <TempEditGateModal
@@ -101,13 +105,11 @@ function TempRow({ unit: u, date, onEditUnit }: { unit: Unit; date: string; onEd
 }
 
 export function RecordsScreen() {
-  const { units, getTemp, getTempStatus, getNote, setNoteText, setScreen } = useTempLog();
+  const { units, getTemp, getTempStatus, getNote, setNoteText, setScreen, selectedDate: date, setSelectedDate: setDate } = useTempLog();
   const staffMode = staffRestricted();
 
-  const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [showAdd, setShowAdd] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
-  const [showBulk, setShowBulk] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [showWeekly, setShowWeekly] = useState(false);
 
@@ -137,7 +139,6 @@ export function RecordsScreen() {
           <h2 className="text-lg font-bold" style={{ color: 'var(--navy)' }}>Daily Records</h2>
           <div className="flex gap-1.5 no-print">
             {!staffMode && <button onClick={() => setShowAdd(true)} className="p-2.5 rounded-xl transition-all" style={{ color: 'var(--text-muted)' }} title="Add unit"><Plus size={18} /></button>}
-            {!staffMode && <button onClick={() => setShowBulk(true)} className="p-2.5 rounded-xl transition-all" style={{ color: 'var(--text-muted)' }} title="Bulk update"><Calendar size={18} /></button>}
           </div>
         </div>
 
@@ -235,7 +236,6 @@ export function RecordsScreen() {
 
       {showAdd && !staffMode && <AddUnitModal onClose={() => setShowAdd(false)} />}
       {editId && !staffMode && <EditUnitModal unitId={editId} onClose={() => setEditId(null)} />}
-      {showBulk && !staffMode && <BulkUpdateModal onClose={() => setShowBulk(false)} />}
       {showExport && !staffMode && <ExportModal baseDate={date} onClose={() => setShowExport(false)} />}
     </div>
   );

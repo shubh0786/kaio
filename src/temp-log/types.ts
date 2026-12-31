@@ -5,7 +5,32 @@ export interface Unit {
   maxTemp: number;
 }
 
+/**
+ * Amendment metadata (E3): when a recorded temperature is corrected or
+ * cleared, the new entry carries what it replaced — original value,
+ * recorder, signature and entry time — plus who amended it, when, and
+ * why. The original entry also stays in history untouched; this makes
+ * the amendment self-describing in the verifier pack and after a
+ * backup/restore, without relying on the audit trail alone.
+ */
+export interface TempAmendment {
+  /** Id of the entry replaced, when it had one (legacy rows may not). */
+  originalRecordId?: string;
+  originalTemperature: string;
+  originalRecorder?: string;
+  originalSigned?: boolean;
+  originalSignedAt?: string; // ISO
+  originalEnteredAt?: string; // ISO
+  amendedBy: string;
+  amendedAt: string; // ISO
+  /** Reason given at the edit gate; '' only for a same-day correction
+   *  by the original recorder before the record was committed. */
+  reason: string;
+}
+
 export interface TemperatureRecord {
+  /** Unique entry id (rechecks append a new entry; older records have none). */
+  id?: string;
   unitId: string;
   date: string;
   temperature: string;
@@ -24,6 +49,8 @@ export interface TemperatureRecord {
   imported?: boolean;
   /** Reason given for a late/backfilled entry or a gated edit. */
   lateReason?: string;
+  /** Set when this entry amends (corrects/clears) an earlier reading. */
+  amendment?: TempAmendment;
 }
 
 export interface DailyNote {

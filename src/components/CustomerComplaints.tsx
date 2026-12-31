@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useId } from 'react';
 import { load, save } from '../lib/storage';
-import { Plus, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plus, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
 import { format } from 'date-fns';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
@@ -11,8 +11,9 @@ import { prefersReducedMotion, useBetaCollapseDelete } from '../lib/betaTransiti
 import { useSheetA11y } from './useSheetA11y';
 import { staffRestricted } from '../lib/roles';
 import { validateComplaint, type ComplaintErrors } from '../lib/mpiRecords';
+import { applyRecordEdit, editedLabel, recordEditDiff, replaceRecordById, type EditedMeta } from '../lib/recordEdit';
 
-interface Complaint {
+interface Complaint extends EditedMeta {
   id: string;
   customerName: string;
   contact: string;
@@ -38,6 +39,7 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
   const collapseClass = (id: string) => (prefersReducedMotion() ? '' : betaCollapseClass(id));
   const [complaints, setComplaints] = useState<Complaint[]>(() => load(STORAGE_KEY, []));
   const [showSheet, setShowSheet] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm(recorder));
@@ -60,8 +62,24 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
   }
 
   const openSheet = () => {
+    setEditingId(null);
     setForm(emptyForm(recorder));
     setErrors({});
+    setShowSheet(true);
+  };
+
+  const openEdit = (c: Complaint) => {
+    if (staffRestricted()) return;
+    setEditingId(c.id);
+    setForm({
+      customerName: c.customerName ?? '', contact: c.contact ?? '',
+      purchaseDate: c.purchaseDate ?? '', affectedFood: c.affectedFood ?? '',
+      batchLot: c.batchLot ?? '', cause: c.cause ?? '',
+      complaint: c.complaint ?? '', actionTaken: c.actionTaken ?? '',
+      prevention: c.prevention ?? '', recordedBy: c.recordedBy ?? '',
+    });
+    setErrors({});
+    setSaveError('');
     setShowSheet(true);
   };
 
@@ -75,6 +93,23 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
       ...form,
       createdAt: new Date().toISOString(),
     };
+    if (editingId) {
+      const original = complaints.find((c) => c.id === editingId);
+      if (!original) { setShowSheet(false); return; }
+      const edited = applyRecordEdit(original, { ...form }, recorder);
+      const updated = replaceRecordById(complaints, edited);
+      if (!save(STORAGE_KEY, updated)) {
+        setSaveError('Not saved — device storage could not be written. Your edit is still here; free up space and tap Save again.');
+        return;
+      }
+      setSaveError('');
+      setComplaints(updated);
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'complaints', edited.id, 'edit',
+        `Complaint edited: ${recordEditDiff(original, edited, { redact: ['customerName', 'contact'] })}`);
+      setEditingId(null);
+      setShowSheet(false);
+      return;
+    }
     const updated = [entry, ...complaints];
     if (!save(STORAGE_KEY, updated)) {
       // K12: keep the draft open and editable; do not claim it saved.
@@ -180,6 +215,13 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
                     </div>
                   )}
                   <p className="text-xs" style={{ color: 'var(--text-faint)' }}>Recorded by {c.recordedBy}</p>
+                  {editedLabel(c) && <p className="text-xs" style={{ color: 'var(--text-faint)' }}>{editedLabel(c)}</p>}
+                  <button
+                    onClick={(e) => { e.stopPropagation(); openEdit(c); }}
+                    className="w-full py-3 min-h-[44px] rounded-xl text-sm font-semibold btn-outline active:scale-[0.97] transition-all flex items-center justify-center gap-2"
+                  >
+                    <Pencil size={15} /> Edit Complaint
+                  </button>
                   <button
                     onClick={(e) => { e.stopPropagation(); requestDelete(c.id, () => deleteComplaint(c.id)); }}
                     className="w-full py-3 min-h-[44px] rounded-xl text-sm font-semibold text-red-500 bg-danger-light active:scale-[0.97] transition-all"
@@ -200,10 +242,10 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
       {showSheet && (
         <>
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
-          <div className="sheet" {...sheetProps} aria-label="New complaint">
+          <div className="sheet" {...sheetProps} aria-label={editingId ? 'Edit complaint' : 'New complaint'}>
             <div className="sheet-handle" />
             <div className="p-5 space-y-4">
-              <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>New Complaint</h3>
+              <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>{editingId ? 'Edit Complaint' : 'New Complaint'}</h3>
               <InputField label="Customer Name" id="complaint-customer-name" error={errors.customerName} value={form.customerName} onChange={(v) => set('customerName', v)} />
               <InputField label="Contact Details" value={form.contact} onChange={(v) => set('contact', v)} />
               <InputField label="Date/Time of Purchase" value={form.purchaseDate} onChange={(v) => set('purchaseDate', v)} type="datetime-local" />
@@ -220,7 +262,7 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
                   Cancel
                 </button>
                 <button onClick={addComplaint} className="btn-primary flex-1 py-3 min-h-[44px] rounded-xl text-sm">
-                  Save
+                  {editingId ? 'Save Changes' : 'Save'}
                 </button>
               </div>
             </div>
@@ -231,30 +273,34 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
   );
 }
 
-function InputField({ label, value, onChange, type = 'text', id, error }: {
+function InputField({ label, value, onChange, type = 'text', id: idProp, error }: {
   label: string; value: string; onChange: (v: string) => void; type?: string; id?: string; error?: string;
 }) {
+  const generatedId = useId();
+  const id = idProp ?? generatedId;
   return (
     <div>
       <label htmlFor={id} className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>{label}</label>
-      <input id={id} type={type} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}
-        style={invalidFieldStyle(error)} {...(id ? fieldA11yProps(id, error) : {})}
+      <input id={id} type={type} value={value} onChange={(e) => onChange(e.target.value)}
+        style={invalidFieldStyle(error)} {...fieldA11yProps(id, error)}
         className="glass-input w-full px-4 py-3 rounded-xl text-sm" />
-      {id && <FieldError fieldId={id}>{error}</FieldError>}
+      <FieldError fieldId={id}>{error}</FieldError>
     </div>
   );
 }
 
-function AreaField({ label, value, onChange, id, error }: {
+function AreaField({ label, value, onChange, id: idProp, error }: {
   label: string; value: string; onChange: (v: string) => void; id?: string; error?: string;
 }) {
+  const generatedId = useId();
+  const id = idProp ?? generatedId;
   return (
     <div>
       <label htmlFor={id} className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>{label}</label>
-      <textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} rows={3} aria-label={label}
-        style={invalidFieldStyle(error)} {...(id ? fieldA11yProps(id, error) : {})}
+      <textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} rows={3}
+        style={invalidFieldStyle(error)} {...fieldA11yProps(id, error)}
         className="glass-input w-full px-4 py-3 rounded-xl text-sm resize-y" />
-      {id && <FieldError fieldId={id}>{error}</FieldError>}
+      <FieldError fieldId={id}>{error}</FieldError>
     </div>
   );
 }

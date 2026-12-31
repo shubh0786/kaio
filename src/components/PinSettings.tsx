@@ -134,7 +134,8 @@ export default function PinSettings({ recorder }: { recorder: string }) {
             type="button"
             onClick={() => toggle(!enabled)}
             className={`toggle ${enabled ? 'on' : ''}`}
-            aria-pressed={enabled}
+            role="switch"
+            aria-checked={enabled}
             aria-label="Require PIN sign-off"
           />
         </div>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import {
   AlertTriangle, ArrowRight, Camera, CheckCircle2, ChevronDown, ClipboardList, Flame, Plus,
-  ShieldCheck, Snowflake, Thermometer, Trash2, Truck, X,
+  Pencil, ShieldCheck, Snowflake, Thermometer, Trash2, Truck, X,
 } from 'lucide-react';
 import ItemIcon, { FlCheckbox, FlPill, itemIconFor, useNewDesign } from './ItemIcon';
 import { load, save } from '../lib/storage';
@@ -24,7 +24,7 @@ import {
   CHOMP_KEYS, CHOMP_KIND_LABELS, DIARY_TOPICS, RECEIVING_CATEGORIES, RECEIVING_CORRECTIVE_ACTIONS,
   RECEIVING_UNITS, addChompRecord, assessCalibration, assessCooling,
   assessHotHolding, assessMeatPoultry, assessReceivingItem, assessReheating,
-  listChompRecords, newRecordId, receivingIssues, receivingTempChips, summariseRecord, validateRecord,
+  listChompRecords, newRecordId, receivingIssues, receivingTempChips, summariseRecord, updateChompRecord, validateRecord,
   type CalibrationMethod, type ChompKind, type ChompRecord, type DiaryTopic,
   type ReceivingItem,
 } from '../lib/chompRecords';
@@ -151,6 +151,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
   const [collapsedItemIds, setCollapsedItemIds] = useState<Set<string>>(new Set());
   const [orders, setOrders] = useState(() => openSupplierOrders());
   const [selectedOrderId, setSelectedOrderId] = useState('');
+  const [editing, setEditing] = useState<{ id: string; createdAt: string } | null>(null);
   const [showOrderPicker, setShowOrderPicker] = useState(false);
   const [pickerOrderIds, setPickerOrderIds] = useState<string[] | null>(null);
   const suppliers = useMemo<StoredSupplier[]>(() => {
@@ -168,13 +169,14 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
   }, [suppliers, resetGrouped]);
   // Grouped flow: an expected order arrived, all Frozen/Chilled/Dry.
   // Manual entry, sending, and hot/live-shellfish keep the per-item form.
-  const groupedMode = isNew && kind === 'receivingSending' && val('direction') !== 'sending'
+  const groupedMode = !editing && isNew && kind === 'receivingSending' && val('direction') !== 'sending'
     && selectedOrderId !== '' && isGroupableDelivery(items);
   const exceptionIncomplete = groupedMode
     ? items.filter((i) => exceptionOpenIds.has(i.id) && (i.condition ?? 'ok') === 'ok')
     : [];
   const chooseSupplier = (supplierId: string) => {
     set('supplierId', supplierId);
+    if (editing) return; // editing never pulls in an expected order
     if (!supplierId || supplierId === '__other') return;
     const supplier = suppliers.find((x) => x.id === supplierId);
     const matches = ordersForSupplier(orders, supplierId, supplier?.name ?? '');
@@ -185,13 +187,76 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
   // AND delivered items automatically; multiple orders -> popup to select.
   const autoOrderDone = useRef(false);
   useEffect(() => {
+    // An edit deep-link (Suppliers → Edit delivery) wins over auto-order.
+    try { if (sessionStorage.getItem('kaio-edit-receiving-id')) { autoOrderDone.current = true; return; } } catch { /* ignore */ }
     if (autoOrderDone.current || initialKind !== 'receivingSending' || !orders.length) return;
     autoOrderDone.current = true;
     if (orders.length === 1) applyOrder(orders[0]);
     else { setPickerOrderIds(null); setShowOrderPicker(true); }
   }, [orders, initialKind, applyOrder]);
 
+  const loadRecordForEdit = useCallback((record: ChompRecord, recordKind: ChompKind) => {
+    if (staffRestricted()) return;
+    kindRef.current = recordKind;
+    setKind(recordKind);
+    setRecords(listChompRecords(recordKind));
+    setEditing({ id: record.id, createdAt: record.createdAt });
+    const nextF: Record<string, string> = { date: record.date || today() };
+    for (const [key, value] of Object.entries(record as unknown as Record<string, unknown>)) {
+      if (typeof value === 'string' && key !== 'photoDataUrl') nextF[key] = value;
+      else if (typeof value === 'number') nextF[key] = String(value);
+    }
+    setF(nextF);
+    if (recordKind === 'receivingSending' && 'items' in record) {
+      setItems(record.items.length ? record.items.map((i) => ({ ...i })) : [emptyItem()]);
+      setProblems(record.problems);
+      setPhoto(record.photoDataUrl || '');
+      setExpandedItemId(null);
+      setCollapsedItemIds(new Set());
+    } else {
+      setItems([emptyItem()]);
+      setProblems(null);
+      setPhoto('');
+    }
+    if (recordKind === 'pestChecks' && 'signsOfPests' in record) setPestSigns(record.signsOfPests);
+    else setPestSigns(null);
+    resetGrouped();
+    setSelectedOrderId('');
+    setErrors([]);
+    setSavedMsg('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [resetGrouped]);
+
+  // Deep-link from Suppliers & Deliveries: edit this receiving record.
+  const editLinkDone = useRef(false);
+  useEffect(() => {
+    if (editLinkDone.current) return;
+    editLinkDone.current = true;
+    let id: string | null = null;
+    try {
+      id = sessionStorage.getItem('kaio-edit-receiving-id');
+      if (id) sessionStorage.removeItem('kaio-edit-receiving-id');
+    } catch { /* ignore */ }
+    if (!id) return;
+    const record = listChompRecords('receivingSending').find((r) => r.id === id);
+    if (record) loadRecordForEdit(record, 'receivingSending');
+  }, [loadRecordForEdit]);
+
+  const cancelEdit = () => {
+    setEditing(null);
+    setF({ date: today() });
+    setItems([emptyItem()]);
+    resetGrouped();
+    setProblems(null);
+    setPestSigns(null);
+    setPhoto('');
+    setSelectedOrderId('');
+    setErrors([]);
+    setSavedMsg('');
+  };
+
   const switchKind = (next: ChompKind) => {
+    setEditing(null);
     kindRef.current = next;
     setKind(next);
     setRecords(listChompRecords(next));
@@ -209,12 +274,12 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
   };
 
   const base = useCallback(() => ({
-    id: newRecordId(),
+    id: editing?.id ?? newRecordId(),
     date: val('date') || today(),
     recorder,
     signed: false,
-    createdAt: new Date().toISOString(),
-  }), [f, recorder]); // eslint-disable-line react-hooks/exhaustive-deps -- val reads f
+    createdAt: editing?.createdAt ?? new Date().toISOString(),
+  }), [f, recorder, editing]); // eslint-disable-line react-hooks/exhaustive-deps -- val reads f
 
   const buildRecord = (): ChompRecord => {
     switch (kind) {
@@ -298,10 +363,13 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
   };
 
   const commit = (record: ChompRecord, signOff: SignOff) => {
-    const { errors: errs, saved } = addChompRecord(kind, record, signOff);
+    const isEdit = !!editing && record.id === editing.id;
+    const { errors: errs, saved } = isEdit
+      ? updateChompRecord(kind, record, signOff)
+      : addChompRecord(kind, record, signOff);
     if (errs.length) { setErrors(errs); return; }
     if (!saved) { setErrors(['Could not save on this device — see the storage warning above.']); return; }
-    if (kind === 'receivingSending' && 'orderId' in record && record.orderId) {
+    if (!isEdit && kind === 'receivingSending' && 'orderId' in record && record.orderId) {
       completeSupplierOrder(record.orderId, record.id, record.items, signOff);
       setOrders(openSupplierOrders());
       setSelectedOrderId('');
@@ -311,7 +379,8 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
     const groupedDone = kind === 'receivingSending' && 'groupedDelivery' in record && record.groupedDelivery
       ? ` Done by ${record.groupedDelivery.completedBy} at ${format(new Date(record.groupedDelivery.completedAt), 'h:mm a, EEE d MMM')}.`
       : '';
-    setSavedMsg(`${CHOMP_KIND_LABELS[kind]} record saved${signOff.signed ? ` (signed by ${signOff.staffName})` : ''}.${groupedDone}`);
+    setSavedMsg(`${CHOMP_KIND_LABELS[kind]} record ${isEdit ? 'updated' : 'saved'}${signOff.signed ? ` (signed by ${signOff.staffName})` : ''}.${groupedDone}`);
+    setEditing(null);
     setF({ date: today() });
     setItems([emptyItem()]);
     resetGrouped();
@@ -322,6 +391,10 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
   };
 
   const handleSave = () => {
+    if (editing && staffRestricted()) {
+      setErrors(['Only a manager can edit a saved record.']);
+      return;
+    }
     if (exceptionIncomplete.length) {
       setErrors(exceptionIncomplete.map((i) =>
         `"${i.name.trim()}" is unticked — choose Short, Damaged or Missing, or tick it again`));
@@ -554,12 +627,23 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
         ))}
       </div>
 
+      {editing && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl p-3" role="status"
+          style={{ background: 'var(--bg-alt)', border: '1px solid var(--border)' }}>
+          <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+            Editing saved {CHOMP_KIND_LABELS[kind]} record — original stays in the audit trail.
+          </p>
+          <button type="button" onClick={cancelEdit} className="btn-outline min-h-[44px] px-4 rounded-xl text-sm font-medium shrink-0">
+            Cancel edit
+          </button>
+        </div>
+      )}
       <Reveal key={kind}>
         <div className={videoReceiving ? 'space-y-4' : `${isNew ? 'fl-card' : 'card'} rounded-2xl p-4 space-y-4`}
           style={!videoReceiving && isNew ? { background: 'var(--fl-surface)', border: '1px solid var(--fl-border)' } : undefined}>
           {!videoReceiving && (<>
           <h3 className="text-base font-bold" style={{ color: isNew ? 'var(--fl-ink)' : 'var(--text)' }}>
-            New {CHOMP_KIND_LABELS[kind]} Record
+            {editing ? 'Edit' : 'New'} {CHOMP_KIND_LABELS[kind]} Record
           </h3>
           {text('date', 'Date', { type: 'date' })}
           </>)}
@@ -1123,7 +1207,7 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
           <button type="button" onClick={handleSave}
             className={`btn-primary w-full ${isNew ? 'min-h-[56px] rounded-full text-[16px] font-bold flex items-center justify-center gap-2' : 'min-h-[44px] rounded-xl text-sm font-semibold'}`}
             style={isNew ? { background: 'var(--fl-lime)', color: 'var(--fl-on-lime)', border: 'none' } : undefined}>
-            {videoReceiving ? <>{sending ? 'Confirm Sending' : 'Confirm Delivery'} <ArrowRight size={19} /></> : <>Save {CHOMP_KIND_LABELS[kind]} record</>}
+            {editing ? <>Save changes</> : videoReceiving ? <>{sending ? 'Confirm Sending' : 'Confirm Delivery'} <ArrowRight size={19} /></> : <>Save {CHOMP_KIND_LABELS[kind]} record</>}
           </button>
           {videoReceiving && (
             <div className="space-y-1.5 pt-1 text-center">
@@ -1164,11 +1248,18 @@ export function DailyRecords({ recorder, initialKind = 'receivingSending' }: {
               <p className="text-sm font-semibold break-words" style={{ color: 'var(--text)' }}>{summariseRecord(kind, r)}</p>
               <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
                 {r.date} · {r.recorder || 'Recorder'}{r.signed ? ' · PIN signed' : ''}
+                {r.editedBy ? ` · Edited by ${r.editedBy}${r.editedAt ? ` · ${r.editedAt.slice(0, 10)}` : ''}` : ''}
               </p>
               {kind === 'receivingSending' && 'photoDataUrl' in r && r.photoDataUrl && (
                 <img src={r.photoDataUrl} alt="Record evidence" className="mt-2 w-full max-w-xs h-auto rounded-xl" />
               )}
             </div>
+            {!restricted && (
+<button type="button" onClick={() => loadRecordForEdit(r, kind)} aria-label="Edit record"
+              className="w-11 h-11 flex items-center justify-center rounded-xl active:scale-95 transition-all shrink-0" style={{ color: 'var(--text-muted)' }}>
+              <Pencil size={17} />
+            </button>
+)}
             {!restricted && (
 <button type="button" onClick={() => handleDelete(r.id)} aria-label="Delete record"
               className="w-11 h-11 flex items-center justify-center rounded-xl text-red-400 active:scale-95 transition-all shrink-0">

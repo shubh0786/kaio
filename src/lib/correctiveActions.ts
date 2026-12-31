@@ -100,6 +100,42 @@ export function saveCorrectiveAction(a: Omit<CorrectiveAction, 'id' | 'createdAt
   return rec;
 }
 
+/**
+ * Keep a mirrored corrective entry in sync when its source record is
+ * edited (E1): update the register copy in place (id/createdAt and any
+ * follow-up fields preserved), create it when an edit introduces a
+ * problem, or remove it when an edit shows there was no problem — the
+ * audit trail keeps the before/after either way.
+ */
+export function syncMirroredCorrectiveAction(
+  sourceKey: string,
+  entry: Omit<CorrectiveAction, 'id' | 'createdAt'> | null,
+): 'created' | 'updated' | 'removed' | 'none' {
+  const all = listCorrectiveActions();
+  const existing = all.find((x) => x.sourceKey === sourceKey);
+  if (!entry) {
+    if (!existing) return 'none';
+    save(STORAGE_KEYS.correctiveActions, all.filter((x) => x.sourceKey !== sourceKey));
+    return 'removed';
+  }
+  if (!existing) {
+    saveCorrectiveAction(entry);
+    return 'created';
+  }
+  const updated: CorrectiveAction = {
+    ...existing,
+    ...entry,
+    id: existing.id,
+    createdAt: existing.createdAt,
+    whatHappened: entry.whatHappened.trim(),
+    actionTaken: entry.actionTaken.trim(),
+    handledBy: entry.handledBy.trim(),
+    date: isValidDateStr(entry.date) ? entry.date : existing.date,
+  };
+  save(STORAGE_KEYS.correctiveActions, all.map((x) => (x.sourceKey === sourceKey ? updated : x)));
+  return 'updated';
+}
+
 /* ------------------------------------------------------------------ */
 /* Delivery problems -> unified register (B4)                          */
 /*                                                                     */

@@ -1,8 +1,14 @@
 import { useMemo, useState } from 'react';
 import { load, save, isDemoMode } from '../lib/storage';
 import {
-  ChevronDown, ChevronRight, Calendar, CheckCheck, X, Folder, UtensilsCrossed,
+  ChevronDown, ChevronRight, Calendar, CheckCheck, X, Folder, Plus,
+  UtensilsCrossed, Wrench, Users, Building2, type LucideIcon,
 } from 'lucide-react';
+import { Button, IconButton } from './ui/Button';
+import { Card, SectionTitle } from './ui/Card';
+import { InputField, SelectField } from './ui/InputField';
+import { Stepper } from './ui/Stepper';
+import { AlertBanner } from './ui/AlertBanner';
 import { format } from 'date-fns';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { useSheetA11y } from './useSheetA11y';
@@ -109,10 +115,9 @@ const EMPTY_STORE: Store = {
   tasks: [],
 };
 
-const BG = '#0f0f0f';
-const CARD = '#1e1e1e';
-const ORANGE = '#f97316';
-const BLUE = '#38bdf8';
+const GROUP_ICONS: Record<KitchenGroupId, LucideIcon> = {
+  food: UtensilsCrossed, equipment: Wrench, team: Users, facility: Building2,
+};
 
 type Props = { onClose: () => void };
 
@@ -215,281 +220,266 @@ export default function KitchenTaskManager({ onClose }: Props) {
     if (persistStore(next)) setDiaryNote('');
   };
 
+  const openWizard = () => {
+    setWizardOpen(true); setWStep(1); setWGroup('food');
+    setWFolder(foldersInGroup('food')[0]?.id || '');
+  };
+  const activeTasks = store.tasks.filter((t) => !t.archived).length;
+
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col w-full max-w-full overflow-hidden pb-[env(safe-area-inset-bottom,0px)]" style={{ background: BG, color: '#e5e5e5' }}>
-      <header className="flex items-center justify-between gap-3 px-4 py-3 border-b shrink-0 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))]" style={{ borderColor: '#2a2a2a' }}>
-        <h1 className="text-sm font-bold tracking-wide truncate min-w-0" style={{ color: ORANGE }}>Kitchen App</h1>
-        <button type="button" onClick={onClose} className="w-11 h-11 shrink-0 grid place-items-center rounded-lg hover:bg-white/5" aria-label="Close">
-          <X size={20} />
-        </button>
+    <div className="fixed inset-0 z-[100] flex flex-col w-full max-w-full overflow-hidden pb-[env(safe-area-inset-bottom,0px)]" style={{ background: 'var(--fl-paper)', color: 'var(--fl-ink)' }}>
+      <header className="shrink-0 border-b pt-[max(0.75rem,env(safe-area-inset-top,0px))] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] pb-3" style={{ background: 'var(--bg-bar)', borderColor: 'var(--fl-border)' }}>
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-white" style={{ background: 'linear-gradient(135deg, var(--fl-lime), var(--fl-lime-mid))' }} aria-hidden="true">
+              <UtensilsCrossed size={20} />
+            </span>
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-bold leading-tight">Kitchen tasks</h1>
+              <p className="truncate text-xs" style={{ color: 'var(--fl-muted)' }}>
+                {activeTasks} active task{activeTasks === 1 ? '' : 's'} · Food, equipment, team &amp; facility
+              </p>
+            </div>
+          </div>
+          <IconButton icon={X} label="Close kitchen tasks" onClick={onClose} />
+        </div>
       </header>
 
-      <div className="flex flex-col md:flex-row flex-1 min-h-0 min-w-0">
-        <aside className="w-full md:w-[280px] max-h-[42dvh] md:max-h-none shrink-0 border-b md:border-b-0 md:border-r flex flex-col min-h-0 min-w-0" style={{ borderColor: '#2a2a2a', background: '#0a0a0a' }}>
-          <button
-            type="button"
-            onClick={() => { setWizardOpen(true); setWStep(1); setWGroup('food'); setWFolder(foldersInGroup('food')[0]?.id || ''); }}
-            className="m-3 min-h-[48px] py-3 px-3 rounded-lg text-sm font-bold text-black shrink-0"
-            style={{ background: ORANGE }}
-          >
-            Add a new task
-          </button>
-          <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 pb-4 text-[13px]">
-            {store.groups.map((g) => {
-              const fds = foldersInGroup(g.id);
-              const open = openGroups[g.id];
-              return (
-                <div key={g.id} className="mb-1">
-                  <button
-                    type="button"
-                    onClick={() => toggleGroup(g.id)}
-                    className="w-full min-h-[44px] flex items-center gap-2 px-2 py-2 rounded-md hover:bg-white/5 text-left"
-                  >
-                    {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                    <UtensilsCrossed size={14} className="opacity-70" />
-                    <span className="font-semibold flex-1 min-w-0 truncate">{g.label}</span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded opacity-80 shrink-0" style={{ background: '#1e3a5f', color: BLUE }}>{g.label}</span>
-                  </button>
-                  {open && (
-                    <div className="ml-2 sm:ml-4 pl-2 border-l border-white/10">
-                      {fds.map((fd) => {
-                        const tasks = store.tasks.filter((t) => t.folderId === fd.id && !t.archived);
-                        const fo = openFolders[fd.id];
-                        return (
-                          <div key={fd.id}>
-                            <button
-                              type="button"
-                              onClick={() => toggleFolder(fd.id)}
-                              className="w-full min-h-[44px] flex items-center gap-2 py-1.5 text-left opacity-90"
-                            >
-                              {fo ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                              <Folder size={14} className="opacity-60" />
-                              <span className="min-w-0 break-words">{fd.name}</span>
-                            </button>
-                            {fo && (
-                              <ul className="ml-3 sm:ml-6 mb-2 space-y-0.5">
-                                {tasks.map((t) => {
-                                  const active = t.id === selectedId;
-                                  return (
-                                    <li key={t.id}>
-                                      <button
-                                        type="button"
-                                        onClick={() => setSelectedId(t.id)}
-                                        className="w-full min-h-[44px] text-left py-1.5 px-2 rounded flex items-center gap-2"
-                                        style={
-                                          active
-                                            ? { background: '#2d2419', color: ORANGE }
-                                            : { color: '#ddd' }
-                                        }
-                                      >
-                                        <Calendar size={12} className="shrink-0 opacity-70" />
-                                        <span className="truncate min-w-0">{t.name}</span>
-                                      </button>
-                                    </li>
-                                  );
-                                })}
-                              </ul>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </nav>
-        </aside>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+        <div className="mx-auto grid w-full max-w-5xl min-w-0 gap-4 md:grid-cols-[300px_minmax(0,1fr)]">
+          <Card size="lg" className="min-w-0 self-start">
+            <Button block icon={Plus} onClick={openWizard}>Add a new task</Button>
+            <nav className="mt-4 space-y-1" aria-label="Kitchen task categories">
+              {store.groups.map((g) => {
+                const fds = foldersInGroup(g.id);
+                const open = openGroups[g.id];
+                const GroupIcon = GROUP_ICONS[g.id];
+                const count = store.tasks.filter((t) => !t.archived && fds.some((f) => f.id === t.folderId)).length;
+                return (
+                  <div key={g.id}>
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(g.id)}
+                      aria-expanded={open}
+                      className="flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2 py-2 text-left"
+                      style={{ color: 'var(--fl-ink)' }}
+                    >
+                      {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                      <GroupIcon size={16} style={{ color: 'var(--fl-lime-deep)' }} />
+                      <span className="min-w-0 flex-1 truncate font-semibold">{g.label}</span>
+                      <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ background: 'var(--fl-pale)', color: 'var(--fl-lime-deep)' }}>{count}</span>
+                    </button>
+                    {open && (
+                      <div className="ml-4 border-l pl-2" style={{ borderColor: 'var(--fl-border)' }}>
+                        {fds.map((fd) => {
+                          const tasks = store.tasks.filter((t) => t.folderId === fd.id && !t.archived);
+                          const fo = openFolders[fd.id];
+                          return (
+                            <div key={fd.id}>
+                              <button
+                                type="button"
+                                onClick={() => toggleFolder(fd.id)}
+                                aria-expanded={fo}
+                                className="flex min-h-[44px] w-full items-center gap-2 py-1.5 text-left text-sm"
+                                style={{ color: 'var(--fl-muted)' }}
+                              >
+                                {fo ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                                <Folder size={14} />
+                                <span className="min-w-0 break-words font-medium">{fd.name}</span>
+                              </button>
+                              {fo && (
+                                <ul className="mb-2 ml-4 space-y-0.5">
+                                  {tasks.length === 0 && (
+                                    <li className="px-2 py-1 text-xs" style={{ color: 'var(--fl-muted)' }}>No tasks yet</li>
+                                  )}
+                                  {tasks.map((t) => {
+                                    const active = t.id === selectedId;
+                                    return (
+                                      <li key={t.id}>
+                                        <button
+                                          type="button"
+                                          onClick={() => setSelectedId(t.id)}
+                                          aria-current={active ? 'true' : undefined}
+                                          className="flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-sm"
+                                          style={active
+                                            ? { background: 'var(--fl-pale)', color: 'var(--fl-lime-deep)', fontWeight: 700 }
+                                            : { color: 'var(--fl-ink)' }}
+                                        >
+                                          <Calendar size={13} className="shrink-0" />
+                                          <span className="min-w-0 truncate">{t.name}</span>
+                                        </button>
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </nav>
+          </Card>
 
-        <main className="flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain p-3 sm:p-4 md:p-6">
-          {taskError && <p role="alert" className="text-sm font-semibold mb-3" style={{ color: '#fca5a5' }}>{taskError}</p>}
-          {!selected ? (
-            <div className="max-w-2xl rounded-xl p-5 border" style={{ background: CARD, borderColor: '#333' }}>
-              <h2 className="text-lg font-bold text-white mb-2">Create your first task</h2>
-              <p className="text-sm opacity-80 mb-4">Categories are ready. Add a task, then edit it, add diary notes, or archive it here. No demo tasks are added to a real venue.</p>
-              <button type="button" onClick={() => { setWizardOpen(true); setWStep(1); }} className="min-h-[48px] px-5 rounded-lg text-sm font-bold text-black" style={{ background: ORANGE }}>Add a new task</button>
-            </div>
-          ) : (
-            <div className="max-w-2xl w-full rounded-xl p-4 sm:p-5 border" style={{ background: CARD, borderColor: '#333' }}>
-              <h2 className="text-lg font-bold text-white mb-1 break-words">{selected.name}</h2>
-              <p className="text-xs opacity-70 mb-1">
-                Category: {store.folders.find((f) => f.id === selected.folderId)?.name}
-              </p>
-              <p className="text-xs opacity-70 mb-4">
-                Group: {store.groups.find((g) => g.id === store.folders.find((f) => f.id === selected.folderId)?.groupId)?.label}
-              </p>
-              <div className="flex flex-wrap gap-2 mb-4">
-                <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border" style={{ borderColor: BLUE, color: BLUE }}>
-                  <Calendar size={12} /> Scheduled
-                </span>
-                <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border" style={{ borderColor: BLUE, color: BLUE }}>
-                  <CheckCheck size={12} /> Prove your method — {selected.proveDone} / {selected.proveTotal}
-                </span>
-              </div>
-              <p className="text-sm opacity-80 mb-1">Frequency: {selected.frequencyLabel}</p>
-              <p className="text-sm opacity-80 mb-6">
-                Next occurrence:{' '}
-                {(() => {
-                  const d = parseValidDate(selected.nextOccurrence);
-                  return d ? `${format(d, 'dd/MM/yyyy')} @ 12:00am` : invalidDateLabel(selected.nextOccurrence);
-                })()}
-              </p>
-              <p className="text-sm font-semibold text-white mb-2">Method:</p>
-              <ul className="text-sm opacity-90 list-disc pl-5 space-y-1">
-                {selected.methodLines.map((line, i) => (
-                  <li key={i} className="break-words">{line}</li>
-                ))}
-              </ul>
-              <div className="flex flex-wrap gap-x-2 gap-y-1 mt-8 text-sm">
-                <button type="button" onClick={() => { setEditName(selected.name); setEditMethod(selected.methodLines.join('\n')); setEditing((v) => !v); }} aria-expanded={editing} className="font-medium min-h-[44px] px-2" style={{ color: BLUE }}>Edit task</button>
-                <button type="button" onClick={() => setShowDiary((v) => !v)} aria-expanded={showDiary} className="font-medium min-h-[44px] px-2" style={{ color: BLUE }}>View diary</button>
-                <button type="button" onClick={archiveSelected} className="font-medium opacity-80 min-h-[44px] px-2">Archive</button>
-              </div>
-              {editing && (
-                <div className="mt-4 space-y-3">
-                  <label className="block text-sm font-semibold text-white">Task name
-                    <input value={editName} onChange={(e) => setEditName(e.target.value)} className="mt-1 w-full min-h-[48px] rounded-lg px-3 bg-zinc-800 border border-zinc-600 text-white" />
-                  </label>
-                  <label className="block text-sm font-semibold text-white">Method (one step per line)
-                    <textarea value={editMethod} onChange={(e) => setEditMethod(e.target.value)} rows={4} className="mt-1 w-full rounded-lg px-3 py-2 bg-zinc-800 border border-zinc-600 text-white" />
-                  </label>
-                  <button type="button" onClick={saveEdit} className="min-h-[48px] px-5 rounded-lg text-sm font-bold text-black" style={{ background: ORANGE }}>Save task</button>
+          <main className="min-w-0">
+            {taskError && (
+              <div className="mb-4"><AlertBanner variant="danger" title="Not saved">{taskError}</AlertBanner></div>
+            )}
+            {!selected ? (
+              <Card size="lg">
+                <SectionTitle>Kitchen tasks</SectionTitle>
+                <h2 className="mt-1 text-xl font-bold">Create your first task</h2>
+                <p className="mb-4 mt-2 text-sm" style={{ color: 'var(--fl-muted)' }}>
+                  Categories are ready. Add a task, then edit it, add diary notes, or archive it here. No demo tasks are added to a real venue.
+                </p>
+                <Button icon={Plus} onClick={openWizard}>Add a new task</Button>
+              </Card>
+            ) : (
+              <Card size="lg">
+                <SectionTitle>
+                  {store.groups.find((g) => g.id === store.folders.find((f) => f.id === selected.folderId)?.groupId)?.label}
+                  {' · '}
+                  {store.folders.find((f) => f.id === selected.folderId)?.name}
+                </SectionTitle>
+                <h2 className="mt-1 break-words text-xl font-bold">{selected.name}</h2>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold" style={{ background: 'var(--fl-pale-soft)', color: 'var(--fl-lime-deep)' }}>
+                    <Calendar size={12} /> Scheduled · {selected.frequencyLabel}
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold" style={{ background: 'var(--fl-pass-bg)', color: 'var(--fl-pass-text)' }}>
+                    <CheckCheck size={12} /> Method checks — {selected.proveDone} / {selected.proveTotal}
+                  </span>
                 </div>
-              )}
-              {showDiary && (
-                <div className="mt-4 space-y-3">
-                  <h3 className="text-sm font-semibold text-white">Task diary</h3>
-                  {(selected.diary ?? []).length === 0 ? <p className="text-sm opacity-70">No diary entries yet.</p> : (
-                    <ul className="space-y-2">{(selected.diary ?? []).map((d, i) => <li key={`${d.at}-${i}`} className="text-sm opacity-90"><span className="opacity-60">{format(new Date(d.at), 'dd/MM/yyyy HH:mm')}</span> — {d.note}</li>)}</ul>
-                  )}
-                  <label className="block text-sm font-semibold text-white">Add diary note
-                    <textarea value={diaryNote} onChange={(e) => setDiaryNote(e.target.value)} rows={2} className="mt-1 w-full rounded-lg px-3 py-2 bg-zinc-800 border border-zinc-600 text-white" />
-                  </label>
-                  <button type="button" onClick={addDiaryEntry} disabled={!diaryNote.trim()} className="min-h-[48px] px-5 rounded-lg text-sm font-bold text-black disabled:opacity-50" style={{ background: ORANGE }}>Add diary entry</button>
+                <p className="mt-3 text-sm" style={{ color: 'var(--fl-muted)' }}>
+                  Next occurrence:{' '}
+                  {(() => {
+                    const d = parseValidDate(selected.nextOccurrence);
+                    return d ? `${format(d, 'dd/MM/yyyy')} @ 12:00am` : invalidDateLabel(selected.nextOccurrence);
+                  })()}
+                </p>
+                <h3 className="mt-5 text-sm font-bold">Method</h3>
+                {selected.methodLines.length === 0 ? (
+                  <p className="mt-1 text-sm" style={{ color: 'var(--fl-muted)' }}>No method steps yet — edit the task to add them.</p>
+                ) : (
+                  <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm">
+                    {selected.methodLines.map((line, i) => (
+                      <li key={i} className="break-words">{line}</li>
+                    ))}
+                  </ol>
+                )}
+                <div className="mt-6 flex flex-wrap gap-2">
+                  <Button variant="secondary" aria-expanded={editing} onClick={() => { setEditName(selected.name); setEditMethod(selected.methodLines.join('\n')); setEditing((v) => !v); }}>Edit task</Button>
+                  <Button variant="ghost" aria-expanded={showDiary} onClick={() => setShowDiary((v) => !v)}>View diary</Button>
+                  <Button variant="ghost" onClick={archiveSelected}>Archive</Button>
                 </div>
-              )}
-            </div>
-          )}
-        </main>
+                {editing && (
+                  <div className="mt-4 space-y-3">
+                    <InputField label="Task name" value={editName} onChange={(e) => setEditName(e.target.value)} />
+                    <div>
+                      <label htmlFor="kitchen-edit-method" className="kfield-label">Method (one step per line)</label>
+                      <textarea id="kitchen-edit-method" value={editMethod} onChange={(e) => setEditMethod(e.target.value)} rows={4} className="kinput w-full" />
+                    </div>
+                    <Button onClick={saveEdit}>Save task</Button>
+                  </div>
+                )}
+                {showDiary && (
+                  <div className="mt-5 space-y-3">
+                    <h3 className="text-sm font-bold">Task diary</h3>
+                    {(selected.diary ?? []).length === 0 ? (
+                      <p className="text-sm" style={{ color: 'var(--fl-muted)' }}>No diary entries yet.</p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {(selected.diary ?? []).map((d, i) => (
+                          <li key={`${d.at}-${i}`} className="text-sm">
+                            <span style={{ color: 'var(--fl-muted)' }}>{format(new Date(d.at), 'dd/MM/yyyy HH:mm')}</span> — {d.note}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <div>
+                      <label htmlFor="kitchen-diary-note" className="kfield-label">Add diary note</label>
+                      <textarea id="kitchen-diary-note" value={diaryNote} onChange={(e) => setDiaryNote(e.target.value)} rows={2} className="kinput w-full" />
+                    </div>
+                    <Button onClick={addDiaryEntry} disabled={!diaryNote.trim()}>Add diary entry</Button>
+                  </div>
+                )}
+              </Card>
+            )}
+          </main>
+        </div>
       </div>
 
       {wizardOpen && (
         <>
-          <div className="absolute inset-0 z-[110] bg-black/70" onClick={() => setWizardOpen(false)} aria-hidden />
+          <div className="absolute inset-0 z-[110]" style={{ background: 'var(--overlay)' }} onClick={() => setWizardOpen(false)} aria-hidden="true" />
           <div
-            className="absolute left-1/2 top-1/2 z-[120] w-[min(calc(100vw-24px),420px)] max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain -translate-x-1/2 -translate-y-1/2 rounded-xl border p-4 sm:p-5 shadow-xl"
-            style={{ background: '#1a1a1a', borderColor: '#333' }}
+            className="absolute left-1/2 top-1/2 z-[120] max-h-[calc(100dvh-24px)] w-[min(calc(100vw-24px),440px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-3xl p-5 shadow-xl"
+            style={{ background: 'var(--bg-sheet)', color: 'var(--text)' }}
             {...wizardProps}
             aria-label="Add a new task"
           >
-            <div className="flex justify-between items-start mb-2">
-              <div>
-                <h3 className="text-base font-bold text-white">Add a new task</h3>
-                <p className="text-xs opacity-60 mt-1">Make a new task that will show on your Kitchen App</p>
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold">Add a new task</h3>
+                <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>Make a new task that will show in Kitchen tasks</p>
               </div>
-              <button type="button" onClick={() => setWizardOpen(false)} className="w-11 h-11 shrink-0 grid place-items-center opacity-60" aria-label="Close"><X size={18} /></button>
+              <IconButton icon={X} label="Close" onClick={() => setWizardOpen(false)} />
             </div>
-            <div className="flex items-center justify-between gap-1 my-5 text-[10px] font-semibold">
-              {[
-                { step: 1, label: 'Food' },
-                { step: 2, label: 'Meat or Poultry Temperatures' },
-                { step: 3, label: 'Select a Template' },
-              ].map((s, i) => (
-                <div key={s.step} className="flex items-center flex-1">
-                  <div
-                    className="w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold"
-                    style={{ background: wStep >= s.step ? ORANGE : '#444' }}
-                  >
-                    {s.step}
+            <Stepper
+              steps={[{ label: 'Group' }, { label: 'Folder' }, { label: 'Template' }]}
+              current={wStep - 1}
+            />
+            <div className="mt-4 space-y-3">
+              {wStep === 1 && (
+                <SelectField
+                  label="Task group"
+                  value={wGroup}
+                  onChange={(e) => {
+                    const g = e.target.value as KitchenGroupId;
+                    setWGroup(g);
+                    setWFolder(foldersInGroup(g)[0]?.id || '');
+                  }}
+                  options={store.groups.map((g) => ({ value: g.id, label: g.label }))}
+                />
+              )}
+              {wStep === 2 && (
+                <SelectField
+                  label="Task folder"
+                  value={wFolder}
+                  onChange={(e) => setWFolder(e.target.value)}
+                  options={foldersInGroup(wGroup).map((f) => ({ value: f.id, label: f.name }))}
+                />
+              )}
+              {wStep === 3 && (
+                <>
+                  <SelectField
+                    label="Task template"
+                    helper="Choose a template to get started — you can tweak the settings later."
+                    value={wTemplate}
+                    onChange={(e) => setWTemplate(e.target.value)}
+                    options={[
+                      { value: 'weekly-meat', label: 'Meat or Poultry Temperatures — Weekly Batch Test' },
+                      { value: 'every-meat', label: 'Meat or Poultry Temperatures — Every Batch Test' },
+                      { value: 'custom', label: 'Custom task' },
+                    ]}
+                  />
+                  <InputField label="Task name" value={wName} onChange={(e) => setWName(e.target.value)} placeholder="e.g. Check bain-marie" />
+                  <div>
+                    <label htmlFor="kitchen-wizard-method" className="kfield-label">Method (one step per line)</label>
+                    <textarea id="kitchen-wizard-method" value={wMethod} onChange={(e) => setWMethod(e.target.value)} rows={3} className="kinput w-full" />
                   </div>
-                  {i < 2 && <div className="flex-1 h-0.5 mx-1" style={{ background: wStep > s.step ? ORANGE : '#444' }} />}
-                </div>
-              ))}
+                  <InputField label="Frequency" value={wFrequency} onChange={(e) => setWFrequency(e.target.value)} />
+                </>
+              )}
             </div>
-            <p className="text-[11px] text-center opacity-70 mb-3">
-              {wStep === 1 && 'Choose group'}
-              {wStep === 2 && 'Choose folder'}
-              {wStep === 3 && 'Choose a template to get started, you can tweak the settings later'}
-            </p>
-            {wStep === 1 && (
-              <select
-                value={wGroup}
-                onChange={(e) => {
-                  const g = e.target.value as KitchenGroupId;
-                  setWGroup(g);
-                  const f = foldersInGroup(g)[0];
-                  setWFolder(f?.id || '');
-                }}
-                aria-label="Task group" className="w-full min-w-0 min-h-[48px] rounded-lg px-3 py-2 text-base sm:text-sm bg-zinc-800 border border-zinc-600 text-white"
-              >
-                {store.groups.map((g) => (
-                  <option key={g.id} value={g.id}>{g.label}</option>
-                ))}
-              </select>
-            )}
-            {wStep === 2 && (
-              <select
-                value={wFolder}
-                onChange={(e) => setWFolder(e.target.value)}
-                aria-label="Task folder" className="w-full min-w-0 min-h-[48px] rounded-lg px-3 py-2 text-base sm:text-sm bg-zinc-800 border border-zinc-600 text-white"
-              >
-                {foldersInGroup(wGroup).map((f) => (
-                  <option key={f.id} value={f.id}>{f.name}</option>
-                ))}
-              </select>
-            )}
-            {wStep === 3 && (
-              <div className="relative">
-                <select
-                  value={wTemplate}
-                  onChange={(e) => setWTemplate(e.target.value)}
-                  aria-label="Task template" className="w-full min-w-0 min-h-[48px] rounded-lg pl-3 pr-10 py-2 text-base sm:text-sm bg-zinc-800 border border-zinc-600 text-white appearance-none"
-                >
-                  <option value="weekly-meat">Meat or Poultry Temperatures — Weekly Batch Test</option>
-                  <option value="every-meat">Meat or Poultry Temperatures — Every Batch Test</option>
-                  <option value="custom">Custom task</option>
-                </select>
-                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none opacity-50" size={16} />
-              </div>
-            )}
-            {wStep === 3 && (
-              <div className="space-y-3 mt-4">
-                <label className="block text-sm font-semibold text-white">Task name
-                  <input value={wName} onChange={(e) => setWName(e.target.value)} placeholder="e.g. Check bain-marie" className="mt-1 w-full min-h-[48px] rounded-lg px-3 bg-zinc-800 border border-zinc-600 text-white" />
-                </label>
-                <label className="block text-sm font-semibold text-white">Method (one step per line)
-                  <textarea value={wMethod} onChange={(e) => setWMethod(e.target.value)} rows={3} className="mt-1 w-full rounded-lg px-3 py-2 bg-zinc-800 border border-zinc-600 text-white" />
-                </label>
-                <label className="block text-sm font-semibold text-white">Frequency
-                  <input value={wFrequency} onChange={(e) => setWFrequency(e.target.value)} className="mt-1 w-full min-h-[48px] rounded-lg px-3 bg-zinc-800 border border-zinc-600 text-white" />
-                </label>
-              </div>
-            )}
-            <div className="flex flex-wrap justify-end gap-2 mt-6">
-              {wStep > 1 && (
-                <button type="button" onClick={() => setWStep((s) => s - 1)} className="min-h-[48px] px-4 py-2 text-sm rounded-lg border border-zinc-600">
-                  Back
-                </button>
-              )}
-              {wStep < 3 ? (
-                <button
-                  type="button"
-                  onClick={() => setWStep((s) => s + 1)}
-                  className="min-h-[48px] px-5 py-2 text-sm rounded-lg font-semibold text-black"
-                  style={{ background: ORANGE }}
-                >
-                  Next
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={addTaskFromWizard}
-                  className="min-h-[48px] px-5 py-2 text-sm rounded-lg font-semibold text-black"
-                  style={{ background: ORANGE }}
-                >
-                  Create task
-                </button>
-              )}
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              {wStep > 1 && <Button variant="secondary" onClick={() => setWStep((s) => s - 1)}>Back</Button>}
+              {wStep < 3
+                ? <Button onClick={() => setWStep((s) => s + 1)}>Next</Button>
+                : <Button onClick={addTaskFromWizard}>Create task</Button>}
             </div>
           </div>
         </>

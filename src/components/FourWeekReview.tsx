@@ -1,14 +1,17 @@
 import { useState } from 'react';
 import { load, save } from '../lib/storage';
-import { Plus, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plus, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
 import { format } from 'date-fns';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { deleteListItemWithUndo } from '../lib/undoDelete';
 import { appendAudit } from '../lib/auditTrail';
 import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
 import { useSheetA11y } from './useSheetA11y';
+import { applyRecordEdit, editedLabel, recordEditDiff, replaceRecordById, type EditedMeta } from '../lib/recordEdit';
+import { staffRestricted } from '../lib/roles';
+import { toast } from '../lib/toast';
 
-interface Review {
+interface Review extends EditedMeta {
   id: string;
   periodStart: string;
   periodEnd: string;
@@ -50,17 +53,61 @@ function emptyReview(recorder: string): Omit<Review, 'id'> {
 export default function FourWeekReview({ recorder }: { recorder: string }) {
   const [reviews, setReviews] = useState<Review[]>(() => load(STORAGE_KEY, []));
   const [showSheet, setShowSheet] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
   const [form, setForm] = useState(emptyReview(recorder));
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const openSheet = () => {
+    setEditingId(null);
     setForm(emptyReview(recorder));
+    setShowSheet(true);
+  };
+
+  const openEdit = (r: Review) => {
+    if (staffRestricted()) return;
+    const base = emptyReview(recorder);
+    setEditingId(r.id);
+    setForm({
+      periodStart: r.periodStart ?? base.periodStart,
+      periodEnd: r.periodEnd ?? base.periodEnd,
+      // Merge defaults so legacy records missing keys still toggle, and
+      // keep any extra answer/detail keys the form does not know.
+      answers: { ...base.answers, ...(r.answers ?? {}) },
+      details: { ...base.details, ...(r.details ?? {}) },
+      councilApproval: !!r.councilApproval,
+      councilNotes: r.councilNotes ?? '',
+      signedBy: r.signedBy ?? '',
+      date: r.date ?? base.date,
+    });
     setShowSheet(true);
   };
 
   const saveReview = () => {
     if (!form.signedBy.trim()) return;
+    if (editingId) {
+      if (staffRestricted()) return;
+      const original = reviews.find((r) => r.id === editingId);
+      if (!original) { setShowSheet(false); return; }
+      const edited = applyRecordEdit(original, { ...form }, recorder);
+      const updated = replaceRecordById(reviews, edited);
+      if (!save(STORAGE_KEY, updated)) {
+        toast.error('Review could not be saved — device storage may be full.');
+        return;
+      }
+      setReviews(updated);
+      const changedQuestions = QUESTIONS
+        .filter((q) => (original.answers?.[q.key] ?? false) !== (edited.answers[q.key] ?? false)
+          || (original.details?.[q.key] ?? '') !== (edited.details[q.key] ?? ''))
+        .map((q) => q.key);
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'reviews', edited.id, 'edit',
+        `Four-week review edited: ${recordEditDiff(original, edited, { exclude: ['answers', 'details'] })}`
+        + (changedQuestions.length ? `; answers/details changed: ${changedQuestions.join(', ')}` : ''));
+      toast.success('Review saved');
+      setEditingId(null);
+      setShowSheet(false);
+      return;
+    }
     const entry: Review = { id: crypto.randomUUID(), ...form };
     const updated = [entry, ...reviews];
     setReviews(updated);
@@ -113,6 +160,7 @@ export default function FourWeekReview({ recorder }: { recorder: string }) {
                     {r.periodStart} — {r.periodEnd}
                   </p>
                   <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>Signed by {r.signedBy} on {r.date}</p>
+                  {editedLabel(r) && <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>{editedLabel(r)}</p>}
                 </div>
                 <div className="shrink-0 w-11 h-11 flex items-center justify-center">
                   {isExpanded ? (
@@ -150,6 +198,14 @@ export default function FourWeekReview({ recorder }: { recorder: string }) {
                       {r.councilNotes && <p className="text-xs mt-1" style={{ opacity: 0.85 }}>{r.councilNotes}</p>}
                     </div>
                   )}
+                  {!staffRestricted() && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); openEdit(r); }}
+                    className="w-full py-3 min-h-[44px] rounded-xl text-sm font-semibold btn-outline active:scale-[0.97] transition-all mt-2 flex items-center justify-center gap-2"
+                  >
+                    <Pencil size={15} /> Edit Review
+                  </button>
+                  )}
                   <button
                     onClick={(e) => { e.stopPropagation(); deleteReview(r.id); }}
                     className="w-full py-3 min-h-[44px] rounded-xl text-sm font-semibold text-red-500 bg-danger-light active:scale-[0.97] transition-all mt-2"
@@ -170,10 +226,10 @@ export default function FourWeekReview({ recorder }: { recorder: string }) {
       {showSheet && (
         <>
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
-          <div className="sheet" {...sheetProps} aria-label="New four-week review">
+          <div className="sheet" {...sheetProps} aria-label={editingId ? 'Edit four-week review' : 'New four-week review'}>
             <div className="sheet-handle" />
             <div className="p-5 space-y-4">
-              <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>New Four-Week Review</h3>
+              <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>{editingId ? 'Edit Four-Week Review' : 'New Four-Week Review'}</h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -206,9 +262,12 @@ export default function FourWeekReview({ recorder }: { recorder: string }) {
                         <span className="mr-1" style={{ color: 'var(--text-faint)' }}>{i + 1}.</span> {q.text}
                       </span>
                       <button
+                        type="button"
+                        role="switch"
+                        aria-checked={!!form.answers[q.key]}
                         onClick={() => toggleAnswer(q.key)}
                         className={`toggle ${form.answers[q.key] ? 'on' : ''}`}
-                        aria-label={`Toggle ${q.text}`}
+                        aria-label={q.text}
                       />
                     </div>
                     {form.answers[q.key] && (
@@ -228,9 +287,12 @@ export default function FourWeekReview({ recorder }: { recorder: string }) {
                 <div className="flex items-center justify-between gap-3 py-2">
                   <span className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>Council approval required?</span>
                   <button
+                    type="button"
+                    role="switch"
+                    aria-checked={form.councilApproval}
                     onClick={() => setForm({ ...form, councilApproval: !form.councilApproval, councilNotes: form.councilApproval ? '' : form.councilNotes })}
                     className={`toggle ${form.councilApproval ? 'on' : ''}`}
-                    aria-label="Toggle council approval"
+                    aria-label="Council approval required"
                   />
                 </div>
                 {form.councilApproval && (
@@ -272,7 +334,7 @@ export default function FourWeekReview({ recorder }: { recorder: string }) {
                   Cancel
                 </button>
                 <button onClick={saveReview} className="btn-primary flex-1 py-3 min-h-[44px] rounded-xl text-sm">
-                  Save Review
+                  {editingId ? 'Save Changes' : 'Save Review'}
                 </button>
               </div>
             </div>

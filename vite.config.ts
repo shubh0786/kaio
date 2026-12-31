@@ -34,7 +34,7 @@ const betaTitlePlugin: Plugin = {
 // self-unregistering kill switch. When a stuck browser's update check
 // fetches it, it deletes every cache, unregisters, and reloads clients
 // from the network — the fresh index then registers the versioned worker.
-const SW_VERSION = 'auditfix2-20261231-28'
+const SW_VERSION = 'auditfix3-20261231-29'
 const killSwitchPlugin: Plugin = {
   name: 'kaio-sw-kill-switch',
   apply: 'build',
@@ -142,18 +142,40 @@ export default defineConfig({
         // live still opens straight into the app. Landing has Open app.
         start_url: IS_BETA ? `${BASE}#/` : `${BASE}#/app/today`,
         scope: BASE,
+        // E5: real PNG icons generated from the existing mark by
+        // scripts/generate-pwa-icons.py. Browsers require PNG 192/512
+        // for installability and a padded maskable variant; the SVG
+        // alone (previous manifest) failed those checks on Android.
         icons: [
           {
-            src: `${BASE}kaio-icon.svg`,
-            sizes: '512x512',
-            type: 'image/svg+xml',
+            src: `${BASE}kaio-icon-192.png`,
+            sizes: '192x192',
+            type: 'image/png',
             purpose: 'any',
+          },
+          {
+            src: `${BASE}kaio-icon-512.png`,
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: `${BASE}kaio-icon-maskable-192.png`,
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+          {
+            src: `${BASE}kaio-icon-maskable-512.png`,
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
           },
           {
             src: `${BASE}kaio-icon.svg`,
             sizes: '512x512',
             type: 'image/svg+xml',
-            purpose: 'maskable',
+            purpose: 'any',
           },
         ],
       },
@@ -177,8 +199,18 @@ export default defineConfig({
         // online use — exports then keep working offline. Trade-off: the
         // very first export on a device needs a network connection.
         globIgnores: [
+          // E5 precache diet: export libs stay lazy (dynamic import only)
+          // and out of the precache; runtime-cached below after first use.
           '**/exceljs*.js',
+          '**/exceljs.min-*.js',
           '**/jspdf*.js',
+          '**/jspdf.es.min-*.js',
+          '**/jspdf.plugin.autotable-*.js',
+          // Install icons are fetched by the browser/OS from the
+          // manifest; precaching ~200 KB of PNGs in the app shell
+          // would tax every café phone for no offline benefit.
+          '**/kaio-icon-*.png',
+          '**/kaio-icon-maskable-*.png',
           '**/html2canvas*.js',
           '**/purify*.js',
           '**/index.es-*.js',

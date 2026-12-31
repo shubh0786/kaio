@@ -184,7 +184,7 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
     setCheck('closing', CLOSING_LABELS, entry.closingChecks, index, checked);
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-4 pb-24 min-h-screen" style={{ background: 'var(--bg-alt)' }}>
+    <div className="max-w-2xl mx-auto px-4 py-4 pb-24">
       <div className="space-y-4">
         <div className="card p-4">
           <div className="flex items-center justify-between gap-2">

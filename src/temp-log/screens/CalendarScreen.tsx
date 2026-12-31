@@ -4,7 +4,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTempLog } from '../useTempLog';
 
 export function CalendarScreen() {
-  const { units, getTemp, setScreen } = useTempLog();
+  const { units, getTemp, setScreen, selectedDate, setSelectedDate } = useTempLog();
   const [currentMonth, setCurrentMonth] = useState(new Date());
 
   const calendarDays = useMemo(() => {
@@ -59,11 +59,15 @@ export function CalendarScreen() {
               const today = isToday(d);
               const status = dayStatuses[ds] || 'empty';
               return (
-                <button key={ds} onClick={() => setScreen('records')}
+                <button key={ds} onClick={() => { setSelectedDate(ds); setScreen('records'); }}
+                  aria-label={`View records for ${format(d, 'EEEE d MMMM yyyy')}`}
+                  aria-current={ds === selectedDate ? 'date' : undefined}
                   className={`relative p-1.5 rounded-xl text-center transition-all active:scale-95 ${
                     !inMonth ? 'opacity-25' : ''
                   }`}
-                  style={today ? { boxShadow: '0 0 0 2px var(--navy)' } : undefined}>
+                  style={ds === selectedDate
+                    ? { background: 'var(--fl-pale)', boxShadow: '0 0 0 2px var(--fl-lime)' }
+                    : today ? { boxShadow: '0 0 0 2px var(--navy)' } : undefined}>
                   <div className={`text-sm font-semibold`} style={{ color: today ? 'var(--navy)' : inMonth ? 'var(--text)' : 'var(--text-muted)' }}>
                     {format(d, 'd')}
                   </div>

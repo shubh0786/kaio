@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { load, save } from '../lib/storage';
-import { Plus, Trash2, Sparkles, Wrench } from 'lucide-react';
+import { Plus, Trash2, Sparkles, Wrench, Pencil } from 'lucide-react';
 import { format } from 'date-fns';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { appendAudit } from '../lib/auditTrail';
-import { unsignedSignOff } from '../lib/pinAuth';
+import { pinSessionSignOff, unsignedSignOff } from '../lib/pinAuth';
+import { applyRecordEdit, editedLabel, recordEditDiff, replaceRecordById, type EditedMeta } from '../lib/recordEdit';
+import { toast } from '../lib/toast';
 import CleaningMap from './CleaningMap';
 import { LateEntryField } from './LateEntryField';
 import { lateReasonRequired, validateLateEntry, withLateAuditDetail } from '../lib/lateEntry';
@@ -13,14 +15,14 @@ import { prefersReducedMotion, useBetaCollapseDelete } from '../lib/betaTransiti
 import { useSheetA11y } from './useSheetA11y';
 import { staffRestricted } from '../lib/roles';
 
-interface CleaningEntry {
+interface CleaningEntry extends EditedMeta {
   id: string;
   date: string;
   task: string;
   cleanedBy: string;
 }
 
-interface MaintenanceEntry {
+interface MaintenanceEntry extends EditedMeta {
   id: string;
   date: string;
   task: string;
@@ -42,6 +44,7 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
   const [cleaningEntries, setCleaningEntries] = useState<CleaningEntry[]>(() => load(CLEANING_KEY, []));
   const [maintenanceEntries, setMaintenanceEntries] = useState<MaintenanceEntry[]>(() => load(MAINTENANCE_KEY, []));
   const [showSheet, setShowSheet] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const sheetProps = useSheetA11y(showSheet, () => setShowSheet(false));
 
   const [formDate, setFormDate] = useState(format(new Date(), 'yyyy-MM-dd'));
@@ -61,12 +64,48 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
   };
 
   const openSheet = () => {
+    setEditingId(null);
     resetForm();
+    setShowSheet(true);
+  };
+
+  const openEdit = (entry: CleaningEntry | MaintenanceEntry, entryTab: Tab) => {
+    if (staffRestricted()) return;
+    setTab(entryTab);
+    setEditingId(entry.id);
+    setFormDate(entry.date);
+    setFormTask(entry.task);
+    setFormPerson(entryTab === 'cleaning'
+      ? (entry as CleaningEntry).cleanedBy
+      : (entry as MaintenanceEntry).completedBy);
+    setEnteredAt(new Date().toISOString());
+    setLateReason('');
+    setLateError(undefined);
     setShowSheet(true);
   };
 
   const addCleaning = () => {
     if (!formTask.trim()) return;
+    if (editingId) {
+      if (staffRestricted()) return;
+      const original = cleaningEntries.find((e) => e.id === editingId);
+      if (!original) { setShowSheet(false); return; }
+      const edited = applyRecordEdit(original, {
+        date: formDate, task: formTask.trim(), cleanedBy: formPerson.trim(),
+      }, recorder);
+      const updated = replaceRecordById(cleaningEntries, edited);
+      if (!save(CLEANING_KEY, updated)) {
+        toast.error('Cleaning entry could not be saved — device storage may be full.');
+        return;
+      }
+      setCleaningEntries(updated);
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'cleaning', edited.id, 'edit',
+        `Cleaning entry edited: ${recordEditDiff(original, edited)}`);
+      toast.success('Cleaning entry saved');
+      setEditingId(null);
+      setShowSheet(false);
+      return;
+    }
     if (lateReasonRequired(formDate, enteredAt)) { const err = validateLateEntry(lateReason); if (err) { setLateError(err); return; } }
     const entry: CleaningEntry = {
       id: crypto.randomUUID(),
@@ -89,6 +128,26 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
 
   const addMaintenance = () => {
     if (!formTask.trim()) return;
+    if (editingId) {
+      if (staffRestricted()) return;
+      const original = maintenanceEntries.find((e) => e.id === editingId);
+      if (!original) { setShowSheet(false); return; }
+      const edited = applyRecordEdit(original, {
+        date: formDate, task: formTask.trim(), completedBy: formPerson.trim(),
+      }, recorder);
+      const updated = replaceRecordById(maintenanceEntries, edited);
+      if (!save(MAINTENANCE_KEY, updated)) {
+        toast.error('Maintenance entry could not be saved — device storage may be full.');
+        return;
+      }
+      setMaintenanceEntries(updated);
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'cleaning', edited.id, 'edit',
+        `Maintenance entry edited: ${recordEditDiff(original, edited)}`);
+      toast.success('Maintenance entry saved');
+      setEditingId(null);
+      setShowSheet(false);
+      return;
+    }
     if (lateReasonRequired(formDate, enteredAt)) { const err = validateLateEntry(lateReason); if (err) { setLateError(err); return; } }
     const entry: MaintenanceEntry = {
       id: crypto.randomUUID(),
@@ -109,8 +168,8 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
     setShowSheet(false);
   };
 
-  // No edit UI here — delete is the only way to change the log, so audit
-  // it: removing an entry must not silently erase its history.
+  // Edits and deletes are audited: changing the log must not silently
+  // erase its history.
   const deleteCleaning = (id: string) => {
     if (staffRestricted()) return;
     deleteListItemWithUndo({
@@ -206,7 +265,18 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
                   <p className="font-semibold truncate" style={{ color: 'var(--text)' }}>{e.task}</p>
                   <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>{e.date}</p>
                   <p className="text-xs mt-1" style={{ color: 'var(--navy)' }}>Cleaned by {e.cleanedBy}</p>
+                  {editedLabel(e) && <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>{editedLabel(e)}</p>}
                 </div>
+                {!restricted && (
+<button
+                  onClick={() => openEdit(e, 'cleaning')}
+                  aria-label={`Edit cleaning entry ${e.task}`}
+                  className="w-11 h-11 flex items-center justify-center rounded-xl active:scale-95 transition-all shrink-0"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <Pencil size={17} />
+                </button>
+)}
                 {!restricted && (
 <button
                   onClick={() => requestDelete(e.id, () => deleteCleaning(e.id))}
@@ -228,7 +298,18 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
                   <p className="font-semibold truncate" style={{ color: 'var(--text)' }}>{e.task}</p>
                   <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>{e.date}</p>
                   <p className="text-xs mt-1" style={{ color: 'var(--navy)' }}>By {e.completedBy}</p>
+                  {editedLabel(e) && <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>{editedLabel(e)}</p>}
                 </div>
+                {!restricted && (
+<button
+                  onClick={() => openEdit(e, 'maintenance')}
+                  aria-label={`Edit maintenance entry ${e.task}`}
+                  className="w-11 h-11 flex items-center justify-center rounded-xl active:scale-95 transition-all shrink-0"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <Pencil size={17} />
+                </button>
+)}
                 {!restricted && (
 <button
                   onClick={() => requestDelete(e.id, () => deleteMaintenance(e.id))}
@@ -250,11 +331,11 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
       {showSheet && (
         <>
           <div className="sheet-overlay" onClick={() => setShowSheet(false)} aria-hidden />
-          <div className="sheet" {...sheetProps} aria-label={tab === 'cleaning' ? 'New cleaning entry' : 'New maintenance entry'}>
+          <div className="sheet" {...sheetProps} aria-label={editingId ? 'Edit entry' : tab === 'cleaning' ? 'New cleaning entry' : 'New maintenance entry'}>
             <div className="sheet-handle" />
             <div className="p-5 space-y-4">
               <h3 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>
-                New {tab === 'cleaning' ? 'Cleaning' : 'Maintenance'} Entry
+                {editingId ? 'Edit' : 'New'} {tab === 'cleaning' ? 'Cleaning' : 'Maintenance'} Entry
               </h3>
               <div>
                 <label className="block text-sm font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>Date</label>
@@ -288,7 +369,7 @@ export default function CleaningMaintenance({ recorder }: { recorder: string }) 
                   className="glass-input w-full px-4 py-3 rounded-xl text-sm"
                 />
               </div>
-              <LateEntryField recordedFor={formDate} enteredAt={enteredAt} value={lateReason} onChange={setLateReason} error={lateError} />
+              {!editingId && <LateEntryField recordedFor={formDate} enteredAt={enteredAt} value={lateReason} onChange={setLateReason} error={lateError} />}
               <div className="flex gap-3 pt-2">
                 <button onClick={() => setShowSheet(false)} className="btn-outline flex-1 py-3 min-h-[44px] rounded-xl text-sm">
                   Cancel

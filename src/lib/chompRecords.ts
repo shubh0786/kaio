@@ -51,6 +51,9 @@ interface BaseRecord {
   recorder: string;
   signed: boolean;
   createdAt: string; // ISO
+  /** Last edit stamp (E1); absent on never-edited/legacy records. */
+  editedAt?: string; // ISO
+  editedBy?: string;
 }
 
 export type StorageClass = 'chilled' | 'frozen' | 'hot' | 'dry' | 'live-shellfish' | 'ambient';
@@ -596,6 +599,52 @@ export function addChompRecord(
   if (saved) {
     appendAudit(signOff, 'chomp-records', stamped.id, 'create',
       `${CHOMP_KIND_LABELS[kind]} ${stamped.date}: ${summariseRecord(kind, stamped)}`);
+  }
+  return { errors: [], saved };
+}
+
+/**
+ * Edit one record in place (E1): id, createdAt, list position and any
+ * fields the form does not carry (order link, grouped check, legacy
+ * extras) are preserved; the editor's sign-off replaces the signature
+ * (an altered record never keeps the original signer's stamp) and the
+ * audit detail carries before → after summaries.
+ */
+export function updateChompRecord(
+  kind: ChompKind,
+  record: ChompRecord,
+  signOff: SignOff,
+): { errors: string[]; saved: boolean } {
+  const errors = validateRecord(kind, record);
+  if (errors.length) return { errors, saved: false };
+  const existing = listChompRecords(kind);
+  const original = existing.find((r) => r.id === record.id);
+  if (!original) return { errors: ['That record no longer exists.'], saved: false };
+  const stamped = {
+    ...original,
+    ...record,
+    id: original.id,
+    createdAt: original.createdAt,
+    // The edit form does not carry the order link / grouped check: an
+    // empty value from the form must not erase the original link.
+    ...('orderId' in original && 'orderId' in record && !record.orderId
+      ? { orderId: original.orderId, orderReference: original.orderReference }
+      : {}),
+    ...('groupedDelivery' in original && !('groupedDelivery' in record && record.groupedDelivery)
+      ? { groupedDelivery: original.groupedDelivery }
+      : {}),
+    recorder: signOff.staffName || record.recorder,
+    signed: signOff.signed,
+    editedAt: new Date().toISOString(),
+    editedBy: signOff.staffName || record.recorder,
+  } as ChompRecord;
+  const saved = save(
+    CHOMP_KEYS[kind],
+    existing.map((r) => (r.id === record.id ? stamped : r)),
+  );
+  if (saved) {
+    appendAudit(signOff, 'chomp-records', stamped.id, 'edit',
+      `${CHOMP_KIND_LABELS[kind]} edited: ${summariseRecord(kind, original)} → ${summariseRecord(kind, stamped)}`);
   }
   return { errors: [], saved };
 }
