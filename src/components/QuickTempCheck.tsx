@@ -13,6 +13,7 @@ import EmptyState from './EmptyState';
 import { correctiveSummary } from '../lib/correctiveActions';
 import { pinSessionSignOff, pinsEnabled, unsignedSignOff, type SignOff } from '../lib/pinAuth';
 import { appendAudit } from '../lib/auditTrail';
+import { appendTempRecord, latestTempRecord, newTempRecordId } from '../temp-log/tempSecurity';
 import PinSignOff from './PinSignOff';
 import ChillerGrid from './ChillerGrid';
 
@@ -28,6 +29,7 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
   const [toast, setToast] = useState<string | null>(null);
   const [pending, setPending] = useState<{ temp: number; failed: boolean } | null>(null);
   const [signOff, setSignOff] = useState<SignOff | null>(null);
+  const [lastEntryId, setLastEntryId] = useState<string | null>(null);
 
   const today = format(new Date(), 'yyyy-MM-dd');
 
@@ -48,19 +50,37 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
   const unit = units[unitIdx];
   const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
 
-  const upsertRecord = (unitId: string, temperature: number, correctiveAction?: string, so?: SignOff) => {
-    const existing = records.find((r) => r.unitId === unitId && r.date === today);
-    const without = records.filter((r) => !(r.unitId === unitId && r.date === today));
+  // Rechecks APPEND (K03/S5): a second reading today is a new history
+  // entry — the earlier reading, its recorder and signature are never
+  // overwritten. Returns the new entry id (for corrective attach).
+  const appendRecord = (unitId: string, temperature: number, correctiveAction?: string, so?: SignOff): string | null => {
+    const current = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
+    const existing = latestTempRecord(current, unitId, today);
     const stamp = so ?? signOff ?? unsignedSignOff(recorder);
-    const next = [...without, {
-      unitId, date: today, temperature: String(temperature), correctiveAction,
+    const id = newTempRecordId();
+    const entry: TemperatureRecord = {
+      id, unitId, date: today, temperature: String(temperature), correctiveAction,
       recorder: stamp.staffName || undefined, signed: stamp.signed, signedAt: stamp.signedAt,
-    }];
-    save(STORAGE_KEYS.tempRecords, next);
-    if (existing && existing.temperature !== String(temperature)) {
-      appendAudit(stamp, 'temps', `${unitId}-${today}`, 'edit',
-        `${unit.name}: ${existing.temperature}°C → ${temperature}°C`);
+      enteredAt: new Date().toISOString(),
+    };
+    if (!save(STORAGE_KEYS.tempRecords, appendTempRecord(current, entry))) {
+      setToast('Could not save — device storage may be full. Nothing was overwritten.');
+      return null;
     }
+    appendAudit(stamp, 'temps', `${unitId}-${today}`, existing ? 'edit' : 'create',
+      existing
+        ? `${unit.name}: recheck ${existing.temperature}°C → ${temperature}°C (previous reading kept in history)`
+        : `${unit.name}: ${temperature}°C recorded`);
+    return id;
+  };
+
+  // Attach the corrective summary to the entry just appended, preserving
+  // that entry's recorder/signature and every earlier history entry.
+  const attachCorrective = (entryId: string | null, summary: string) => {
+    if (!entryId) return;
+    const current = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
+    save(STORAGE_KEYS.tempRecords, current.map((r) =>
+      r.id === entryId ? { ...r, correctiveAction: summary } : r));
   };
 
   const commitSave = (temp: number, failed: boolean, so: SignOff) => {
@@ -68,11 +88,11 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
     setLastTemp(temp);
     setLastFailed(failed);
     if (failed) {
-      // save record with a placeholder; corrective detail added after the form
-      upsertRecord(unit.id, temp, 'Corrective action pending', so);
+      // Append with a placeholder; corrective detail attached after the form
+      setLastEntryId(appendRecord(unit.id, temp, 'Corrective action pending', so));
       setStep('corrective');
     } else {
-      upsertRecord(unit.id, temp, undefined, so);
+      setLastEntryId(appendRecord(unit.id, temp, undefined, so));
       setStep('review');
       setToast(`${unit.name} check saved — ${temp.toFixed(1)}°C — Completed${so.signed ? ` · signed by ${so.staffName}` : ''}`);
     }
@@ -99,7 +119,7 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
       // CorrectiveActionScreen already saved the user's detailed answers;
       // just attach their summary to the temperature record. Saving a
       // second generic record here would shadow those answers.
-      upsertRecord(unit.id, lastTemp, correctiveSummary(`${unit.id}-${today}`));
+      attachCorrective(lastEntryId, correctiveSummary(`${unit.id}-${today}`));
     }
     setStep('review');
     setToast(`${unit.name} check saved — needs follow-up`);
@@ -117,7 +137,7 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
     }
   };
 
-  const remainingCount = units.filter((u) => !records.some((r) => r.unitId === u.id && r.date === today && r.temperature)).length - (lastTemp !== null ? 1 : 0);
+  const remainingCount = units.filter((u) => !latestTempRecord(records, u.id, today)?.temperature).length - (lastTemp !== null ? 1 : 0);
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-8 md:pb-10">
@@ -153,16 +173,16 @@ export default function QuickTempCheck({ recorder, onDone, onManageUnits }: { re
           </div>
           <div className="space-y-2">
             {units.map((u, i) => {
-              const doneRec = records.find((r) => r.unitId === u.id && r.date === today && r.temperature);
-              const done = Boolean(doneRec);
+              const doneRec = latestTempRecord(records, u.id, today);
+              const done = Boolean(doneRec?.temperature);
               return (
-                <button key={u.id} disabled={done} onClick={() => { if (done) return; setUnitIdx(i); setStep('check'); }} className="task-card g-equip g-row-enter" style={{ animationDelay: `${Math.min(i, 8) * 45}ms` }}>
+                <button key={u.id} onClick={() => { setUnitIdx(i); setStep('check'); }} className="task-card g-equip g-row-enter" style={{ animationDelay: `${Math.min(i, 8) * 45}ms` }}>
                   <span className="task-card-icon" style={{ background: done ? 'rgba(34,197,94,0.12)' : 'rgba(22,163,74,0.12)', color: done ? '#22c55e' : 'var(--navy)' }}>
                     <Thermometer size={20} />
                   </span>
                   <span className="task-card-body">
                     <span className="task-card-title">{u.name}</span>
-                    <span className="task-card-sub">{done ? `Logged today at ${doneRec?.temperature}°C — not recorded again` : `Safe range ${u.minTemp}°C – ${u.maxTemp}°C`}</span>
+                    <span className="task-card-sub">{done ? `Logged today at ${doneRec?.temperature}°C — tap to re-check (history kept)` : `Safe range ${u.minTemp}°C – ${u.maxTemp}°C`}</span>
                   </span>
                   {done ? <span className="completed-check" style={{ background: '#22c55e' }}><Check size={14} color="#fff" /></span> : <ArrowRight size={18} style={{ color: 'var(--text-faint)' }} />}
                 </button>

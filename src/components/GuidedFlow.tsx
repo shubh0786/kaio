@@ -10,6 +10,7 @@ import { STORAGE_KEYS } from '../lib/storageKeys';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
 import { saveGridEntries } from '../lib/chillerGrid';
 import { correctiveSummary } from '../lib/correctiveActions';
+import { attachCorrectiveToLatest, latestTempRecord } from '../temp-log/tempSecurity';
 import { clearPinSession, pinsEnabled, type SignOff } from '../lib/pinAuth';
 import { appendAuditChecked, revalidateSignOff } from '../lib/auditTrail';
 import { toast } from '../lib/toast';
@@ -697,11 +698,8 @@ export default function GuidedFlow({
       const records = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
       const saved = save(
         STORAGE_KEYS.tempRecords,
-        records.map((r) =>
-          r.unitId === current.unit.id && r.date === today
-            ? { ...r, correctiveAction: correctiveSummary(`${current.unit.id}-${today}`) }
-            : r,
-        ),
+        attachCorrectiveToLatest(records, current.unit.id, today,
+          correctiveSummary(`${current.unit.id}-${today}`)),
       );
       if (!saved) {
         toast.error('The corrective action summary could not be saved on this device. Free up space on this device.', { duration: 8000 });
@@ -988,8 +986,8 @@ export default function GuidedFlow({
 
   // ---- Corrective pause ----
   if (phase === 'corrective' && current?.kind === 'temp') {
-    const rec = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, [])
-      .find((r) => r.unitId === current.unit.id && r.date === today);
+    const rec = latestTempRecord(
+      load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []), current.unit.id, today);
     return (
       <>
       {shellStyle}

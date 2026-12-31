@@ -83,12 +83,16 @@ function mapHeaders(headers: string[]): Record<string, number> {
 export type ImportCategory = SupplierOrderItem['storageClass'];
 export function inferCategory(name: string, hint = ''): ImportCategory {
   const s = `${hint} ${name}`.toLowerCase();
-  if (/shellfish|oyster|mussel|pipi|clam/.test(s)) return 'live-shellfish';
-  if (/frozen|ice cream|gelato|sorbet|fries|chips frozen/.test(s) || /\bfzn\b|\bfrz\b/.test(s)) return 'frozen';
+  // Packaging, not food: "CLAM SCN WHT 9X9X3IN" is a clam-shell container.
+  if (/\bclam (scn|shell|container)|\bcontainer\b|\bpackaging\b/.test(s)) return 'dry';
+  if (/shellfish|oyster|mussel|pipi|\bclam\b/.test(s)) return 'live-shellfish';
+  // Wholesale sliced sourdough loaves arrive frozen (carton), like panini.
+  if (/frozen|ice cream|gelato|sorbet|fries|chips frozen|sourdough sliced|sliced sourdough/.test(s) || /\bfzn\b|\bfrz\b/.test(s)) return 'frozen';
   if (/hot food|cooked hot|rotisserie/.test(s)) return 'hot';
-  // Ambient/UHT lines that contain chilled keywords: alt barista milks, choc fish (lolly).
-  if (/milk (almond|oat|soy|soya|coconut)|choc fish|chocolate fish/.test(s)) return 'dry';
-  if (/milk|cream|cheese|\bchse\b|yoghurt|yogurt|\byogt\b|butter|egg|chicken|\bchick\b|beef|pork|lamb|fish|salmon|prawn|bacon|ham|bratwurst|sausage|salad|lettuce|fresh|\bfsh\b|chilled|refrigerat|deli|custard|\bslice\b|juice fresh/.test(s)) return 'chilled';
+  // Ambient/UHT lines that contain chilled keywords: alt barista milks,
+  // choc fish (lolly), Biscoff spread (catering spread tubs are chilled).
+  if (/milk (almond|oat|soy|soya|coconut)|choc fish|chocolate fish|spread biscoff|biscoff spread/.test(s)) return 'dry';
+  if (/milk|cream|cheese|\bchse\b|yoghurt|yogurt|\byogt\b|butter|spread catering|catering spread|hollandaise|egg|chicken|\bchick\b|beef|pork|lamb|fish|salmon|prawn|bacon|ham|bratwurst|sausage|salad|lettuce|fresh|\bfsh\b|chilled|refrigerat|deli|custard|\bslice\b|juice fresh/.test(s)) return 'chilled';
   return 'dry';
 }
 export function normaliseUnit(raw: string): string {

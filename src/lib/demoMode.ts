@@ -51,6 +51,27 @@ function snapshotKaioKeys(): [string, string][] {
   return listCurrentKaioEntries();
 }
 
+/** localStorage read that never throws (blocked/full storage, privacy mode). */
+function safeGet(key: string): string | null {
+  try {
+    return localStorage.getItem(physicalStorageKey(key));
+  } catch {
+    return null;
+  }
+}
+
+/** Restore an exact snapshot; false when the write could not complete. */
+function restoreSnapshot(entries: [string, string][]): boolean {
+  try {
+    clearKaioKeys();
+    for (const [key, value] of entries) localStorage.setItem(physicalStorageKey(key), value);
+    const now = new Map(snapshotKaioKeys());
+    return now.size === entries.length && entries.every(([k, v]) => now.get(k) === v);
+  } catch {
+    return false;
+  }
+}
+
 function clearKaioKeys(): void {
   clearCurrentKaioEntries();
 }
@@ -92,23 +113,26 @@ function readSnapshot(): DemoSnapshot | null {
 }
 
 /** Seed the demo venue: sample fridges/staff, everything due right now. */
-export function seedDemoVenue(now = new Date()): void {
+export function seedDemoVenue(now = new Date()): boolean {
+  const results: boolean[] = [];
+  const seedSave = (key: string, value: unknown) => { results.push(save(key, value)); };
+  const seedSaveStr = (key: string, value: string) => { results.push(saveStr(key, value)); };
   const today = format(now, 'yyyy-MM-dd');
   const yesterday = format(new Date(now.getTime() - 86400000), 'yyyy-MM-dd');
 
   // Chomp-parity Majestic template: 5 named fridges + 3 freezers, in
   // walk order (see chompTemplate.ts).
   const units = majesticUnits();
-  save(STORAGE_KEYS.tempUnits, units);
-  save(STORAGE_KEYS.unitWalkOrder, units.map((u) => u.id));
+  seedSave(STORAGE_KEYS.tempUnits, units);
+  seedSave(STORAGE_KEYS.unitWalkOrder, units.map((u) => u.id));
   // Yesterday's readings only — today is fully due, guided queue ready.
-  save(STORAGE_KEYS.tempRecords, units.map((u) => ({
+  seedSave(STORAGE_KEYS.tempRecords, units.map((u) => ({
     unitId: u.id,
     date: yesterday,
     temperature: u.maxTemp < 0 ? '-19.5' : '3.5',
     recorder: 'Demo Staff',
   })));
-  save(STORAGE_KEYS.staffList, [
+  seedSave(STORAGE_KEYS.staffList, [
     { id: 'demo-s-1', name: 'Demo Staff', position: 'Owner', startDate: '', email: '', phone: '' },
     { id: 'demo-s-2', name: 'Alex Demo', position: 'Barista', startDate: '', email: '', phone: '' },
     { id: 'demo-s-3', name: 'Sam Demo', position: 'Chef', startDate: '', email: '', phone: '' },
@@ -117,38 +141,39 @@ export function seedDemoVenue(now = new Date()): void {
   // the weekly summary have something real to show (snapshot/restore
   // covers every kaio- key, including these two stores).
   const day = (offset: number) => format(new Date(now.getTime() + offset * 86400000), 'yyyy-MM-dd');
-  save('kaio-chomp-training-assignments', [
+  seedSave('kaio-chomp-training-assignments', [
     { id: 'demo-assign-1', staffId: 'demo-s-2', topic: 'Food allergen management', assignedBy: 'Demo Staff', assignedAt: now.toISOString(), dueDate: day(-2), status: 'pending', sourceTrainingId: '', completedAt: '', completedBy: '', trainingId: '' },
     { id: 'demo-assign-2', staffId: 'demo-s-3', topic: 'Cooling and freezing', assignedBy: 'Demo Staff', assignedAt: now.toISOString(), dueDate: day(3), status: 'pending', sourceTrainingId: '', completedAt: '', completedBy: '', trainingId: '' },
     { id: 'demo-assign-3', staffId: 'demo-s-2', topic: 'Personal hygiene', assignedBy: 'Demo Staff', assignedAt: now.toISOString(), dueDate: day(-1), status: 'done', sourceTrainingId: '', completedAt: now.toISOString(), completedBy: 'Demo Staff', trainingId: 'demo-training-1' },
   ]);
-  save(STORAGE_KEYS.trainingRecords, [
+  seedSave(STORAGE_KEYS.trainingRecords, [
     { id: 'demo-training-1', staffId: 'demo-s-2', staffName: 'Alex Demo', topic: 'Personal hygiene', employeeSigned: 'Alex Demo', supervisorSigned: '', date: yesterday, competent: true },
   ]);
-  save('kaio-chomp-training-reviews', [
+  seedSave('kaio-chomp-training-reviews', [
     { trainingId: 'demo-training-1', status: 'pending', verifiedBy: '', verifiedAt: '', reassignedToStaffId: '', note: '' },
   ]);
-  save(STORAGE_KEYS.equipment, [
+  seedSave(STORAGE_KEYS.equipment, [
     { id: 'demo-equip-1', name: 'Walk-in chiller', kind: 'Fridge', location: 'Kitchen', status: 'In use', serviceDueDate: day(-5), notes: '', serviceLog: [] },
     { id: 'demo-equip-2', name: 'Probe thermometer', kind: 'Thermometer', location: 'Pass', status: 'In use', serviceDueDate: day(12), notes: 'Calibration due', serviceLog: [{ id: 'demo-svc-1', date: day(-80), by: 'Demo Staff', notes: 'Calibrated against ice water', nextDueDate: day(12) }] },
     { id: 'demo-equip-3', name: 'Deck oven', kind: 'Oven', location: 'Bakery corner', status: 'In use', serviceDueDate: day(90), notes: '', serviceLog: [] },
   ]);
-  saveStr(STORAGE_KEYS.venueTitle, DEMO_VENUE_NAME);
-  saveStr(STORAGE_KEYS.recorder, 'Demo Staff');
-  saveStr(STORAGE_KEYS.setupComplete, '1');
-  saveStr(STORAGE_KEYS.demoMode, '1');
-  saveStr(STORAGE_KEYS.schemaVersion, String(KAIO_SCHEMA_VERSION));
+  seedSaveStr(STORAGE_KEYS.venueTitle, DEMO_VENUE_NAME);
+  seedSaveStr(STORAGE_KEYS.recorder, 'Demo Staff');
+  seedSaveStr(STORAGE_KEYS.setupComplete, '1');
+  seedSaveStr(STORAGE_KEYS.demoMode, '1');
+  seedSaveStr(STORAGE_KEYS.schemaVersion, String(KAIO_SCHEMA_VERSION));
   // Open every day so the queue is due whenever Shubh tests; generated
   // 35 days ago so cooking/cooling/calibration/review also show as due.
   const generatedAt = new Date(now.getTime() - 35 * 86400000).toISOString();
-  saveSetupConfig(buildSetupConfig({
+  results.push((() => { try { saveSetupConfig(buildSetupConfig({
     businessType: 'Cafe',
     openingDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
     processes: { cooks: true, cools: true, reheats: true, displays: true },
     riskCategory: 'medium',
     units,
-  }, generatedAt));
+  }, generatedAt)); return true; } catch { return false; } })());
   void today;
+  return results.every(Boolean);
 }
 
 /**
@@ -180,7 +205,15 @@ export function enterDemoMode(now = new Date()): void {
   // (and must not still be live when real data is restored on exit).
   clearPinSession();
   clearRoleSession();
-  seedDemoVenue(now);
+  if (!seedDemoVenue(now)) {
+    // Seeding failed part-way (storage full): put the real data back
+    // exactly and drop the snapshot so demo can be retried cleanly.
+    if (restoreSnapshot(snapshot.entries)) {
+      try { localStorage.removeItem(physicalStorageKey(DEMO_SNAPSHOT_KEY)); } catch { /* snapshot kept */ }
+      throw new Error('Demo mode could not be started (device storage may be full). Your real data was put back exactly as it was.');
+    }
+    throw new Error('Demo mode could not be started and your real data could not be verified. Your snapshot is still saved — tap Exit demo to restore it.');
+  }
 }
 
 /**
@@ -210,7 +243,11 @@ export function exitDemoMode(): void {
   if (!exact) {
     throw new Error('Your real data could not be verified after restoring. Your snapshot is still saved — tap Exit demo again.');
   }
-  localStorage.removeItem(physicalStorageKey(DEMO_SNAPSHOT_KEY));
+  try {
+    localStorage.removeItem(physicalStorageKey(DEMO_SNAPSHOT_KEY));
+  } catch {
+    throw new Error('Your real data was restored, but the demo snapshot could not be removed. Tap Exit demo again to finish.');
+  }
   // M5: a PIN session opened in demo must not carry into the real venue
   // (restored PINs could make it valid again for a different dataset).
   clearPinSession();
@@ -279,27 +316,42 @@ export function clearTodaysRecords(now = new Date(), opts: ClearTodayOptions = {
   }
   const today = format(now, 'yyyy-MM-dd');
   let removed = 0;
+  // Snapshot first: if any write fails part-way, the clear is rolled
+  // back exactly instead of leaving a half-cleared day. (Confirmation
+  // itself is the UI's two-step confirm + manager-PIN gate above.)
+  let snapshot: [string, string][];
+  try {
+    snapshot = snapshotKaioKeys();
+  } catch {
+    throw new Error('Clear-today was not done: this device’s storage could not be read. Nothing was changed.');
+  }
+  let writeFailed = false;
+  const clearSave = (key: string, value: unknown): boolean => {
+    const ok = save(key, value);
+    if (!ok) writeFailed = true;
+    return ok;
+  };
 
   for (const key of DATED_LIST_KEYS) {
-    const raw = localStorage.getItem(physicalStorageKey(key));
+    const raw = safeGet(key);
     if (!raw) continue;
     let list: unknown;
     try { list = JSON.parse(raw); } catch { continue; }
     if (!Array.isArray(list)) continue;
     const kept = list.filter((e) => !(e && typeof e === 'object' && (e as { date?: unknown }).date === today));
-    if (kept.length !== list.length && save(key, kept)) {
+    if (kept.length !== list.length && clearSave(key, kept)) {
       removed += list.length - kept.length;
     }
   }
 
   // Diary is keyed by date.
-  const diaryRaw = localStorage.getItem(physicalStorageKey(STORAGE_KEYS.diaryChecks));
+  const diaryRaw = safeGet(STORAGE_KEYS.diaryChecks);
   if (diaryRaw) {
     try {
       const diary = JSON.parse(diaryRaw) as Record<string, unknown>;
       if (diary && typeof diary === 'object' && today in diary) {
         delete diary[today];
-        if (save(STORAGE_KEYS.diaryChecks, diary)) removed += 1;
+        if (clearSave(STORAGE_KEYS.diaryChecks, diary)) removed += 1;
       }
     } catch { /* leave unparseable data alone */ }
   }
@@ -313,7 +365,7 @@ export function clearTodaysRecords(now = new Date(), opts: ClearTodayOptions = {
     const tombstone = {
       id: `audit-${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`,
       at: now.toISOString(),
-      who: signOff?.staffName || localStorage.getItem(physicalStorageKey(STORAGE_KEYS.recorder)) || 'Recorder',
+      who: signOff?.staffName || safeGet(STORAGE_KEYS.recorder) || 'Recorder',
       signed: signOff?.signed ?? false,
       module: 'demo-reset',
       refId: `clear-today-${today}`,
@@ -321,7 +373,7 @@ export function clearTodaysRecords(now = new Date(), opts: ClearTodayOptions = {
       detail: `Clear-today removed ${removed} record${removed === 1 ? '' : 's'} dated ${today}. Audit entries were kept.` +
         (opts.managerPinVerified ? ' Manager PIN verified.' : ''),
     };
-    const auditRaw = localStorage.getItem(physicalStorageKey(STORAGE_KEYS.auditTrail));
+    const auditRaw = safeGet(STORAGE_KEYS.auditTrail);
     if (!auditRaw) {
       tombstoneSaved = save(
         STORAGE_KEYS.auditTrail,
@@ -349,17 +401,23 @@ export function clearTodaysRecords(now = new Date(), opts: ClearTodayOptions = {
   }
 
   // Guided snoozes for today would hide due checks after clearing.
-  const snoozeRaw = localStorage.getItem(physicalStorageKey(STORAGE_KEYS.guidedSnooze));
+  const snoozeRaw = safeGet(STORAGE_KEYS.guidedSnooze);
   if (snoozeRaw) {
     try {
       const snooze = JSON.parse(snoozeRaw) as Record<string, string>;
       if (snooze && typeof snooze === 'object') {
         const kept = Object.fromEntries(Object.entries(snooze).filter(([, v]) => v !== today));
-        if (Object.keys(kept).length !== Object.keys(snooze).length) save(STORAGE_KEYS.guidedSnooze, kept);
+        if (Object.keys(kept).length !== Object.keys(snooze).length) clearSave(STORAGE_KEYS.guidedSnooze, kept);
       }
     } catch { /* leave unparseable data alone */ }
   }
 
+  if (writeFailed) {
+    if (restoreSnapshot(snapshot)) {
+      throw new Error('Clear-today was not done: a record could not be saved (device storage may be full), so everything was put back exactly as it was.');
+    }
+    throw new Error('Clear-today failed part-way and the previous records could not be fully put back. Download a backup, free up space, then check today’s records.');
+  }
   return { removed, tombstoneSaved };
 }
 
@@ -382,5 +440,9 @@ export function fullReset(): void {
   // M5: no PIN/role session survives a full reset.
   clearPinSession();
   clearRoleSession();
-  clearKaioKeys();
+  try {
+    clearKaioKeys();
+  } catch {
+    throw new Error('Full reset was not done: this device’s storage could not be cleared. Nothing was changed.');
+  }
 }

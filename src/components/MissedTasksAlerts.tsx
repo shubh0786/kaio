@@ -7,6 +7,9 @@ import { summarizeOverdue } from '../lib/reminders';
 import { OverdueReminderBanner } from './OverdueReminders';
 import { toast } from '../lib/toast';
 import { useSheetA11y } from './useSheetA11y';
+import { missedTaskCompletion } from '../lib/mpiRecords';
+import { staffRestricted } from '../lib/roles';
+import { pinSessionSignOff } from '../lib/pinAuth';
 
 const KEY = STORAGE_KEYS.missedTasks;
 
@@ -26,7 +29,15 @@ interface DiaryMove {
   taskId: string;
   categoryId: string;
   performedDate: string;
+  /** Legacy diary note; new moves mirror managerReason here. */
   note: string;
+  /** Manager's reason for the missed/late check (new moves). */
+  managerReason?: string;
+  /** Performed after the due date. */
+  late?: boolean;
+  /** Entered after the due date, even if performed on it. */
+  lateEntry?: boolean;
+  completedBy?: string;
   movedAt: string;
 }
 
@@ -82,7 +93,8 @@ export default function MissedTasksAlerts({ onClose }: Props) {
   const [open, setOpen] = useState<Record<string, boolean>>({ pest: true });
   const [modal, setModal] = useState<{ cat: MissedCategory; task: MissedTaskRow } | null>(null);
   const [performedDate, setPerformedDate] = useState(format(new Date(), 'yyyy-MM-dd'));
-  const [note, setNote] = useState('');
+  const [managerReason, setManagerReason] = useState('');
+  const [moveError, setMoveError] = useState('');
   const modalProps = useSheetA11y(modal !== null, () => setModal(null));
 
   const persist = useCallback((next: MissedCategory[]) => {
@@ -111,13 +123,27 @@ export default function MissedTasksAlerts({ onClose }: Props) {
 
   const moveToDiary = () => {
     if (!modal) return;
+    const movedAt = new Date().toISOString();
+    const gate = missedTaskCompletion({
+      due: modal.task.due,
+      performedDate,
+      managerReason,
+      isManager: !staffRestricted(),
+      enteredAt: movedAt,
+    });
+    if (typeof gate === 'string') { setMoveError(gate); return; }
+    setMoveError('');
     const moves = load<DiaryMove[]>(DIARY_MOVES_KEY, []);
     moves.push({
       taskId: modal.task.id,
       categoryId: modal.cat.id,
       performedDate,
-      note,
-      movedAt: new Date().toISOString(),
+      note: managerReason.trim(),
+      managerReason: managerReason.trim(),
+      late: gate.late,
+      lateEntry: gate.lateEntry,
+      completedBy: pinSessionSignOff()?.staffName ?? '',
+      movedAt,
     });
     save(DIARY_MOVES_KEY, moves);
 
@@ -132,11 +158,11 @@ export default function MissedTasksAlerts({ onClose }: Props) {
     // Shared toast viewport (bottom-centre, above this full-screen view)
     // replaces the old local top-right toast stack; message unchanged.
     toast.success(
-      `Task moved to diary — Task '${modal.task.name}' has been moved to your diary`,
+      `Task moved to diary — Task '${modal.task.name}' has been moved to your diary${gate.late || gate.lateEntry ? ' (flagged late)' : ''}`,
       { duration: 4500 },
     );
     setModal(null);
-    setNote('');
+    setManagerReason('');
   };
 
   const toggle = (id: string) => setOpen((o) => ({ ...o, [id]: !o[id] }));
@@ -215,6 +241,8 @@ export default function MissedTasksAlerts({ onClose }: Props) {
                               onClick={() => {
                                 setModal({ cat, task: t });
                                 setPerformedDate(format(new Date(), 'yyyy-MM-dd'));
+                                setManagerReason('');
+                                setMoveError('');
                               }}
                               className="font-medium"
                               style={{ color: '#38bdf8' }}
@@ -257,15 +285,21 @@ export default function MissedTasksAlerts({ onClose }: Props) {
               className="w-full rounded-lg px-3 py-2 text-sm mb-4"
               style={{ background: '#131920', border: '1px solid #2c3642', color: '#e8eaee' }}
             />
-            <label className="block text-xs font-semibold mb-1">Diary entry note (recommended)</label>
+            <label className="block text-xs font-semibold mb-1">Manager reason *</label>
             <textarea
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
+              value={managerReason}
+              onChange={(e) => { setManagerReason(e.target.value); setMoveError(''); }}
               rows={3}
-              placeholder="Add a note about why this task wasn't done on time, and any other details about what happened"
+              placeholder="Why was this check missed or completed late? (manager only)"
               className="w-full rounded-lg px-3 py-2 text-sm resize-y"
               style={{ background: '#131920', border: '1px solid #2c3642', color: '#e8eaee' }}
             />
+            <p className="text-xs mt-2" style={{ color: '#f59e0b' }}>
+              This completion will be flagged late{performedDate > modal.task.due.slice(0, 10) ? ' (performed after the due date)' : ' entry'} on the diary record.
+            </p>
+            {moveError && (
+              <p role="alert" className="text-xs mt-2" style={{ color: '#ef4444' }}>{moveError}</p>
+            )}
             <button
               type="button"
               onClick={moveToDiary}

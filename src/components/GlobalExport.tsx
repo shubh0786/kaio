@@ -7,6 +7,7 @@ import {
   assertBackupFileSize,
   BACKUP_PIN_EXCLUSION_NOTE,
   gatherBackupData,
+  parseBackupJsonText,
   previewBackup,
   restoreBackup,
   type BackupPreview,
@@ -140,12 +141,9 @@ export default function GlobalExport({ recorder, onClose }: { recorder: string; 
       try {
         const raw = ev.target?.result;
         if (typeof raw !== 'string') throw new Error('Invalid backup file: it could not be read. Nothing was changed.');
-        let data: unknown;
-        try {
-          data = JSON.parse(raw);
-        } catch {
-          throw new Error('Invalid backup file: it is not a valid Kaio backup JSON. Nothing was changed.');
-        }
+        // Size cap re-checked before parse (defence in depth); arrays and
+        // foreign-app files are rejected by preview/validate below.
+        const data: unknown = parseBackupJsonText(raw);
         // Validate + preview before asking: an invalid file errors here and
         // never reaches the overwrite confirmation. Nothing is written yet.
         const preview = previewBackup(data, {
@@ -266,7 +264,7 @@ export default function GlobalExport({ recorder, onClose }: { recorder: string; 
             style={demoActive ? { opacity: 0.5 } : undefined}>
             <Upload size={16} /> Restore from Backup{demoActive ? ' (disabled in demo)' : ''}
           </button>
-          <input ref={fileRef} type="file" accept=".json" onChange={handleRestore} className="hidden" aria-label="Select backup file" />
+          <input ref={fileRef} type="file" accept=".json,application/json" onChange={handleRestore} className="hidden" aria-label="Select backup file" />
         </div>
 
         {gate && (

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { load } from '../lib/storage';
 import { format } from 'date-fns';
 import { X } from 'lucide-react';
+import { invalidDateLabel, parseValidDate } from '../lib/openingDays';
 
 const METHODS_KEY = 'kaio-cooking-methods';
 
@@ -27,8 +28,23 @@ type Props = {
   recorderName?: string;
 };
 
+/** Invalid/missing attempt dates are labelled, never shown as today (B5). */
+const attemptDateLabel = (value: string, pattern: string): string => {
+  const d = parseValidDate(value);
+  return d ? format(d, pattern) : invalidDateLabel(value);
+};
+
 export default function ProvenMethodsAudit({ onBack, recorderName }: Props) {
-  const methods = load<CookingMethod[]>(METHODS_KEY, []);
+  const stored = load<unknown>(METHODS_KEY, []);
+  const methods: CookingMethod[] = (Array.isArray(stored) ? stored : [])
+    .filter((m): m is CookingMethod =>
+      !!m && typeof m === 'object' && Array.isArray((m as CookingMethod).attempts))
+    .map((m) => ({
+      ...m,
+      dishName: typeof m.dishName === 'string' ? m.dishName : 'Unnamed dish',
+      method: typeof m.method === 'string' ? m.method : '',
+      attempts: m.attempts.filter((a) => !!a && typeof a === 'object'),
+    }));
   const [selected, setSelected] = useState<{ methodId: string; attemptIndex: number } | null>(null);
 
   const flat = useMemo(() => {
@@ -107,8 +123,7 @@ export default function ProvenMethodsAudit({ onBack, recorderName }: Props) {
                       {dishName}
                     </div>
                     {rows.map((r) => {
-                      const d = r.attempt.date ? new Date(r.attempt.date) : new Date();
-                      const label = format(d, 'do MMMM yyyy');
+                      const label = attemptDateLabel(r.attempt.date, 'do MMMM yyyy');
                       const active =
                         selected?.methodId === r.method.id && selected?.attemptIndex === r.index;
                       return (
@@ -140,9 +155,7 @@ export default function ProvenMethodsAudit({ onBack, recorderName }: Props) {
                 <div>
                   <div className="flex justify-between items-start gap-2 mb-3">
                     <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-faint)' }}>
-                      {selDetail.attempt.date
-                        ? format(new Date(selDetail.attempt.date), 'MMMM do').toUpperCase()
-                        : '—'}
+                      {attemptDateLabel(selDetail.attempt.date, 'MMMM do').toUpperCase()}
                     </p>
                     <button type="button" onClick={() => setSelected(null)} className="p-1 rounded-lg transition-colors hover:bg-black/5" style={{ color: 'var(--text-faint)' }} aria-label="Close">
                       <X size={18} />
@@ -172,9 +185,7 @@ export default function ProvenMethodsAudit({ onBack, recorderName }: Props) {
                   </div>
                   <p className="mt-6 text-xs" style={{ color: 'var(--text-muted)' }}>
                     Completed on{' '}
-                    {selDetail.attempt.date
-                      ? format(new Date(selDetail.attempt.date), 'MMMM do')
-                      : '—'}{' '}
+                    {attemptDateLabel(selDetail.attempt.date, 'MMMM do')}{' '}
                     {selDetail.attempt.recorder || recorderName || ''}
                   </p>
                 </div>

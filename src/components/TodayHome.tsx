@@ -14,6 +14,7 @@ import { backupStatus } from '../lib/backupStatus';
 import SearchBox from './SearchBox';
 import { TodayAlerts } from './Phase2Alerts';
 import { addClosedRange, isClosedDay, loadClosedRanges, reopenDate } from '../lib/closedDays';
+import { isTradingToday } from '../lib/recordsStatus';
 import { loadGuidedQueue } from '../lib/guidedQueue';
 import { GUIDED_PERIOD_LABELS } from '../lib/guidedFlow';
 import { ComplianceRing, GlowBackdrop, Sparkline } from './visuals';
@@ -130,7 +131,10 @@ export default function TodayHome({
   const now = new Date();
   const today = format(now, 'yyyy-MM-dd');
   const [, setClosedTick] = useState(0);
-  const closedToday = isClosedDay(today, loadClosedRanges());
+  // Declared closure (reopenable below) vs any non-trading day (also a
+  // non-opening weekday): both pause checks in the overview.
+  const rangeClosedToday = isClosedDay(today, loadClosedRanges());
+  const closedToday = !isTradingToday(today);
   const tasks = buildTodayTasks(today);
   const c = computeCompliance(tasks);
   const guided = closedToday ? null : loadGuidedQueue().queue;
@@ -298,9 +302,13 @@ export default function TodayHome({
         <div className="mb-4">
           <AlertBanner variant="info" title="Closed today — tasks paused" icon={CalendarOff}>
             No checks are due today and it won't count as missed.{' '}
-            <button onClick={() => { reopenDate(today, { who: recorder }); setClosedTick((t) => t + 1); }} className="underline font-semibold inline-flex min-h-11 items-center" style={{ color: 'inherit' }}>
-              Undo — we're open
-            </button>
+            {rangeClosedToday ? (
+              <button onClick={() => { reopenDate(today, { who: recorder }); setClosedTick((t) => t + 1); }} className="underline font-semibold inline-flex min-h-11 items-center" style={{ color: 'inherit' }}>
+                Undo — we're open
+              </button>
+            ) : (
+              <span>Today is not one of your opening days (Settings).</span>
+            )}
           </AlertBanner>
         </div>
       ) : (

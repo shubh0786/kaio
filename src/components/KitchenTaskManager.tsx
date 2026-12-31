@@ -6,6 +6,7 @@ import {
 import { format } from 'date-fns';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { useSheetA11y } from './useSheetA11y';
+import { invalidDateLabel, parseValidDate } from '../lib/openingDays';
 
 const KEY = STORAGE_KEYS.kitchenTasks;
 
@@ -286,7 +287,10 @@ export default function KitchenTaskManager({ onClose }: Props) {
               <p className="text-sm opacity-80 mb-1">Frequency: {selected.frequencyLabel}</p>
               <p className="text-sm opacity-80 mb-6">
                 Next occurrence:{' '}
-                {format(new Date(selected.nextOccurrence), 'dd/MM/yyyy')} @ 12:00am
+                {(() => {
+                  const d = parseValidDate(selected.nextOccurrence);
+                  return d ? `${format(d, 'dd/MM/yyyy')} @ 12:00am` : invalidDateLabel(selected.nextOccurrence);
+                })()}
               </p>
               <p className="text-sm font-semibold text-white mb-2">Method:</p>
               <ul className="text-sm opacity-90 list-disc pl-5 space-y-1">

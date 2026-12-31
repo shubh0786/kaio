@@ -91,6 +91,28 @@ export interface ReceivingItem {
   condition?: 'ok' | 'short' | 'damaged' | 'missing';
 }
 
+/**
+ * Simple grouped delivery check (Frozen solid? / one named chilled probe
+ * ≤5°C + use-by + packaging / dry counted). Present only when the delivery
+ * was checked group-by-group; per-item exceptions stay on the items.
+ */
+export interface GroupedDeliveryCheck {
+  /** Frozen group solid? true = Yes, false = Problem, null = unanswered. */
+  frozenSolid: boolean | null;
+  /** The ONE chilled item probed, named for the verifier. */
+  chilledProbeItemId: string;
+  chilledProbeItemName: string;
+  chilledTempC: number | null;
+  chilledUseByOk: boolean | null;
+  chilledPackagingOk: boolean | null;
+  /** Over-5°C recheck due in 2 or 4 hours; null when within limit. */
+  recheckHours: 2 | 4 | null;
+  dryCounted: boolean;
+  /** Who completed the grouped check, and when (ISO). */
+  completedBy: string;
+  completedAt: string;
+}
+
 export interface ReceivingSendingRecord extends BaseRecord {
   direction: 'receiving' | 'sending';
   /** Stored supplier id when picked from the dropdown, else ''. */
@@ -104,6 +126,7 @@ export interface ReceivingSendingRecord extends BaseRecord {
   photoDataUrl: string;
   orderId?: string;
   orderReference?: string;
+  groupedDelivery?: GroupedDeliveryCheck;
 }
 
 export const DIARY_TOPICS = [
@@ -235,12 +258,20 @@ export function receivingCategoryLabel(c: StorageClass): string {
 
 /** Human-readable out-of-limit issues, used to auto-open corrective + photo. */
 export function receivingIssues(items: ReceivingItem[]): string[] {
-  return items.filter((i) => i.name.trim()).flatMap((i) => {
+  const named = items.filter((i) => i.name.trim());
+  // A grouped frozen answer stamps every frozen item; report it once.
+  const notFirm = named.filter((i) => i.storageClass === 'frozen' && i.condition !== 'missing'
+    && assessReceivingItem(i) === 'fail');
+  const frozenIssue = notFirm.length > 1
+    ? [`Frozen not solid: ${notFirm.map((i) => i.name.trim()).join(', ')}`]
+    : [];
+  return [...frozenIssue, ...named.flatMap((i) => {
     const name = i.name.trim();
     const issues: string[] = [];
     if (assessReceivingItem(i) === 'fail' && i.condition !== 'missing') {
-      if (i.storageClass === 'frozen') issues.push(`${name}: not frozen firm`);
-      else {
+      if (i.storageClass === 'frozen') {
+        if (notFirm.length === 1) issues.push(`${name}: not frozen firm`);
+      } else {
         const limit = i.storageClass === 'chilled' ? 'above 5°C' : i.storageClass === 'live-shellfish' ? 'above 10°C' : 'below 60°C';
         issues.push(`${name}: ${i.tempC}°C (${limit})`);
       }
@@ -251,7 +282,24 @@ export function receivingIssues(items: ReceivingItem[]): string[] {
       if (i.condition !== 'missing') issues.push(`${name}: short — received ${i.quantity || 0} of ${i.expectedQuantity ?? '?'} ${i.unit ?? ''}`.trim());
     }
     return issues;
-  });
+  })];
+}
+
+/** One-line grouped-check summary (audit, history, Verification Pack). */
+export function groupedDeliverySummary(rec: ReceivingSendingRecord): string {
+  const g = rec.groupedDelivery;
+  if (!g) return '';
+  const named = rec.items.filter((i) => i.name.trim());
+  const count = (classes: StorageClass[]) =>
+    named.filter((i) => classes.includes(i.storageClass) && i.condition !== 'missing').length;
+  const bits: string[] = [];
+  if (count(['frozen'])) bits.push(`Frozen (${count(['frozen'])}) solid: ${g.frozenSolid === null ? 'not answered' : g.frozenSolid ? 'yes' : 'PROBLEM'}`);
+  if (count(['chilled'])) {
+    bits.push(`Chilled (${count(['chilled'])}) probe ${g.chilledProbeItemName || '—'}: ${g.chilledTempC === null ? 'no temp' : `${g.chilledTempC}°C (limit ≤5°C)`}, use-by ${g.chilledUseByOk === null ? 'not answered' : g.chilledUseByOk ? 'OK' : 'NOT OK'}, packaging ${g.chilledPackagingOk === null ? 'not answered' : g.chilledPackagingOk ? 'OK' : 'NOT OK'}${g.recheckHours ? `, recheck in ${g.recheckHours} hours` : ''}`);
+  }
+  if (count(['dry', 'ambient'])) bits.push(`Dry (${count(['dry', 'ambient'])}) counted: ${g.dryCounted ? 'yes' : 'no'}`);
+  if (g.completedBy || g.completedAt) bits.push(`done by ${g.completedBy || '—'}${g.completedAt ? ` at ${g.completedAt}` : ''}`);
+  return bits.join('; ');
 }
 
 /** Temperature picker chips centred on each category limit. */
@@ -344,18 +392,55 @@ export function validateRecord(kind: ChompKind, r: ChompRecord): string[] {
       if (blank(rec.supplierName)) errors.push('Supplier is required');
       const named = rec.items.filter((i) => !blank(i.name));
       if (!named.length) errors.push('Add at least one item');
+      const grouped = rec.groupedDelivery;
       for (const item of named) {
         const label = receivingCategoryLabel(item.storageClass);
-        if (item.condition !== 'missing' && ['chilled','hot','live-shellfish'].includes(item.storageClass) && item.tempC === null) {
+        // Grouped flow answers temperature/firmness once per group (below),
+        // so per-item temp/firm is not required — the probe item carries it.
+        if (!grouped && item.condition !== 'missing' && ['chilled','hot','live-shellfish'].includes(item.storageClass) && item.tempC === null) {
           errors.push(`Temperature required for ${label} item "${item.name.trim()}"`);
         }
-        if (item.condition !== 'missing' && item.storageClass === 'frozen' && item.frozenFirm == null && item.tempC === null) {
+        if (!grouped && item.condition !== 'missing' && item.storageClass === 'frozen' && item.frozenFirm == null && item.tempC === null) {
           errors.push(`Answer Frozen firm? Yes or No for "${item.name.trim()}"`);
         }
         if (item.condition === 'missing') { if (blank(item.quantity)) item.quantity = '0'; }
         else if (blank(item.quantity)) errors.push(`Quantity received required for "${item.name.trim()}"`);
       }
       const issues = receivingIssues(named);
+      if (grouped) {
+        const presentIn = (classes: StorageClass[]) =>
+          named.filter((i) => classes.includes(i.storageClass) && i.condition !== 'missing');
+        if (presentIn(['frozen']).length && grouped.frozenSolid === null) {
+          errors.push('Answer Frozen solid? Yes or Problem');
+        }
+        if (grouped.frozenSolid === false && !issues.some((i) => /frozen/i.test(i))) {
+          issues.push('Frozen not solid');
+        }
+        const chilled = presentIn(['chilled']);
+        if (chilled.length) {
+          const probe = chilled.find((i) => i.id === grouped.chilledProbeItemId);
+          if (!probe) errors.push('Choose the one chilled item you probed');
+          if (grouped.chilledTempC === null) {
+            errors.push(`Probe temperature required for chilled item "${grouped.chilledProbeItemName || probe?.name.trim() || ''}" (limit ≤5°C)`);
+          } else if (grouped.chilledTempC > 5) {
+            const label = `${grouped.chilledProbeItemName || probe?.name.trim() || 'Chilled probe'}: ${grouped.chilledTempC}°C (above 5°C)`;
+            if (!issues.some((i) => i.includes('above 5°C'))) issues.push(label);
+            if (grouped.recheckHours !== 2 && grouped.recheckHours !== 4) {
+              errors.push('Chilled over 5°C — choose a recheck in 2 or 4 hours');
+            }
+          }
+          if (grouped.chilledUseByOk === null) errors.push('Answer Chilled use-by OK? Yes or No');
+          if (grouped.chilledUseByOk === false) issues.push('Chilled use-by not OK');
+          if (grouped.chilledPackagingOk === null) errors.push('Answer Chilled packaging OK? Yes or No');
+          if (grouped.chilledPackagingOk === false) issues.push('Chilled packaging not OK');
+        }
+        if (presentIn(['dry', 'ambient']).length && !grouped.dryCounted) {
+          errors.push('Confirm the dry items were counted');
+        }
+        if (blank(grouped.completedBy) || blank(grouped.completedAt)) {
+          errors.push('Grouped check needs who completed it and when');
+        }
+      }
       if (rec.problems === null) errors.push('Answer Anything wrong? Yes or No');
       if (issues.length && rec.problems !== true) {
         errors.push(`Anything wrong must be Yes — ${issues.join('; ')}`);
@@ -468,7 +553,8 @@ export function summariseRecord(kind: ChompKind, r: ChompRecord): string {
         if (verdict === 'fail') bits.push('OUT OF LIMIT');
         return `${i.name.trim()} (${bits.join(', ')})`;
       }).join(', ');
-      return `${rec.direction === 'receiving' ? 'Received from' : 'Sent to'} ${rec.supplierName}${rec.orderReference ? ` (order ${rec.orderReference})` : rec.orderId ? ' (expected order)' : ''}: ${items}${rec.problems ? ` — anything wrong: ${rec.problemDetail || receivingIssues(rec.items).join('; ') || 'yes'}; corrective: ${rec.correctiveAction}` : ' — nothing wrong'}`;
+      const groupedSummary = groupedDeliverySummary(rec);
+      return `${rec.direction === 'receiving' ? 'Received from' : 'Sent to'} ${rec.supplierName}${rec.orderReference ? ` (order ${rec.orderReference})` : rec.orderId ? ' (expected order)' : ''}: ${items}${groupedSummary ? ` — grouped check: ${groupedSummary}` : ''}${rec.problems ? ` — anything wrong: ${rec.problemDetail || receivingIssues(rec.items).join('; ') || 'yes'}; corrective: ${rec.correctiveAction}` : ' — nothing wrong'}`;
     }
     case 'diaryTopics': { const rec = r as DiaryTopicRecord; return `${rec.topic}: ${rec.note}`; }
     case 'pestChecks': { const rec = r as PestCheckRecord; return rec.signsOfPests ? `Pest signs: ${rec.detail}` : 'No signs of pests'; }

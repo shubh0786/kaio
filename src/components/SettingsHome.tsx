@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import { Moon, Sun, Info, Store, User, Users, ListChecks, ShieldCheck, CloudUpload, ChevronRight, Search } from 'lucide-react';
-import { loadStr, saveStr } from '../lib/storage';
+import { load, loadStr, save, saveStr } from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import { Card, SectionTitle } from './ui/Card';
 import { Button } from './ui/Button';
@@ -14,7 +14,13 @@ import DemoModeCard from './DemoModeCard';
 import { StaffModeCard } from './StaffMode';
 import { ClosedDaysCard } from './Phase3Cards';
 import { Reveal } from './motion';
-import ItemIcon, { FL, FlPill, useNewDesign } from './ItemIcon';
+import ItemIcon, { FL, FlCheckbox, FlPill, useNewDesign } from './ItemIcon';
+import {
+  FOOD_PROCESS_OPTIONS, OPENING_DAYS, sanitizeFoodProcesses, sanitizeOpeningDays,
+  type FoodProcesses, type OpeningDay,
+} from '../lib/openingDays';
+import { buildSetupConfig, loadSetupConfig, saveSetupConfig, type SetupConfig } from '../lib/setupConfig';
+import type { Unit } from '../temp-log/types';
 
 export default function SettingsHome({
   recorder,
@@ -42,6 +48,56 @@ export default function SettingsHome({
   const show = (...words: string[]) => !q || words.some((w) => w.toLowerCase().includes(q));
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const [seeded, setSeeded] = useState(() => majesticSeedImported());
+  // Opening days + food processes (B2): editable after setup, not only in
+  // the wizard. With a setup config, edits regenerate required records /
+  // generated tasks in the same save so Today/Guided cannot drift; with
+  // no config (legacy/seeded venue) only the answers are saved — creating
+  // a config here would silently change the task list and review anchor.
+  const [setupConfig, setSetupConfig] = useState<SetupConfig | null>(() => loadSetupConfig());
+  const [processes, setProcesses] = useState<FoodProcesses>(() =>
+    sanitizeFoodProcesses(setupConfig?.processes ?? load(STORAGE_KEYS.setupProcesses, null)));
+  const [openingDays, setOpeningDays] = useState<OpeningDay[]>(() =>
+    sanitizeOpeningDays(setupConfig?.openingDays ?? load(STORAGE_KEYS.openingDays, [])));
+  const [scheduleMsg, setScheduleMsg] = useState('');
+  const persistSchedule = (nextProcesses: FoodProcesses, nextDays: OpeningDay[], detail: string) => {
+    setProcesses(nextProcesses);
+    setOpeningDays(nextDays);
+    save(STORAGE_KEYS.setupProcesses, nextProcesses);
+    save(STORAGE_KEYS.openingDays, nextDays);
+    if (setupConfig) {
+      const units = load<Unit[]>(STORAGE_KEYS.tempUnits, [])
+        .filter((u) => u && typeof u.id === 'string' && typeof u.name === 'string');
+      const rebuilt = buildSetupConfig({
+        businessType: setupConfig.businessType,
+        openingDays: nextDays,
+        processes: nextProcesses,
+        riskCategory: setupConfig.riskCategory,
+        units,
+      }, setupConfig.generatedAt);
+      saveSetupConfig(rebuilt);
+      setSetupConfig(rebuilt);
+      setScheduleMsg('Saved — task list regenerated from these answers.');
+    } else {
+      setScheduleMsg('Saved — applies when setup generates tasks; existing checks are unchanged until setup is run.');
+    }
+    appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'settings', 'opening-processes', 'edit', detail);
+  };
+  const toggleProcess = (key: keyof FoodProcesses) => {
+    const next = { ...processes, [key]: !processes[key] };
+    persistSchedule(next, openingDays,
+      `Food processes updated: cooks ${next.cooks}, cools ${next.cools}, reheats ${next.reheats}, displays ${next.displays}`);
+  };
+  const toggleOpeningDay = (day: OpeningDay) => {
+    // No saved days = legacy open-every-day; start from all seven so
+    // turning one off records exactly the remaining trading days.
+    const current = openingDays.length ? openingDays : [...OPENING_DAYS];
+    const next = OPENING_DAYS.filter((d) => (d === day ? !current.includes(d) : current.includes(d)));
+    if (!next.length) {
+      setScheduleMsg('Keep at least one opening day — use Closed days for holidays and shutdowns.');
+      return;
+    }
+    persistSchedule(processes, next, `Opening days updated: ${next.join(', ')}`);
+  };
   const isNew = useNewDesign();
   const flCardStyle = isNew ? { background: FL.surface, border: `1px solid ${FL.border}`, borderRadius: 18, boxShadow: '0 1px 2px rgba(16,20,16,0.04)' } : undefined;
 
@@ -119,7 +175,8 @@ export default function SettingsHome({
         <SectionTitle className="mb-3 break-words">Majestic seed data</SectionTitle>
         <Card size="lg" className={`${isNew ? 'fl-card' : ''} min-w-0 max-w-full`} style={flCardStyle}>
           <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>
-            Venue, team with roles, {MAJESTIC_SEED.suppliers.length} suppliers and fridge/freezer units
+            Venue, team with roles, {MAJESTIC_SEED.suppliers.length} suppliers (with certificate expiry
+            dates, so expired/expiring alerts show) and fridge/freezer units
             from Majestic Whangaparāoa ({MAJESTIC_SEED.accountedTasks} of {MAJESTIC_SEED.chompActiveTasks} active
             checks accounted for). Additive only — existing records are never overwritten.
             PINs are not seeded; assign them above.
@@ -128,8 +185,8 @@ export default function SettingsHome({
             const r = importMajesticSeed();
             setSeeded(true);
             appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'settings', 'majestic-seed', 'create',
-              `Majestic seed imported: team +${r.teamAdded}, suppliers +${r.suppliersAdded}, units +${r.unitsAdded}${r.venueSet ? ', venue set' : ''}`);
-            setSeedMsg(`Imported: ${r.teamAdded} team, ${r.suppliersAdded} suppliers, ${r.unitsAdded} units${r.venueSet ? ', venue name set' : ''}. Now assign PINs above.`);
+              `Majestic seed imported: team +${r.teamAdded}, suppliers +${r.suppliersAdded}, units +${r.unitsAdded}, supplier certificates +${r.certificatesAdded}${r.venueSet ? ', venue set' : ''}`);
+            setSeedMsg(`Imported: ${r.teamAdded} team, ${r.suppliersAdded} suppliers, ${r.unitsAdded} units, ${r.certificatesAdded} supplier certificates${r.venueSet ? ', venue name set' : ''}. Now assign PINs above.`);
           }}>{seeded ? 'Re-check Majestic seed' : 'Import Majestic seed'}</Button>
           {seedMsg && <p className="text-sm mt-3" style={{ color: 'var(--text-muted)' }}>{seedMsg}</p>}
         </Card>
@@ -138,6 +195,46 @@ export default function SettingsHome({
       <section id="settings-closed" className="mb-6 min-w-0 motion-reveal" style={{ '--i': 1 } as CSSProperties}>
         <SectionTitle className="mb-3 break-words">Closed days</SectionTitle>
         <ClosedDaysCard />
+      </section>
+
+      <section id="settings-processes" className="mb-6 min-w-0 motion-reveal" style={{ '--i': 1 } as CSSProperties}>
+        <SectionTitle className="mb-3 break-words">Opening days &amp; food processes</SectionTitle>
+        <Card size="lg" className={`${isNew ? 'fl-card' : ''} min-w-0 max-w-full`} style={flCardStyle}>
+          <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>
+            Weekly opening days{openingDays.length ? '' : ' (not set — treated as open every day)'}.
+            One-off holidays belong in Closed days above; a day must pass both to count as trading.
+          </p>
+          <div className="flex flex-wrap gap-2 mb-4" role="group" aria-label="Opening days">
+            {OPENING_DAYS.map((day) => {
+              const on = openingDays.length ? openingDays.includes(day) : true;
+              return (
+                <button key={day} type="button" aria-pressed={on} onClick={() => toggleOpeningDay(day)}
+                  className="min-h-[44px] px-4 rounded-full text-sm font-semibold"
+                  style={on
+                    ? { background: FL.lime, color: FL.onLime, border: `1px solid ${FL.lime}` }
+                    : { background: FL.surface, color: FL.muted, border: `1px solid ${FL.border}` }}>
+                  {day}
+                </button>
+              );
+            })}
+          </div>
+          <div className="space-y-2" role="group" aria-label="Food processes">
+            {FOOD_PROCESS_OPTIONS.map((opt) => (
+              <button key={opt.key} type="button" aria-pressed={processes[opt.key]}
+                onClick={() => toggleProcess(opt.key)}
+                className="flex w-full items-center gap-3 min-h-[52px] px-3 py-2.5 text-left rounded-2xl"
+                style={{ background: processes[opt.key] ? 'var(--fl-pale-soft)' : FL.surface, border: `1px solid ${processes[opt.key] ? FL.lime : FL.border}` }}>
+                <FlCheckbox checked={processes[opt.key]} />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[15px] font-medium leading-snug" style={{ color: FL.ink }}>{opt.label}</span>
+                  <span className="block text-xs leading-snug" style={{ color: FL.muted }}>{opt.detail}</span>
+                </span>
+                <FlPill tone={processes[opt.key] ? 'pass' : 'neutral'}>{processes[opt.key] ? 'Yes' : 'No'}</FlPill>
+              </button>
+            ))}
+          </div>
+          {scheduleMsg && <p role="status" className="text-sm mt-3" style={{ color: 'var(--text-muted)' }}>{scheduleMsg}</p>}
+        </Card>
       </section>
 
       <section className="mb-6 min-w-0 motion-reveal" style={{ '--i': 2 } as CSSProperties}>

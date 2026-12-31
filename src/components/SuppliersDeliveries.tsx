@@ -15,6 +15,8 @@ import { parseBidfoodCsv, ordersFromRows, importSupplierOrders, bidfoodImportSiz
 import { listReceivingDeliveries, receivingSummary } from '../lib/deliveryRecords';
 import { useSheetA11y } from './useSheetA11y';
 import { isoToNz, nzToIso, formatNzDate } from '../lib/nzDate';
+import { deliveryCorrectiveAction, saveCorrectiveAction } from '../lib/correctiveActions';
+import { invalidDateLabel, isValidDateStr, parseValidDate } from '../lib/openingDays';
 
 interface Supplier {
   id: string;
@@ -151,6 +153,13 @@ const flCard: React.CSSProperties = { background: FL.surface, border: `1px solid
 const limeCta: React.CSSProperties = { background: FL.lime, color: FL.onLime, borderRadius: 999, minHeight: 56, fontWeight: 700 };
 const categoryLabel = (v: string) => RECEIVING_CATEGORIES.find((c) => c.value === v)?.label ?? v;
 const categoryLimit = (v: string) => RECEIVING_CATEGORIES.find((c) => c.value === v)?.limit ?? '';
+/** Stored dates can be invalid (imports/restores): label, never crash (B5). */
+const dateLabel = (value: string, pattern: string): string => {
+  const d = parseValidDate(value);
+  return d ? format(d, pattern) : invalidDateLabel(value);
+};
+const nzDateLabel = (value: string): string =>
+  isValidDateStr(value) ? formatNzDate(value) : invalidDateLabel(value);
 
 export default function SuppliersDeliveries({ recorder }: { recorder: string }) {
   const isNew = useNewDesign();
@@ -276,9 +285,40 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
     if (pending) setShowSheet(false);
   };
 
+  const deliveryProblems = [
+    ...(!deliveryForm.conditionOk ? ['Condition not OK (damaged)'] : []),
+    ...(!deliveryForm.packagingIntact ? ['Packaging not intact'] : []),
+    ...(!deliveryForm.useByDateOk ? ['Use-by date not acceptable'] : []),
+    ...(deliveryForm.tempRequired && !deliveryForm.tempOk ? ['Temperature not acceptable'] : []),
+    ...(!deliveryForm.accepted ? ['Delivery rejected'] : []),
+  ];
+  const problemWithoutAction = deliveryProblems.length > 0 && !deliveryForm.correctiveAction.trim();
+
   const saveDelivery = () => {
     if (!deliveryForm.supplierId || !deliveryForm.itemsReceived.trim()) return;
-    persistDeliveries([{ ...deliveryForm, id: crypto.randomUUID(), recordedBy: recorder }, ...deliveries]);
+    // A problem delivery without a corrective action is incomplete
+    // evidence — it must not save (B4).
+    if (problemWithoutAction) return;
+    const record = { ...deliveryForm, id: crypto.randomUUID(), recordedBy: recorder };
+    persistDeliveries([record, ...deliveries]);
+    // Mirror into the unified corrective register (idempotent by
+    // delivery id) so exceptions/follow-up/verifier counts see it,
+    // not just this screen's embedded free text.
+    const entry = deliveryCorrectiveAction({
+      deliveryId: record.id,
+      date: record.date,
+      supplierName: getSupplierName(record.supplierId),
+      itemsReceived: record.itemsReceived,
+      problems: deliveryProblems,
+      accepted: record.accepted,
+      correctiveAction: record.correctiveAction,
+      handledBy: recorder,
+    });
+    if (entry) {
+      saveCorrectiveAction(entry);
+      appendAudit(pinSessionSignOff() ?? unsignedSignOff(recorder), 'corrective', record.id, 'create',
+        `Delivery corrective action: ${entry.whatHappened} → ${entry.actionTaken}`);
+    }
     setShowSheet(false);
   };
 
@@ -297,7 +337,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
   };
 
   const getSupplierName = (id: string) => suppliers.find(s => s.id === id)?.name || 'Unknown';
-  const nextExpected = [...orders].filter((o) => o.status === 'expected').sort((a, b) => a.expectedDate.localeCompare(b.expectedDate))[0];
+  const nextExpected = [...orders].filter((o) => o.status === 'expected' && isValidDateStr(o.expectedDate)).sort((a, b) => a.expectedDate.localeCompare(b.expectedDate))[0];
 
   const exportSuppliersPDF = async () => {
     const { jsPDF, autoTable } = await loadPdfTools();
@@ -336,7 +376,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
           {nextExpected && (
             <span className="inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-semibold" style={{ background: FL.surface, border: `1px solid ${FL.border}`, color: FL.ink }}>
               <Truck size={16} style={{ color: FL.limeDeep }} />
-              {nextExpected.supplierName} Delivery · Due {format(new Date(`${nextExpected.expectedDate}T00:00:00`), 'EEE d MMM')}
+              {nextExpected.supplierName} Delivery · Due {dateLabel(nextExpected.expectedDate, 'EEE d MMM')}
             </span>
           )}
         </div>
@@ -461,7 +501,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                   <div key={o.id} className="space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-2 py-1">
                       <span className="flex items-center gap-2 font-semibold text-[15px]" style={{ color: FL.ink }}><Truck size={18} style={{ color: FL.limeDeep }} />{o.supplierName}{o.reference ? ` · ${o.reference}` : ''}</span>
-                      <FlPill tone="neutral">Due {formatNzDate(o.expectedDate)}</FlPill>
+                      <FlPill tone="neutral">Due {nzDateLabel(o.expectedDate)}</FlPill>
                     </div>
                     {o.items.map((i) => (
                       <div key={i.id} className="fl-check-row flex items-center gap-3 py-2.5" style={{ borderTop: `1px solid ${FL.border}` }}>
@@ -536,7 +576,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                 </div>
                 {isNew ? (
                   <>
-                    <p className="text-[13px] font-medium" style={{color:FL.muted}}>Due {formatNzDate(o.expectedDate)} · {o.items.length} item{o.items.length===1?'':'s'}</p>
+                    <p className="text-[13px] font-medium" style={{color:FL.muted}}>Due {nzDateLabel(o.expectedDate)} · {o.items.length} item{o.items.length===1?'':'s'}</p>
                     <div>
                       {o.items.map(i=>(
                         <div key={i.id} className="fl-check-row flex items-center gap-3 py-2.5" style={{ borderTop: `1px solid ${FL.border}` }}>
@@ -552,7 +592,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                     </div>
                   </>
                 ) : (
-                  <p className="text-sm" style={{color:'var(--text-muted)'}}>Expected {formatNzDate(o.expectedDate)} · {o.items.map(i=>`${i.name} ${i.quantity} ${i.unit}`).join(', ')}</p>
+                  <p className="text-sm" style={{color:'var(--text-muted)'}}>Expected {nzDateLabel(o.expectedDate)} · {o.items.map(i=>`${i.name} ${i.quantity} ${i.unit}`).join(', ')}</p>
                 )}
                 {o.outcomeSummary && <p className="text-sm" style={{color:'var(--text-muted)'}}>{o.outcomeSummary}{o.receivedBy?` · ${o.receivedBy}`:''}</p>}
                 {o.status==='expected' && <button type="button" onClick={()=>{ if(cancelSupplierOrder(o.id,pinSessionSignOff()??unsignedSignOff(recorder))) setOrders(listSupplierOrders()); }} className="btn-outline min-h-[44px] px-4 rounded-xl text-sm">Cancel order</button>}
@@ -582,11 +622,11 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
               const hot = r.items.filter((i) => i.storageClass === 'hot');
               const chilledTemps = chilled.map((i) => i.tempC).filter((t): t is number => t != null);
               const hotTemps = hot.map((i) => i.tempC).filter((t): t is number => t != null);
-              const frozenFirm = frozen.length === 0 ? null : frozen.some((i) => i.frozenFirm === false) ? false : frozen.every((i) => i.frozenFirm === true) ? true : null;
+              const frozenFirm = frozen.length === 0 ? null : r.groupedDelivery ? r.groupedDelivery.frozenSolid : frozen.some((i) => i.frozenFirm === false) ? false : frozen.every((i) => i.frozenFirm === true) ? true : null;
               if (!isNew) return (
               <div key={r.id} className="card rounded-2xl p-4 space-y-1">
                 <div className="flex justify-between gap-2"><p className="font-semibold" style={{color:'var(--text)'}}>{r.supplierName}{r.orderReference ? ` · ${r.orderReference}` : ''}</p><span className={`text-xs font-bold px-2 py-1 rounded-full ${r.problems ? 'badge-danger' : 'badge-success'}`}>{r.problems ? 'Problem' : 'Received'}</span></div>
-                <p className="text-xs" style={{color:'var(--text-muted)'}}>{format(new Date(r.date), 'EEE dd MMM yyyy')} · {r.recorder}</p>
+                <p className="text-xs" style={{color:'var(--text-muted)'}}>{dateLabel(r.date, 'EEE dd MMM yyyy')} · {r.recorder}</p>
                 <p className="text-sm" style={{color:'var(--text-muted)'}}>{receivingSummary(r)}</p>
                 {r.problems && <p className="text-sm text-red-500">{r.problemDetail} · {r.correctiveAction}</p>}
               </div>
@@ -597,7 +637,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                   <p className="flex items-center gap-2.5 font-semibold min-w-0" style={{color:FL.ink}}><ItemIcon icon={Truck} /><span className="truncate">{r.supplierName}{r.orderReference ? ` · ${r.orderReference}` : ''}</span></p>
                   <FlPill tone={r.problems ? 'fail' : 'pass'}>{r.problems ? 'Problem' : 'Received'}</FlPill>
                 </div>
-                <p className="text-[13px] font-medium" style={{color:FL.muted}}>{format(new Date(r.date), 'EEE dd MMM yyyy')} · Received by {r.recorder}</p>
+                <p className="text-[13px] font-medium" style={{color:FL.muted}}>{dateLabel(r.date, 'EEE dd MMM yyyy')} · Received by {r.recorder}</p>
                 <div>
                   {r.items.map((i) => {
                     const ok = !i.condition || i.condition === 'ok';
@@ -676,7 +716,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                         <div className="min-w-0">
                           <p className={`${isNew ? 'text-[15px]' : 'text-sm'} font-semibold truncate`} style={{ color: isNew ? FL.ink : 'var(--text)' }}>{getSupplierName(d.supplierId)}</p>
                           <p className="text-xs" style={{ color: isNew ? FL.muted : 'var(--text-muted)' }}>
-                            {format(new Date(d.date), 'EEE dd MMM yyyy')}
+                            {dateLabel(d.date, 'EEE dd MMM yyyy')}
                             {d.tempRequired && d.temperature && <span> · {d.temperature}°C</span>}
                           </p>
                         </div>
@@ -823,7 +863,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="text-[15px] font-bold" style={{ color: FL.ink }}>{format(new Date(), 'h:mm a')}</p>
-                    <p className="text-xs" style={{ color: FL.muted }}>Received {format(new Date(`${deliveryForm.date || format(new Date(), 'yyyy-MM-dd')}T00:00:00`), 'EEE d MMM')}</p>
+                    <p className="text-xs" style={{ color: FL.muted }}>Received {dateLabel(deliveryForm.date || format(new Date(), 'yyyy-MM-dd'), 'EEE d MMM')}</p>
                   </div>
                 </div>
               )}
@@ -906,15 +946,20 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
 
               <CheckItem label="Delivery ACCEPTED" checked={deliveryForm.accepted} onChange={v => setDeliveryForm({ ...deliveryForm, accepted: v })} />
 
-              {(!deliveryForm.conditionOk || !deliveryForm.packagingIntact || !deliveryForm.useByDateOk || !deliveryForm.accepted || (deliveryForm.tempRequired && !deliveryForm.tempOk)) && (
-                <AreaField label="Corrective Action Taken" value={deliveryForm.correctiveAction}
+              {deliveryProblems.length > 0 && (<>
+                <AreaField label="Corrective Action Taken *" value={deliveryForm.correctiveAction}
                   onChange={v => setDeliveryForm({ ...deliveryForm, correctiveAction: v })}
                   placeholder="e.g. Returned to supplier, adjusted storage, discarded..." />
-              )}
+                {problemWithoutAction && (
+                  <p role="alert" className="text-sm text-red-500">
+                    Say what you did about: {deliveryProblems.join('; ')} — a problem delivery cannot save without a corrective action.
+                  </p>
+                )}
+              </>)}
             </div>
             <div className={`${isNew ? 'space-y-2' : 'flex gap-2 justify-end'} sheet-foot`}>
               {isNew ? (<>
-                <button type="button" onClick={saveDelivery} disabled={!deliveryForm.supplierId || !deliveryForm.itemsReceived.trim()}
+                <button type="button" onClick={saveDelivery} disabled={!deliveryForm.supplierId || !deliveryForm.itemsReceived.trim() || problemWithoutAction}
                   className="flex w-full items-center justify-center gap-2 text-[15px] disabled:opacity-40" style={limeCta}>Confirm Delivery <ArrowRight size={18} /></button>
                 <button type="button" onClick={() => setShowSheet(false)} className="w-full min-h-[48px] px-5 rounded-full text-sm font-semibold" style={{ background: FL.surface, border: `1px solid ${FL.border}`, color: FL.ink }}>Cancel</button>
                 <p className="flex items-center justify-center gap-1.5 text-center text-[13px]" style={{ color: FL.muted }}>
@@ -922,7 +967,7 @@ export default function SuppliersDeliveries({ recorder }: { recorder: string }) 
                 </p>
               </>) : (<>
                 <button type="button" onClick={() => setShowSheet(false)} className="btn-outline min-h-[44px] px-4 rounded-xl text-sm">Cancel</button>
-                <button type="button" onClick={saveDelivery} disabled={!deliveryForm.supplierId || !deliveryForm.itemsReceived.trim()}
+                <button type="button" onClick={saveDelivery} disabled={!deliveryForm.supplierId || !deliveryForm.itemsReceived.trim() || problemWithoutAction}
                   className="btn-primary min-h-[44px] px-4 rounded-xl text-sm disabled:opacity-40">Save Record</button>
               </>)}
             </div>

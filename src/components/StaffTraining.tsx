@@ -13,6 +13,7 @@ import TrainingAssignments from './TrainingAssignments';
 import type { QuizAttempt } from '../lib/trainingQuizzes';
 import { useSheetA11y } from './useSheetA11y';
 import { staffRestricted } from '../lib/roles';
+import { validateSicknessRecord, validateTrainingRecord } from '../lib/mpiRecords';
 
 const TFCP_TOPICS = [
   'Temperature control (fridge/chiller)',
@@ -45,8 +46,13 @@ interface TrainingRecord {
   staffId: string;
   staffName: string;
   topic: string;
+  /** Legacy names for the two signatures; mirrored on every new save. */
   employeeSigned: string;
   supervisorSigned: string;
+  /** Trainee signature (person trained). Absent on legacy records. */
+  traineeSignature?: string;
+  /** Trainer signature (person who trained/verified). Absent on legacy. */
+  trainerSignature?: string;
   date: string;
   competent: boolean;
 }
@@ -57,6 +63,8 @@ interface SicknessRecord {
   symptoms: string;
   date: string;
   actionTaken: string;
+  /** Date returned/cleared to work; '' or absent = not back yet. */
+  returnDate?: string;
 }
 
 type Tab = 'staff' | 'assignments' | 'training' | 'quizzes' | 'sickness' | 'matrix';
@@ -99,13 +107,15 @@ export default function StaffTraining({
   const [staffForm, setStaffForm] = useState({
     name: '', position: '', startDate: format(new Date(), 'yyyy-MM-dd'), email: '', phone: '', isManager: false,
   });
-  const [trainingForm, setTrainingForm] = useState({ staffId: '', topic: '', customTopic: '', employeeSigned: '', supervisorSigned: '', date: format(new Date(), 'yyyy-MM-dd'), competent: true });
-  const [sicknessForm, setSicknessForm] = useState({ name: '', symptoms: '', date: format(new Date(), 'yyyy-MM-dd'), actionTaken: '' });
+  const [trainingForm, setTrainingForm] = useState({ staffId: '', topic: '', customTopic: '', traineeSignature: '', trainerSignature: '', date: format(new Date(), 'yyyy-MM-dd'), competent: true });
+  const [sicknessForm, setSicknessForm] = useState({ name: '', symptoms: '', date: format(new Date(), 'yyyy-MM-dd'), actionTaken: '', returnDate: '' });
+  const [formError, setFormError] = useState('');
 
   const openSheet = () => {
     if (tab === 'staff') setStaffForm({ name: '', position: '', startDate: format(new Date(), 'yyyy-MM-dd'), email: '', phone: '', isManager: false });
-    if (tab === 'training') setTrainingForm({ staffId: staff[0]?.id || '', topic: '', customTopic: '', employeeSigned: '', supervisorSigned: '', date: format(new Date(), 'yyyy-MM-dd'), competent: true });
-    if (tab === 'sickness') setSicknessForm({ name: '', symptoms: '', date: format(new Date(), 'yyyy-MM-dd'), actionTaken: '' });
+    if (tab === 'training') setTrainingForm({ staffId: staff[0]?.id || '', topic: '', customTopic: '', traineeSignature: '', trainerSignature: '', date: format(new Date(), 'yyyy-MM-dd'), competent: true });
+    if (tab === 'sickness') setSicknessForm({ name: '', symptoms: '', date: format(new Date(), 'yyyy-MM-dd'), actionTaken: '', returnDate: '' });
+    setFormError('');
     setShowSheet(true);
   };
 
@@ -149,15 +159,25 @@ export default function StaffTraining({
 
   const addTraining = () => {
     const resolvedTopic = trainingForm.topic === '__other__' ? trainingForm.customTopic.trim() : trainingForm.topic;
-    if (!resolvedTopic) return;
+    const error = validateTrainingRecord({
+      staffId: trainingForm.staffId, topic: resolvedTopic, date: trainingForm.date,
+      traineeSignature: trainingForm.traineeSignature,
+      trainerSignature: trainingForm.trainerSignature,
+    });
+    if (error) { setFormError(error); return; }
+    setFormError('');
     const staffMember = staff.find((s) => s.id === trainingForm.staffId);
+    const traineeSignature = trainingForm.traineeSignature.trim();
+    const trainerSignature = trainingForm.trainerSignature.trim();
     const entry: TrainingRecord = {
       id: crypto.randomUUID(),
       staffId: trainingForm.staffId,
       staffName: staffMember?.name || '',
       topic: resolvedTopic,
-      employeeSigned: trainingForm.employeeSigned,
-      supervisorSigned: trainingForm.supervisorSigned,
+      employeeSigned: traineeSignature,
+      supervisorSigned: trainerSignature,
+      traineeSignature,
+      trainerSignature,
       date: trainingForm.date,
       competent: trainingForm.competent,
     };
@@ -181,6 +201,8 @@ export default function StaffTraining({
       topic: attempt.topic,
       employeeSigned: attempt.staffName,
       supervisorSigned: recorder,
+      traineeSignature: attempt.staffName,
+      trainerSignature: recorder,
       date: attempt.date,
       competent: true,
     };
@@ -208,8 +230,10 @@ export default function StaffTraining({
   };
 
   const addSickness = () => {
-    if (!sicknessForm.name.trim()) return;
-    const entry: SicknessRecord = { id: crypto.randomUUID(), ...sicknessForm };
+    const error = validateSicknessRecord(sicknessForm);
+    if (error) { setFormError(error); return; }
+    setFormError('');
+    const entry: SicknessRecord = { id: crypto.randomUUID(), ...sicknessForm, name: sicknessForm.name.trim() };
     const updated = [entry, ...sickness];
     setSickness(updated);
     save(SICKNESS_KEY, updated);
@@ -261,13 +285,13 @@ export default function StaffTraining({
 
       autoTable(doc, {
         startY: yPos,
-        head: [['Topic', 'Date', 'Competent', 'Employee Signed', 'Supervisor Signed']],
+        head: [['Topic', 'Date', 'Competent', 'Trainee Signature', 'Trainer Signature']],
         body: records.map((r) => [
           r.topic,
           r.date,
           r.competent ? 'Yes' : 'No',
-          r.employeeSigned || '—',
-          r.supervisorSigned || '—',
+          r.traineeSignature || r.employeeSigned || '—',
+          r.trainerSignature || r.supervisorSigned || '—',
         ]),
         margin: { left: 14 },
         styles: { fontSize: 8 },
@@ -377,8 +401,8 @@ export default function StaffTraining({
                           I, {s.name}, declare that I have completed the above training on this day: {declDate}
                         </td>
                         <td className="p-3 text-right align-top" style={{ color: 'var(--text-muted)' }}>
-                          {lt?.supervisorSigned
-                            ? `${lt.date ? format(new Date(lt.date), 'dd/MM/yyyy') : ''} by ${lt.supervisorSigned}`
+                          {(lt?.trainerSignature || lt?.supervisorSigned)
+                            ? `${lt.date ? format(new Date(lt.date), 'dd/MM/yyyy') : ''} by ${lt.trainerSignature || lt.supervisorSigned}`
                             : '—'}
                         </td>
                       </tr>
@@ -490,8 +514,8 @@ export default function StaffTraining({
                   <p className="text-sm mt-1 break-words" style={{ color: 'var(--text-muted)' }}>{t.staffName}</p>
                   <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>{t.date}</p>
                   <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-xs" style={{ color: 'var(--navy)' }}>
-                    <span>Employee: {t.employeeSigned || '—'}</span>
-                    <span>Supervisor: {t.supervisorSigned || '—'}</span>
+                    <span>Trainee signature: {t.traineeSignature || t.employeeSigned || '—'}</span>
+                    <span>Trainer signature: {t.trainerSignature || t.supervisorSigned || '—'}</span>
                   </div>
                 </div>
                 <button
@@ -528,6 +552,9 @@ export default function StaffTraining({
                   {s.actionTaken && (
                     <p className="text-xs mt-1" style={{ color: 'var(--navy)' }}>Action: {s.actionTaken}</p>
                   )}
+                  <p className="text-xs mt-1" style={{ color: 'var(--navy)' }}>
+                    {s.returnDate ? `Returned to work: ${s.returnDate}` : 'Not yet returned to work'}
+                  </p>
                 </div>
                 <button
                   onClick={() => deleteSickness(s.id)}
@@ -726,8 +753,8 @@ export default function StaffTraining({
                       </button>
                     </div>
                   </div>
-                  <InputField label="Employee Signed" value={trainingForm.employeeSigned} onChange={(v) => setTrainingForm({ ...trainingForm, employeeSigned: v })} />
-                  <InputField label="Supervisor Signed" value={trainingForm.supervisorSigned} onChange={(v) => setTrainingForm({ ...trainingForm, supervisorSigned: v })} />
+                  <InputField label="Trainee signature *" placeholder="Person trained signs their name" value={trainingForm.traineeSignature} onChange={(v) => setTrainingForm({ ...trainingForm, traineeSignature: v })} />
+                  <InputField label="Trainer signature *" placeholder="Person who trained them signs their name" value={trainingForm.trainerSignature} onChange={(v) => setTrainingForm({ ...trainingForm, trainerSignature: v })} />
                   <InputField label="Date" type="date" value={trainingForm.date} onChange={(v) => setTrainingForm({ ...trainingForm, date: v })} />
                 </>
               )}
@@ -738,9 +765,15 @@ export default function StaffTraining({
                   <InputField label="Symptoms" value={sicknessForm.symptoms} onChange={(v) => setSicknessForm({ ...sicknessForm, symptoms: v })} />
                   <InputField label="Date" type="date" value={sicknessForm.date} onChange={(v) => setSicknessForm({ ...sicknessForm, date: v })} />
                   <InputField label="Action Taken" value={sicknessForm.actionTaken} onChange={(v) => setSicknessForm({ ...sicknessForm, actionTaken: v })} />
+                  <InputField label="Return-to-work date (leave blank if not back yet)" type="date" value={sicknessForm.returnDate} onChange={(v) => setSicknessForm({ ...sicknessForm, returnDate: v })} />
                 </>
               )}
 
+              {formError && (
+                <p role="alert" className="text-sm rounded-lg px-3 py-2" style={{ background: 'var(--kaio-danger-bg, rgba(239,68,68,0.12))', color: 'var(--kaio-danger-text, #ef4444)' }}>
+                  {formError}
+                </p>
+              )}
               <div className="flex gap-3 pt-2">
                 <button onClick={() => setShowSheet(false)} className="btn-outline flex-1 py-3 min-h-[44px] rounded-xl text-sm">
                   Cancel
@@ -757,8 +790,8 @@ export default function StaffTraining({
   );
 }
 
-function InputField({ label, value, onChange, type = 'text' }: {
-  label: string; value: string; onChange: (v: string) => void; type?: string;
+function InputField({ label, value, onChange, type = 'text', placeholder }: {
+  label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string;
 }) {
   return (
     <div>
@@ -767,6 +800,7 @@ function InputField({ label, value, onChange, type = 'text' }: {
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
         aria-label={label}
         className="glass-input w-full px-4 py-3 rounded-xl text-sm"
       />

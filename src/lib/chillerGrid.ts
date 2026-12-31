@@ -5,6 +5,9 @@ import type { SignOff } from './pinAuth';
 import { appendAuditChecked } from './auditTrail';
 import { smartTempChips } from './tempChips';
 import { toast } from './toast';
+import {
+  appendTempRecord, latestTempRecord, newTempRecordId, tempRecordHistory,
+} from '../temp-log/tempSecurity';
 
 /** Pure-ish helpers for the one-screen chiller grid (unit-testable). */
 
@@ -79,13 +82,16 @@ export function saveGridEntries(entries: GridEntry[], date: string, signOff: Sig
   let next = [...records];
 
   for (const entry of entries) {
-    const existing = next.find((r) => r.unitId === entry.unit.id && r.date === date);
+    // Latest entry wins (K03): a cleared tombstone latest means the unit
+    // can be recorded again; an earlier reading under a later one does not.
+    const existing = latestTempRecord(next, entry.unit.id, date);
     if (existing && existing.temperature) {
       duplicates.push({ unit: entry.unit, temperature: entry.temperature, existingTemperature: existing.temperature });
       continue;
     }
     const ok = isInRange(entry.temperature, entry.unit);
     const rec: TemperatureRecord = {
+      id: newTempRecordId(),
       unitId: entry.unit.id,
       date,
       temperature: String(entry.temperature),
@@ -93,8 +99,14 @@ export function saveGridEntries(entries: GridEntry[], date: string, signOff: Sig
       recorder: signOff.staffName || undefined,
       signed: signOff.signed,
       signedAt: signOff.signedAt,
+      enteredAt: new Date().toISOString(),
     };
-    next = [...next.filter((r) => !(r.unitId === entry.unit.id && r.date === date)), rec];
+    // Append to history, never filter-replace it. Sole exception mirrors
+    // TempLogContext: filling a lone empty placeholder shell replaces
+    // that shell; a tombstone over real history is kept and appended to.
+    next = existing && tempRecordHistory(next, entry.unit.id, date).length === 1
+      ? next.map((r) => (r === existing ? rec : r))
+      : appendTempRecord(next, rec);
     auditDetails.push({
       refId: `${entry.unit.id}-${date}`,
       action: existing ? 'edit' : 'create',

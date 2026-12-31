@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Store, Thermometer, CalendarDays, Users, ChefHat, Rocket, Snowflake, Plus, X, ShieldAlert } from 'lucide-react';
-import { save, saveStr, load, loadStr } from '../lib/storage';
+import {
+  save, saveStr, load, loadStr, mergeSetupStaff, mergeSetupUnits,
+  type ExistingStaff, type StaffDraft,
+} from '../lib/storage';
 import { STORAGE_KEYS } from '../lib/storageKeys';
 import {
   RISK_PRESETS, RISK_PRESET_DRAFT_LABEL, buildEquipmentUnits, buildSetupConfig,
@@ -33,13 +36,21 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
     const saved = loadStr(STORAGE_KEYS.businessType);
     return BUSINESS_TYPES.includes(saved) ? saved : BUSINESS_TYPES[0];
   });
-  const [fridges, setFridges] = useState(1);
-  const [freezers, setFreezers] = useState(1);
+  const [existingUnits] = useState<Unit[]>(() => load<Unit[]>(STORAGE_KEYS.tempUnits, []));
+  const [existingStaff] = useState<ExistingStaff[]>(() => load<ExistingStaff[]>(STORAGE_KEYS.staffList, []));
+  const [fridges, setFridges] = useState(() =>
+    existingUnits.length ? Math.max(0, existingUnits.filter((u) => u.maxTemp > 0).length) : 1);
+  const [freezers, setFreezers] = useState(() =>
+    existingUnits.length ? existingUnits.filter((u) => u.maxTemp <= 0).length : 1);
+  const [finishError, setFinishError] = useState('');
   const [days, setDays] = useState<OpeningDay[]>(() => {
     const saved = load<OpeningDay[]>(STORAGE_KEYS.openingDays, []);
     return saved.length ? DAYS.filter((d) => saved.includes(d)) : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   });
-  const [staff, setStaff] = useState<string[]>(['']);
+  const [staff, setStaff] = useState<StaffDraft[]>(() =>
+    existingStaff.length
+      ? existingStaff.map((person) => ({ id: person.id, name: person.name || '' }))
+      : [{ id: null, name: '' }]);
   const [savedProcesses] = useState(() => load<Partial<SetupProcesses>>(STORAGE_KEYS.setupProcesses, {}));
   const [cooks, setCooks] = useState(savedProcesses.cooks ?? true);
   const [cools, setCools] = useState(savedProcesses.cools ?? false);
@@ -58,39 +69,41 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
   const preview = useMemo(
     () => buildSetupConfig({
       businessType: type, openingDays: days, processes, riskCategory: risk,
-      units: buildEquipmentUnits(fridges, freezers, displays),
+      units: mergeSetupUnits(existingUnits, buildEquipmentUnits(fridges, freezers, displays)),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [type, days, cooks, cools, reheats, displays, risk, fridges, freezers],
   );
 
   const finish = () => {
-    // Never overwrite data the user already has: only seed defaults where
-    // nothing exists yet, and keep an existing business name if left blank.
+    // Never overwrite data the user already has: existing units/staff keep
+    // their IDs and fields (merge helpers above); only additions append.
+    const results: boolean[] = [];
     if (business.trim() || !loadStr(STORAGE_KEYS.venueTitle)) {
-      saveStr(STORAGE_KEYS.venueTitle, business.trim() || type);
+      results.push(saveStr(STORAGE_KEYS.venueTitle, business.trim() || type));
     }
-    // Equipment: seed from the answers only where nothing exists yet;
-    // generated tasks always reflect the units actually on the device.
-    let units = load<Unit[]>(STORAGE_KEYS.tempUnits, []);
-    if (!units.length) {
-      units = buildEquipmentUnits(fridges, freezers, displays);
-      save(STORAGE_KEYS.tempUnits, units);
+    const units = mergeSetupUnits(
+      load<Unit[]>(STORAGE_KEYS.tempUnits, []),
+      buildEquipmentUnits(fridges, freezers, displays));
+    results.push(save(STORAGE_KEYS.tempUnits, units));
+    const mergedStaff = mergeSetupStaff(
+      load<ExistingStaff[]>(STORAGE_KEYS.staffList, []), staff);
+    results.push(save(STORAGE_KEYS.staffList, mergedStaff));
+    try {
+      saveSetupConfig(buildSetupConfig({
+        businessType: type, openingDays: days, processes, riskCategory: risk, units,
+      }));
+    } catch {
+      results.push(false);
     }
-    if (!load<unknown[]>(STORAGE_KEYS.staffList, []).length) {
-      // Save staff
-      const cleanStaff = staff.map((s) => s.trim()).filter(Boolean);
-      save(STORAGE_KEYS.staffList, cleanStaff.map((name, i) => ({
-        id: `s-${i}`, name, position: '', startDate: '', email: '', phone: '',
-      })));
+    if (!results.every(Boolean)) {
+      setFinishError('Setup could not be saved — device storage may be full. Your existing data was not replaced; free up space and try again.');
+      return;
     }
-    // Persist every answer and generate the task configuration Today and
-    // Guided checks read: business type, opening days, processes, risk
-    // preset, required records and the generated tasks themselves.
-    saveSetupConfig(buildSetupConfig({
-      businessType: type, openingDays: days, processes, riskCategory: risk, units,
-    }));
-    saveStr(STORAGE_KEYS.setupComplete, '1');
+    if (!saveStr(STORAGE_KEYS.setupComplete, '1')) {
+      setFinishError('Setup could not be marked complete — device storage may be full. Try again.');
+      return;
+    }
     onComplete();
   };
 
@@ -103,7 +116,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
     if (step === 0) return business.trim().length > 0;
     if (step === 1) return fridges + freezers > 0;
     if (step === 2) return days.length > 0;
-    if (step === 3) return staff.some((s) => s.trim().length > 0);
+    if (step === 3) return staff.some((s) => s.name.trim().length > 0);
     return true;
   };
 
@@ -160,12 +173,12 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
               <div className="flex items-center gap-2"><Users size={18} style={{ color: 'var(--navy)' }} /><h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>Staff</h2></div>
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Add staff who'll record checks.</p>
               {staff.map((s, i) => (
-                <div key={i} className="flex gap-2 min-w-0">
-                  <input value={s} onChange={(e) => setStaff((p) => p.map((x, j) => (j === i ? e.target.value : x)))} placeholder="Staff name" className="kinput flex-1 min-w-0" />
+                <div key={s.id ?? `new-${i}`} className="flex gap-2 min-w-0">
+                  <input value={s.name} onChange={(e) => setStaff((p) => p.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder="Staff name" className="kinput flex-1 min-w-0" />
                   {staff.length > 1 && <button onClick={() => setStaff((p) => p.filter((_, j) => j !== i))} className="kicon-btn shrink-0" aria-label="Remove"><X size={18} /></button>}
                 </div>
               ))}
-              <Button variant="secondary" icon={Plus} onClick={() => setStaff((p) => [...p, ''])}>Add staff</Button>
+              <Button variant="secondary" icon={Plus} onClick={() => setStaff((p) => [...p, { id: null, name: '' }])}>Add staff</Button>
             </div>
           )}
 
@@ -225,7 +238,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
               <ReviewRow label="Business type" value={type} />
               <ReviewRow label="Equipment" value={`${fridges} fridge(s), ${freezers} freezer(s)${displays ? ', display' : ''}`} />
               <ReviewRow label="Opening days" value={days.join(', ') || '—'} />
-              <ReviewRow label="Staff" value={`${staff.filter((s) => s.trim()).length} member(s)`} />
+              <ReviewRow label="Staff" value={`${staff.filter((s) => s.name.trim()).length} member(s)`} />
               <ReviewRow label="Processes" value={[cooks && 'Cook', cools && 'Cool', reheats && 'Reheat', displays && 'Display'].filter(Boolean).join(', ') || 'None'} />
               <ReviewRow label="Risk category" value={`${riskPreset(risk).label} — ${RISK_PRESET_DRAFT_LABEL}`} />
               <ReviewRow label="Cleaning cadence" value={preview.cleaningCadence} />
@@ -247,6 +260,9 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
           )}
         </Card>
 
+        {finishError && (
+          <p className="text-sm mt-4" role="alert" style={{ color: '#dc2626' }}>{finishError}</p>
+        )}
         <div className="flex gap-2 mt-5 min-w-0">
           {step > 0 && <Button variant="secondary" className="shrink-0" onClick={() => setStep((s) => s - 1)}>Back</Button>}
           {step === 0 && <Button variant="secondary" className="shrink-0" onClick={skip}>Skip setup</Button>}

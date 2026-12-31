@@ -57,8 +57,6 @@ const EVENTS: { label: string; icon: typeof Truck; event: StaffEvent }[] = [
 export default function StaffHome({
   onGroup,
   onEvent,
-  onStartShift: _onStartShift,
-  onExitStaff: _onExitStaff,
 }: {
   onGroup: (group: StaffGroupId) => void;
   onEvent: (event: StaffEvent) => void;

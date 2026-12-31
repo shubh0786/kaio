@@ -2,7 +2,9 @@ import { differenceInDays, format } from 'date-fns';
 import { load } from './storage';
 import { STORAGE_KEYS } from './storageKeys';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
-import type { DiaryEntry } from '../components/DailyDiary';
+import type { DiaryEntryLike as DiaryEntry } from './recordsStatus';
+import { diaryComplete, daysSinceNewestReview, isTradingToday } from './recordsStatus';
+import { latestTempRecord } from '../temp-log/tempSecurity';
 
 interface ReviewSummary {
   periodEnd?: string;
@@ -14,6 +16,8 @@ interface TrainingRecord {
 }
 
 export interface DashboardStats {
+  /** Non-trading day (closure / non-opening weekday): daily checks paused. */
+  closedToday: boolean;
   tempUnits: number;
   tempsLogged: number;
   diaryDone: boolean;
@@ -33,14 +37,12 @@ export function computeDashboardStats(today = format(new Date(), 'yyyy-MM-dd'), 
   const tempUnits = load<Unit[]>(STORAGE_KEYS.tempUnits, []);
   const tempRecords = load<TemperatureRecord[]>(STORAGE_KEYS.tempRecords, []);
   const tempsLogged = tempUnits.filter((u) =>
-    tempRecords.some((r) => r.unitId === u.id && r.date === today && r.temperature),
+    Boolean(latestTempRecord(tempRecords, u.id, today)?.temperature),
   ).length;
 
   const diary = load<Record<string, DiaryEntry>>(STORAGE_KEYS.diaryChecks, {});
-  const todayDiary = diary[today];
-  const diaryDone = todayDiary
-    ? (todayDiary.openingChecks?.some(Boolean) || todayDiary.closingChecks?.some(Boolean))
-    : false;
+  // Complete only when ALL opening + closing checks are done.
+  const diaryDone = diaryComplete(diary[today]);
 
   const cleaning = load<{ date: string }[]>(STORAGE_KEYS.cleaningLog, []);
   const cleaningToday = cleaning.filter((c) => c.date === today).length;
@@ -50,10 +52,8 @@ export function computeDashboardStats(today = format(new Date(), 'yyyy-MM-dd'), 
   const deliveriesToday = [...deliveries, ...(Array.isArray(receiving) ? receiving : [])].filter((d) => d.date === today).length;
 
   const reviews = load<ReviewSummary[]>(STORAGE_KEYS.reviews, []);
-  const lastReview = reviews.length > 0 ? reviews[reviews.length - 1] : null;
-  const daysSinceReview = lastReview
-    ? differenceInDays(new Date(), new Date(lastReview.periodEnd || lastReview.date || today))
-    : 999;
+  // Newest review by date (stored order may be unsorted), as of `today`.
+  const daysSinceReview = daysSinceNewestReview(reviews, today) ?? 999;
   const reviewOverdue = daysSinceReview > 28;
 
   const staff = load<unknown[]>(STORAGE_KEYS.staffList, []);
@@ -61,6 +61,7 @@ export function computeDashboardStats(today = format(new Date(), 'yyyy-MM-dd'), 
   const recentTraining = training.filter((t) => differenceInDays(new Date(), new Date(t.date)) < 90).length;
 
   return {
+    closedToday: !isTradingToday(today),
     tempUnits: tempUnits.length,
     tempsLogged,
     diaryDone,

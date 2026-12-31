@@ -1,4 +1,5 @@
 import type { Unit, TemperatureRecord } from '../temp-log/types';
+import { latestTempRecord } from '../temp-log/tempSecurity';
 
 /**
  * Guided one-by-one checks queue (pure, unit-testable).
@@ -157,12 +158,16 @@ export function lastTempValue(
   unitId: string,
   date: string,
 ): LastTempValue | null {
-  let best: LastTempValue | null = null;
-  for (const r of records) {
-    if (r.unitId !== unitId || !r.temperature || r.date >= date) continue;
-    if (!best || r.date >= best.date) best = { temperature: r.temperature, date: r.date };
+  const days = [...new Set(
+    records.filter((r) => r.unitId === unitId && r.date < date).map((r) => r.date),
+  )].sort().reverse();
+  for (const day of days) {
+    // Latest entry for the day wins — a day cleared by tombstone has no
+    // value, so fall through to the previous day that still has one.
+    const latest = latestTempRecord(records, unitId, day);
+    if (latest?.temperature) return { temperature: latest.temperature, date: day };
   }
-  return best;
+  return null;
 }
 
 const ORDER: Record<GuidedPeriod, Record<string, number>> = {
@@ -185,7 +190,8 @@ export function buildGuidedQueue(input: GuidedQueueInput): GuidedQueue {
   // 1. Temperatures, fridge by fridge, in walk order (default config order),
   //    each carrying its last recorded value as a shown default.
   for (const unit of orderUnitsByWalk(input.units, input.walkOrder)) {
-    const rec = input.records.find((r) => r.unitId === unit.id && r.date === input.date && r.temperature);
+    const latest = latestTempRecord(input.records, unit.id, input.date);
+    const rec = latest?.temperature ? latest : undefined;
     if (rec) {
       // Already logged today: reported as done, never re-queued — a second
       // guided reading would overwrite/fabricate today's record.

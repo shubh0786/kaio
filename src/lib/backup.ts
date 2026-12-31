@@ -4,6 +4,7 @@ import { sanitizeClosedRanges } from './closedDays';
 import { clearPinSession } from './pinAuth';
 import { chainAuditEntry, type AuditEntry } from './auditTrail';
 import { clearCurrentKaioEntries, listCurrentKaioEntries, physicalStorageKey } from './storageNamespace';
+import { localToday, sanitizeTempImport } from '../temp-log/tempSecurity';
 
 /**
  * Safe full-backup gather/restore (security audit 2026-12-26, H1+H2).
@@ -59,6 +60,8 @@ export interface ValidatedBackup {
   /** Entries skipped: foreign, unknown, PIN, device-state and audit keys. */
   ignored: number;
   sensitive: BackupSensitiveSummary;
+  /** Legacy temp-only file: write only these keys, keep everything else. */
+  partial?: boolean;
 }
 
 export interface RestoreResult {
@@ -385,6 +388,20 @@ function sanitizeRecordList(key: string, value: Record<string, unknown>[]): unkn
       .filter((rec) => typeof rec.name === 'string' && typeof rec.expiryDate === 'string')
       .map((rec) => sanitizeDatedRecord(rec));
   }
+  if (key === STORAGE_KEYS.calibrations) {
+    // Photo evidence must be a capped JPEG data URL (the only shape the
+    // compressor stores); anything else from a crafted file is dropped,
+    // never rendered or kept bloating localStorage.
+    return value.map((rec) => {
+      const clean = sanitizeDatedRecord(rec);
+      const photo = clean.photoDataUrl;
+      if (typeof photo !== 'string' ||
+          !photo.startsWith('data:image/jpeg;base64,') || photo.length > 200_000) {
+        delete clean.photoDataUrl;
+      }
+      return clean;
+    });
+  }
   if (DATED_LIST_KEYS.has(key)) return value.map(sanitizeDatedRecord);
   return value;
 }
@@ -452,6 +469,9 @@ function serializeEntry(key: string, value: unknown): string {
   }
 
   if (RECORD_LIST_KEYS.has(key)) {
+    if (Array.isArray(value) && value.length > 100_000) {
+      throw invalid(`"${key}" contains too many records.`);
+    }
     if (!Array.isArray(value) || !value.every(isPlainObject)) {
       throw invalid(`"${key}" should be a list of records.`);
     }
@@ -495,8 +515,16 @@ export function validateBackup(data: unknown): ValidatedBackup {
   const meta = data._backup;
   if (meta !== undefined) {
     if (!isPlainObject(meta)) throw invalid('its backup details are damaged.');
-    if (meta.app !== undefined && meta.app !== 'Kaio') {
+    if (meta.app !== 'Kaio') {
       throw invalid('it was not made by Kaio.');
+    }
+    if (meta.exportedAt !== undefined &&
+        (typeof meta.exportedAt !== 'string' || Number.isNaN(Date.parse(meta.exportedAt)))) {
+      throw invalid('its backup details are damaged.');
+    }
+    if (meta.exportedBy !== undefined &&
+        (typeof meta.exportedBy !== 'string' || meta.exportedBy.length > 200)) {
+      throw invalid('its backup details are damaged.');
     }
     if (meta.schemaVersion !== undefined) {
       const v = typeof meta.schemaVersion === 'string' ? Number(meta.schemaVersion) : meta.schemaVersion;
@@ -563,8 +591,39 @@ export function validateBackup(data: unknown): ValidatedBackup {
     entries.push([key, serializeEntry(key, value)]);
   }
 
+  // Legacy temp-only backup ({units, records, notes} from the removed
+  // temperature-only duplicate): strictly sanitised, signatures stripped,
+  // and restored PARTIALLY — only the temperature keys are replaced,
+  // everything else on the device is kept.
+  const legacyTempKeys = ['units', 'records', 'notes'].filter((k) => k in data);
+  if (entries.length === 0 && legacyTempKeys.length > 0) {
+    const result = sanitizeTempImport(data, [], {
+      today: localToday(), nowISO: new Date().toISOString(), allowHistory: true,
+    });
+    if (!result.ok) throw invalid(result.error);
+    const partialEntries: [string, string][] = [];
+    if (result.data.units !== undefined) partialEntries.push([STORAGE_KEYS.tempUnits, JSON.stringify(result.data.units)]);
+    if (result.data.records !== undefined) partialEntries.push([STORAGE_KEYS.tempRecords, JSON.stringify(result.data.records)]);
+    if (result.data.notes !== undefined) partialEntries.push([STORAGE_KEYS.tempNotes, JSON.stringify(result.data.notes)]);
+    if (partialEntries.length === 0) throw invalid('it contains no Kaio data to restore.');
+    return { entries: partialEntries, ignored, sensitive, partial: true };
+  }
+
   if (entries.length === 0) {
     throw invalid('it contains no Kaio data to restore.');
+  }
+  // Size caps on what would actually be written (defence in depth behind
+  // the file-size cap): no single entry or total may exceed the backup cap.
+  let totalBytes = 0;
+  for (const [key, value] of entries) {
+    const bytes = new TextEncoder().encode(value).length;
+    if (bytes > MAX_BACKUP_FILE_BYTES / 2) {
+      throw invalid(`"${key}" is too large to restore.`);
+    }
+    totalBytes += bytes;
+    if (totalBytes > MAX_BACKUP_FILE_BYTES) {
+      throw invalid('it is too large to restore on this device.');
+    }
   }
   return { entries, ignored, sensitive };
 }
@@ -610,7 +669,7 @@ export interface BackupPreviewContext {
  * Throws (like validateBackup) if the file is not a valid backup.
  */
 export function previewBackup(data: unknown, current: BackupPreviewContext = {}): BackupPreview {
-  const { entries, ignored, sensitive } = validateBackup(data);
+  const { entries, ignored, sensitive, partial } = validateBackup(data);
   const file = data as Record<string, unknown>;
   const meta = isPlainObject(file._backup) ? file._backup : {};
   const exportedBy = typeof meta.exportedBy === 'string' && meta.exportedBy ? meta.exportedBy : null;
@@ -624,11 +683,15 @@ export function previewBackup(data: unknown, current: BackupPreviewContext = {})
   const currentBusinessName = current.currentBusinessName?.trim() ? current.currentBusinessName : null;
 
   const byCategory = new Map<string, BackupCategoryCount>();
-  for (const [key] of entries) {
+  for (const [key, serialized] of entries) {
     const label = categoryOf(key);
     const bucket = byCategory.get(label) ?? { label, keys: 0, records: 0 };
     bucket.keys++;
-    bucket.records += recordCount(file[key]);
+    let value: unknown = file[key];
+    if (value === undefined) {
+      try { value = JSON.parse(serialized) as unknown; } catch { value = serialized; }
+    }
+    bucket.records += recordCount(value);
     byCategory.set(label, bucket);
   }
   const categories = CATEGORY_BY_KEY.map(([label]) => byCategory.get(label)).filter(
@@ -638,6 +701,12 @@ export function previewBackup(data: unknown, current: BackupPreviewContext = {})
   if (other) categories.push(other);
 
   const sensitiveChanges: string[] = [];
+  if (partial) {
+    sensitiveChanges.push(
+      'This is an old temperature-only backup: only temperature units, records and notes ' +
+      'will be replaced (imported records are unsigned); all other data on this device is kept.',
+    );
+  }
   if (sensitive.pinKeysIgnored.length > 0) {
     sensitiveChanges.push(
       `This file contains PIN/credential data (${sensitive.pinKeysIgnored.length} PIN/credential ` +
@@ -762,8 +831,13 @@ export interface RestoreOptions {
  * an Error with a user-facing message is thrown.
  */
 export function restoreBackup(data: unknown, options: RestoreOptions = {}): RestoreResult {
-  const { entries, ignored, sensitive } = validateBackup(data);
-  const previous = snapshotKaioKeys();
+  const { entries, ignored, sensitive, partial } = validateBackup(data);
+  let previous: [string, string][];
+  try {
+    previous = snapshotKaioKeys();
+  } catch {
+    throw new Error('Restore was not done: this device’s storage could not be read, so no snapshot could be taken. Nothing was changed.');
+  }
   const previousByKey = new Map(previous);
   const preserved = previous.filter(([key]) => isPreservedLocalKey(key));
 
@@ -791,13 +865,26 @@ export function restoreBackup(data: unknown, options: RestoreOptions = {}): Rest
   );
 
   try {
-    clearKaioKeys();
+    // Partial (legacy temp-only) restore never clears other data.
+    if (!partial) clearKaioKeys();
     for (const [key, value] of entries) localStorage.setItem(physicalStorageKey(key), value);
-    // Local PINs / staff mode / demo mode survive the restore untouched.
-    for (const [key, value] of preserved) localStorage.setItem(physicalStorageKey(key), value);
+    if (!partial) {
+      // Local PINs / staff mode / demo mode survive the restore untouched.
+      for (const [key, value] of preserved) localStorage.setItem(physicalStorageKey(key), value);
+    }
     localStorage.setItem(physicalStorageKey(STORAGE_KEYS.auditTrail), auditValue);
     // Stamp the current schema (covers backups made before it existed).
     localStorage.setItem(physicalStorageKey(STORAGE_KEYS.schemaVersion), String(KAIO_SCHEMA_VERSION));
+    // Verify the write landed exactly before declaring success; any
+    // mismatch rolls back to the pre-restore snapshot below.
+    for (const [key, value] of entries) {
+      if (localStorage.getItem(physicalStorageKey(key)) !== value) {
+        throw new Error('Restore verification failed.');
+      }
+    }
+    if (localStorage.getItem(physicalStorageKey(STORAGE_KEYS.auditTrail)) !== auditValue) {
+      throw new Error('Restore verification failed.');
+    }
   } catch (error) {
     reportStorageError(entries[0]?.[0] ?? STORAGE_KEYS.schemaVersion, error);
     try {
