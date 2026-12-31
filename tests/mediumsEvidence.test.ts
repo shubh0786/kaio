@@ -209,7 +209,7 @@ test('M15: guided queue loads without throwing on crafted stored shapes', () => 
 
 /* ---- M12 missing days ---- */
 
-const diaryDone = { openingChecks: [true, false, false], closingChecks: [true, false] };
+const diaryDone = { openingChecks: [true, true, true], closingChecks: [true, true, true, true, true] };
 
 test('M12: missing count is uncapped (90-day gap reports 90, not 60)', () => {
   const missing = computeMissingDays({

@@ -12,11 +12,14 @@ import type { Unit, TemperatureRecord } from '../temp-log/types';
 import { describeTempAmendment } from '../temp-log/tempSecurity';
 import { assessReceivingItem, groupedDeliverySummary, listChompRecords, receivingCategoryLabel, receivingIssues, type ReceivingSendingRecord } from './chompRecords';
 import {
-  allergenAssessment, allergenAssessmentLabel, cookingQualifyingCount, coolingQualifyingCount,
+  cookingQualifyingCount, coolingQualifyingCount,
   diaryComplete, isCookingProven, isCoolingProven, reviewsOverdueCount,
   weeklyCookingCheckStatus, weeklyCoolingCheckStatus,
   type CookingAttemptLike, type CoolingAttemptLike,
 } from './recordsStatus';
+import {
+  allergenStateCounts, allergenStateLabel, calibrationPairOk, parseNumber,
+} from './mpiRules';
 
 export interface PackSection {
   id: string;
@@ -198,7 +201,7 @@ interface Review {
   answers?: Record<string, boolean>; details?: Record<string, string>;
   councilApproval?: boolean; councilNotes?: string; signedBy?: string;
 }
-interface MenuItem { name: string; category?: string; allergens?: string[]; allergensAssessed?: boolean; notes?: string }
+interface MenuItem { name: string; category?: string; allergens?: string[]; mayContain?: string[]; allergensAssessed?: boolean; notes?: string }
 interface CookingMethodRow { id?: string; dishName?: string; method?: string; attempts?: (CookingAttemptLike & { date?: string })[]; provenDate?: string }
 interface CoolingMethodRow { id?: string; dishName?: string; method?: string; attempts?: (CoolingAttemptLike & { date?: string })[]; provenDate?: string }
 interface WeeklyCookingRow extends CookingAttemptLike { dishId?: string; date?: string }
@@ -326,7 +329,10 @@ export function gatherPack(from: string, to: string, options: VerificationPackOp
   const weeklyCooling = rows<WeeklyCoolingRow>(STORAGE_KEYS.weeklyCoolingChecks)
     .filter((c) => inRange(c.date, from, to));
   const diaryCompleteDays = diaryDays.filter((d) => diaryComplete(diary[d])).length;
-  const allergensNotAssessed = menuItems.filter((m) => allergenAssessment(m) === 'not-assessed').length;
+  // K02 four states (mpiRules); counts sum to menuItems.length so the
+  // section count, detail breakdown and detail-table total reconcile.
+  const allergenCounts = allergenStateCounts(menuItems);
+  const allergensNotAssessed = allergenCounts['not-assessed'];
 
   const incidents = rows<Incident>(STORAGE_KEYS.incidents);
   const incidentsIn = incidents.filter((i) => inRange(i.date, from, to)).sort(byDate((i) => i.date));
@@ -424,7 +430,7 @@ export function gatherPack(from: string, to: string, options: VerificationPackOp
     { id: 'sickness', label: 'Staff sickness', count: sicknessIn.length, detail: includeSensitiveDetails ? 'names and symptoms included by choice' : 'minimized: dates/action/return only, no names or symptoms' },
     { id: 'suppliers', label: 'Suppliers & deliveries', count: deliveriesIn.length + receiving.length, detail: `${suppliers.length} suppliers` },
     { id: 'certificates', label: 'Certificates', count: certificates.length, detail: 'current, by expiry' },
-    { id: 'allergens', label: 'Allergen records', count: menuItems.length, detail: allergensNotAssessed > 0 ? `menu items · ${allergensNotAssessed} not assessed` : 'menu items' },
+    { id: 'allergens', label: 'Allergen records', count: allergenCounts.total, detail: `menu items · ${allergensNotAssessed} not assessed · ${allergenCounts['reviewed-none']} reviewed-none · ${allergenCounts.contains} contains · ${allergenCounts['may-contain']} may contain` },
     { id: 'cooking', label: 'Cooking validation', count: cookingMethods.length, detail: `${cookingMethods.filter((m) => isCookingProven(m.attempts)).length} proven methods · ${weeklyCooking.length} weekly checks in period` },
     { id: 'cooling', label: 'Cooling validation', count: coolingMethods.length, detail: `${coolingMethods.filter((m) => isCoolingProven(m.attempts)).length} proven methods · ${weeklyCooling.length} weekly checks in period` },
     { id: 'incidents', label: 'Incidents', count: incidentsIn.length },
@@ -599,7 +605,14 @@ export function gatherPack(from: string, to: string, options: VerificationPackOp
         c.thermometerId || '—',
         c.icePointReading ? `${c.icePointReading}°C` : '—',
         c.boilingPointReading ? `${c.boilingPointReading}°C` : '—',
-        yesNo(c.isAccurate),
+        // Derived from the readings (ice −1..1, boiling 99..101 via
+        // mpiRules) when both are recorded; stored flag is only a
+        // fallback for legacy rows missing a reading.
+        yesNo(
+          parseNumber(c.icePointReading) !== null && parseNumber(c.boilingPointReading) !== null
+            ? calibrationPairOk(c.icePointReading, c.boilingPointReading)
+            : c.isAccurate,
+        ),
         clip(c.actionTaken),
         c.recorder || '—',
       ])),
@@ -617,9 +630,9 @@ export function gatherPack(from: string, to: string, options: VerificationPackOp
       ['Menu item', 'Category', 'Allergens', 'Notes'],
       [...menuItems]
         .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
-        .map((m) => [typeof m.name === 'string' && m.name ? m.name : '—', typeof m.category === 'string' ? m.category : '—', allergenAssessmentLabel(m), clip(m.notes)])),
+        .map((m) => [typeof m.name === 'string' && m.name ? m.name : '—', typeof m.category === 'string' ? m.category : '—', allergenStateLabel(m), clip(m.notes)])),
     detailTable('cooking', 'Cooking validation (proven methods)',
-      ['Dish', 'Method', 'Qualifying proving records', 'Status', 'Proven date', 'Weekly checks in period (pass/fail/incomplete)'],
+      ['Dish', 'Method', 'Consecutive qualifying proving records', 'Status', 'Proven date', 'Weekly checks in period (pass/fail/incomplete)'],
       [...cookingMethods]
         .sort((a, b) => (a.dishName || '').localeCompare(b.dishName || ''))
         .map((m) => {
@@ -634,7 +647,7 @@ export function gatherPack(from: string, to: string, options: VerificationPackOp
           ];
         })),
     detailTable('cooling', 'Cooling validation (proven methods)',
-      ['Dish', 'Method', 'Qualifying attempts', 'Status', 'Proven date', 'Weekly checks in period (pass/fail/incomplete)'],
+      ['Dish', 'Method', 'Consecutive qualifying attempts', 'Status', 'Proven date', 'Weekly checks in period (pass/fail/incomplete)'],
       [...coolingMethods]
         .sort((a, b) => (a.dishName || '').localeCompare(b.dishName || ''))
         .map((m) => {

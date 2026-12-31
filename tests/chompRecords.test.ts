@@ -124,7 +124,7 @@ test('maintenance + recall required fields', () => {
   }), []);
 });
 
-test('hot holding ≥60 and reheating/meat-poultry ≥75 need corrective below', () => {
+test('hot holding ≥60, reheating >75 and meat-poultry ≥75 need corrective below', () => {
   assert.equal(assessHotHolding(60), 'pass');
   assert.equal(assessHotHolding(59.9), 'fail');
   assert.ok(validateRecord('hotHolding', { ...base, food: 'Curry', time: '12:00', tempC: 55, correctiveAction: '' }).length > 0);
