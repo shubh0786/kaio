@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { getRoute, navigateTo, type KaioRoute } from './lib/route';
-import { ensureSchemaVersion, loadStr } from './lib/storage';
-import { STORAGE_KEYS } from './lib/storageKeys';
+import { ensureSchemaVersion } from './lib/storage';
 import { Toasts } from './components/Toasts';
 import { BetaBadge } from './components/BetaBadge';
 import { SwUpdatePrompt } from './components/SwUpdatePrompt';
@@ -33,7 +32,7 @@ function RouteLoader() {
     // Theme-aware (stored theme, default light like BetaLanding) and shaped
     // like the real ink nav + hero, so loading never flashes a washed-out
     // light splash in dark mode or jumps when the chunk lands.
-    const dark = loadStr(STORAGE_KEYS.theme) === 'dark';
+    const dark = false; // v35 force light (dark dropped)
     const bg = dark ? '#0c0f0a' : '#f7f7f2';
     const block = dark ? '#1c2416' : '#e7eed9';
     const block2 = dark ? '#243018' : '#d9f99d';
@@ -65,7 +64,7 @@ export default function Root() {
 
   useEffect(() => {
     // Apply persisted theme before the app shell mounts so the landing is theme-correct.
-    document.documentElement.classList.toggle('dark', loadStr(STORAGE_KEYS.theme) === 'dark');
+    document.documentElement.classList.remove('dark'); document.documentElement.style.colorScheme = 'light';
     initDesign(); // beta-only; always 'old' in live builds
     ensureSchemaVersion();
   }, []);

@@ -11,6 +11,7 @@ import { toast } from '../lib/toast';
 import { FieldError, fieldA11yProps, invalidFieldStyle } from './FieldError';
 import { useSheetA11y } from './useSheetA11y';
 import { allergenAssessment } from '../lib/recordsStatus';
+import { allergenState } from '../lib/mpiRules';
 
 const ALLERGENS = ['Gluten', 'Dairy', 'Eggs', 'Nuts', 'Peanuts', 'Soy', 'Fish', 'Shellfish', 'Sesame', 'Sulphites', 'Lupin', 'Celery', 'Mustard', 'Molluscs'];
 
@@ -29,8 +30,10 @@ interface MenuItem {
   name: string;
   category: string;
   allergens: string[];
-  /** Explicit assessment: empty allergens + true = assessed none.
-   *  Absent/false with empty allergens = NOT assessed (name-only/legacy). */
+  /** May-contain list (set via Menu setup; same storage key). */
+  mayContain?: string[];
+  /** Explicit assessment: empty lists + true = reviewed-none.
+   *  Absent/false with empty lists = NOT assessed (name-only/legacy). */
   allergensAssessed?: boolean;
   notes: string;
 }
@@ -72,6 +75,7 @@ function sanitizeMenuItems(value: unknown): MenuItem[] {
     category: asString(r.category),
     notes: asString(r.notes),
     allergens: asStringList(r.allergens),
+    mayContain: asStringList(r.mayContain),
     allergensAssessed: r.allergensAssessed === true,
   }));
 }
@@ -222,7 +226,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
     if (editId) {
       const updated = items.map((i) =>
         i.id === editId
-          ? { ...i, name: formName.trim(), category: formCategory.trim(), allergens: formAllergens, allergensAssessed: formAssessed || formAllergens.length > 0, notes: formNotes.trim() }
+          ? { ...i, name: formName.trim(), category: formCategory.trim(), allergens: formAllergens, allergensAssessed: formAssessed || formAllergens.length > 0 || (i.mayContain?.length ?? 0) > 0, notes: formNotes.trim() }
           : i
       );
       persist(updated);
@@ -456,9 +460,19 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
                         ))}
                       </div>
                     )}
-                    {item.allergens.length === 0 && (
-                      <p className="text-xs mt-2 font-medium" style={{ color: allergenAssessment(item) === 'none-assessed' ? 'var(--text-faint)' : '#b45309' }}>
-                        {allergenAssessment(item) === 'none-assessed' ? 'No allergens — assessed' : 'Allergens not assessed'}
+                    {(item.mayContain?.length ?? 0) > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {item.mayContain!.map((a) => (
+                          <span key={`mc-${a}`} className="text-[11px] font-medium px-2 py-0.5 rounded-full"
+                            style={{ background: 'transparent', color: 'var(--text-muted)', border: '1.5px dashed var(--text-muted)' }}>
+                            {a} (may contain)
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {item.allergens.length === 0 && (item.mayContain?.length ?? 0) === 0 && (
+                      <p className="text-xs mt-2 font-medium" style={{ color: allergenState(item) === 'reviewed-none' ? 'var(--text-faint)' : '#b45309' }}>
+                        {allergenState(item) === 'reviewed-none' ? 'Reviewed — no allergens' : 'Allergens not assessed'}
                       </p>
                     )}
                   </div>
@@ -529,8 +543,10 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
                         </th>
                         {ALLERGENS.map((a) => (
                           <td key={a} className="text-center py-2 px-1">
-                            {item.allergens.includes(a) ? (
+                            {item.allergens.some((x) => x.toLowerCase() === a.toLowerCase()) ? (
                               <><Check size={14} className="mx-auto" style={{ color: '#22c55e' }} aria-hidden="true" /><span className="sr-only">{item.name} contains {a}</span></>
+                            ) : (item.mayContain ?? []).some((x) => x.toLowerCase() === a.toLowerCase()) ? (
+                              <><span title="May contain" style={{ color: '#b45309' }} aria-hidden="true">~</span><span className="sr-only">{item.name} may contain {a}</span></>
                             ) : allergenAssessment(item) === 'not-assessed' ? (
                               <><span title="Not assessed" style={{ color: '#b45309' }} aria-hidden="true">?</span><span className="sr-only">{item.name} {a} not assessed</span></>
                             ) : (
@@ -621,8 +637,8 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
                       </div>
                     )}
                     {product.allergens.length === 0 && product.mayContain.length === 0 && (
-                      <p className="text-xs mt-2 font-medium" style={{ color: allergenAssessment(product) === 'none-assessed' ? 'var(--text-faint)' : '#b45309' }}>
-                        {allergenAssessment(product) === 'none-assessed' ? 'No allergens — assessed' : 'Allergens not assessed'}
+                      <p className="text-xs mt-2 font-medium" style={{ color: allergenState(product) === 'reviewed-none' ? 'var(--text-faint)' : '#b45309' }}>
+                        {allergenState(product) === 'reviewed-none' ? 'Reviewed — no allergens' : 'Allergens not assessed'}
                       </p>
                     )}
                   </div>

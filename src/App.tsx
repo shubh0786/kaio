@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useRef, lazy, Suspense, type CSSProperties } from 'react';
-import { Moon, Sun, ArrowLeft, WifiOff, Lock } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { Moon, Sun, ArrowLeft, WifiOff, Lock, Home, ListChecks, Thermometer, Truck } from 'lucide-react';
 import { loadStr, saveStr, isDemoMode, ensureSchemaVersion, getLastStorageError, STORAGE_ERROR_EVENT, type StorageErrorDetail } from './lib/storage';
 import { STORAGE_KEYS, hasExistingKaioData } from './lib/storageKeys';
 import { AREA_NAV, MODULES, moduleMeta, type Tab } from './lib/nav';
@@ -94,13 +94,13 @@ function App() {
     return routeView || 'today';
   });
   const [recorder, setRecorder] = useState(() => loadStr(STORAGE_KEYS.recorder));
-  const [dark, setDark] = useState(() => loadStr(STORAGE_KEYS.theme) === 'dark');
+  const [dark, setDark] = useState(false); // v35 force light; stored dark ignored
   // Dark applies in BOTH designs. It was gated to design==='old', which
   // made the toggle a no-op once flat-lime became main (28 Dec 2026);
   // design.css carries real dark tokens + the white-script lime logo.
-  const effDark = dark;
-  const [themeAnim, setThemeAnim] = useState(false);
-  const [animTarget, setAnimTarget] = useState(false);
+  const effDark = false;
+  const [themeAnim] = useState(false);
+  const [animTarget] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [overlay, setOverlay] = useState<null | 'proven' | 'kitchen'>(null);
@@ -238,13 +238,7 @@ function App() {
     };
   }, [scrollKey]);
 
-  const toggleTheme = useCallback(() => {
-    const next = !dark;
-    setAnimTarget(next);
-    setThemeAnim(true);
-    setTimeout(() => setDark(next), 350);
-    setTimeout(() => setThemeAnim(false), 1100);
-  }, [dark]);
+  const toggleTheme = useCallback(() => { /* v35 light only */ setDark(false); }, []);
 
   const updateRecorder = (v: string) => { setRecorder(v); saveStr(STORAGE_KEYS.recorder, v); };
 
@@ -552,7 +546,7 @@ function App() {
           </div>
         )}
         {/* Mobile top header (new design: also the tablet header) */}
-        <div className={`kaio-topbar sticky top-0 z-30 md:hidden ${isDetail && !isStaffHome && !isGuided ? '' : 'hidden'}`} style={{ background: 'var(--bg-bar)', borderBottom: '1px solid var(--border)', paddingTop: 'max(4px, env(safe-area-inset-top))', paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}>
+        <div className="kaio-topbar sticky top-0 z-30 md:hidden" style={{ background: 'var(--bg-bar)', borderBottom: '1px solid var(--border)', paddingTop: 'max(4px, env(safe-area-inset-top))', paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}>
           <div className="px-2 min-[400px]:px-3 h-14 flex items-center justify-between gap-1.5 min-[400px]:gap-2 min-w-0 overflow-hidden">
             <div className="flex items-center gap-1.5 min-[400px]:gap-2 min-w-0 flex-1">
               {isDetail ? (
@@ -560,16 +554,10 @@ function App() {
                   <ArrowLeft size={20} />
                 </button>
               ) : null}
-              {isDetail ? (
-                <span className="text-sm font-semibold truncate min-w-0" style={{ color: 'var(--text)' }}>{detailTitle}</span>
-              ) : (
-                <>
-                  <KaioLogo dark={effDark} className="h-9 w-auto max-w-[132px] min-w-0 object-contain" />
-                  <span className="kaio-brand-label hidden" aria-hidden="true">Food Safety<small>New Zealand Cafes</small></span>
-                </>
-              )}
+              <KaioLogo dark={effDark} className="h-9 w-auto max-w-[92px] min-w-0 object-contain" />
             </div>
             <div className="flex items-center gap-1 shrink-0">
+              <span className="kaio-top-date" aria-hidden="true">{new Date().toLocaleDateString('en-NZ',{weekday:'short'}).toUpperCase()}<br/>{new Date().toLocaleDateString('en-NZ',{day:'numeric',month:'short'}).toUpperCase()}</span>
               <StaffSwitcher recorder={recorder} onSwitch={updateRecorder} variant="header"
                 pinLockedName={roleSession?.name ?? null} onLockSwitch={lockToPin} />
               {isStaff && (
@@ -637,32 +625,33 @@ function App() {
         </main>
       </div>
 
-      {/* Mobile bottom bar — 4 areas (hidden for Staff: cards only) */}
-      {!isStaff && !isGuided && !isStaffHome && (<div className="bottom-bar md:hidden no-print max-w-full" style={{ paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}>
-        <div
-          className="motion-tabbar flex items-stretch justify-around min-w-0 max-w-full"
-          style={{ '--active-index': Math.max(0, AREA_NAV.findIndex((a) => a.id === area)), '--tab-count': AREA_NAV.length } as CSSProperties}
-        >
-          <span className="motion-tab-pill" aria-hidden="true" />
-          {AREA_NAV.map((a) => {
+      {/* Mobile bottom bar — mock: icons only, always visible incl guided/staff */}
+      <div className="bottom-bar md:hidden no-print max-w-full" style={{ paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)' }}>
+        <div className="motion-tabbar flex items-stretch justify-around min-w-0 max-w-full">
+          {(isStaff ? [
+            { id:'staff-home', label:'Today', icon:Home, active:isStaffHome, act:staffHome },
+            { id:'guided', label:'Checks', icon:ListChecks, active:isGuided, act:()=>go('guided') },
+            { id:'quick-temp', label:'Temperatures', icon:Thermometer, active:isQuickTemp||view==='temps', act:()=>go('quick-temp') },
+            { id:'delivery', label:'Delivery', icon:Truck, active:view==='daily-records', act:()=>{setChompKind('receivingSending');go('daily-records');} },
+            { id:'lock', label:'Lock', icon:Lock, active:false, act:requestExitStaffMode },
+          ] : AREA_NAV.map(a=>({id:a.id,label:a.label,icon:a.icon,active:area===a.id,act:()=>go(a.id)}))).map((a) => {
             const Icon = a.icon;
-            const active = area === a.id;
             return (
-              <button key={a.id} onClick={() => go(a.id)} aria-current={active ? 'page' : undefined} className="bottom-bar-item motion-tab-item motion-tap motion-tap--sm min-w-0 min-h-[56px] justify-center" style={active ? { color: 'var(--text-nav-active)' } : {}}>
-                <div className="bar-icon shrink-0"><Icon size={22} strokeWidth={active ? 2.4 : 2} /></div>
-                <span className="block max-w-full truncate leading-tight">{a.short}</span>
+              <button key={a.id} onClick={a.act} aria-label={a.label} aria-current={a.active ? 'page' : undefined} className="bottom-bar-item motion-tab-item motion-tap motion-tap--sm min-w-0 min-h-[56px] justify-center" style={a.active ? { color: 'var(--text-nav-active)' } : {}}>
+                <div className="bar-icon shrink-0"><Icon size={28} strokeWidth={2.2} /></div>
+                <span className="sr-only">{a.label}</span>
               </button>
             );
           })}
         </div>
-      </div>)}
+      </div>
 
       {/* Ask Kaio floating chat — manager + staff pages, hidden on the
           full Ask page, customer view and guided checks (focused flow). */}
       <Suspense fallback={null}>
         <AskKaioChat
           staffMode={isStaff}
-          hidden={isStaff || view === 'ask' || view === 'ask-customer' || isGuided || isStaffHome}
+          hidden
           onOpenFullPage={() => go('ask')}
         />
       </Suspense>
