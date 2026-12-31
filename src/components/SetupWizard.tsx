@@ -161,7 +161,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
               <div className="flex items-center gap-2"><CalendarDays size={18} style={{ color: 'var(--navy)' }} /><h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>Opening days</h2></div>
               <div className="grid grid-cols-4 sm:flex sm:flex-wrap gap-2">
                 {DAYS.map((d) => (
-                  <button key={d} onClick={() => toggleDay(d)} className={`setup-day w-full sm:w-auto ${days.includes(d) ? 'setup-day-on' : ''}`}>{d}</button>
+                  <button type="button" key={d} aria-pressed={days.includes(d)} onClick={() => toggleDay(d)} className={`setup-day w-full sm:w-auto min-h-[44px] ${days.includes(d) ? 'setup-day-on' : ''}`}>{d}</button>
                 ))}
               </div>
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Daily checks are only expected on the days you trade.</p>
@@ -174,8 +174,8 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Add staff who'll record checks.</p>
               {staff.map((s, i) => (
                 <div key={s.id ?? `new-${i}`} className="flex gap-2 min-w-0">
-                  <input value={s.name} onChange={(e) => setStaff((p) => p.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder="Staff name" className="kinput flex-1 min-w-0" />
-                  {staff.length > 1 && <button onClick={() => setStaff((p) => p.filter((_, j) => j !== i))} className="kicon-btn shrink-0" aria-label="Remove"><X size={18} /></button>}
+                  <input value={s.name} onChange={(e) => setStaff((p) => p.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder="Staff name" aria-label={`Staff member ${i + 1} name`} className="kinput flex-1 min-w-0" />
+                  {staff.length > 1 && <button onClick={() => setStaff((p) => p.filter((_, j) => j !== i))} className="kicon-btn shrink-0" aria-label={`Remove staff member ${i + 1}`}><X size={18} /></button>}
                 </div>
               ))}
               <Button variant="secondary" icon={Plus} onClick={() => setStaff((p) => [...p, { id: null, name: '' }])}>Add staff</Button>
@@ -292,7 +292,7 @@ function Counter({ label, icon: Icon, value, setValue }: { label: string; icon: 
 
 function ToggleLine({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) {
   return (
-    <button type="button" onClick={() => onChange(!on)} className="ca-toggle w-full">
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className="ca-toggle w-full min-h-[44px]">
       <span className="ca-toggle-label min-w-0">{label}</span>
       <span className={`toggle shrink-0 ${on ? 'on' : ''}`} />
     </button>

@@ -160,8 +160,11 @@ export default function SettingsHome({
               <label className={`${isNew ? 'fl-label' : 'kfield-label'} break-words`} style={isNew ? { color: FL.muted, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' } : undefined}>Your name (recorder)</label>
               <div className="flex items-center gap-2.5 min-w-0">
                 {isNew ? <ItemIcon icon={User} /> : <User size={18} className="shrink-0" style={{ color: 'var(--text-faint)' }} />}
-                <input value={recorder} onChange={(e) => updateRecorder(e.target.value)} placeholder="Who's recording today?" className="kinput flex-1 min-w-0" />
+                <input value={recorder} onChange={(e) => updateRecorder(e.target.value)} placeholder="Who's recording today?" className="kinput flex-1 min-w-0" aria-label="Your name (recorder)" />
               </div>
+              <p className="text-xs mt-2 break-words" style={{ color: 'var(--text-muted)' }}>
+                Shared-device note: this name is editable text, not proof of identity. Use PIN sign-in/sign-off when a record must be attributable to a person.
+              </p>
             </div>
           </div>
         </Card>

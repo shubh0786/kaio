@@ -5,6 +5,7 @@ import { useTempLog } from '../useTempLog';
 import { FridgeIllustration, ColdVapor } from '../visuals';
 import { AddUnitModal, EditUnitModal, CorrectiveActionModal } from '../modals';
 import { ACCENT } from '../types';
+import { latestTempRecord } from '../tempSecurity';
 import { getPinSession } from '../../lib/pinAuth';
 
 export function LoggingScreen() {
@@ -20,7 +21,7 @@ export function LoggingScreen() {
   const unit = units[safeIdx];
 
   const dailyProgress = useMemo(() =>
-    units.filter(u => { const t = records.find(r => r.unitId === u.id && r.date === selectedDate)?.temperature; return t !== undefined && t !== ''; }).length,
+    units.filter(u => { const t = latestTempRecord(records, u.id, selectedDate)?.temperature; return t !== undefined && t !== ''; }).length,
   [units, records, selectedDate]);
 
   const goNext = useCallback(() => {
@@ -49,7 +50,7 @@ export function LoggingScreen() {
     <div className="p-4 pb-24">
       <div className="max-w-lg mx-auto">
         <div className="flex items-center justify-between mb-4">
-          <button onClick={() => setScreen('landing')} className="p-3 rounded-xl transition-all" style={{ color: 'var(--text-muted)' }} title="Back"><ArrowLeft size={22} /></button>
+          <button onClick={() => setScreen('landing')} className="p-3 min-w-[44px] min-h-[44px] rounded-xl transition-all" style={{ color: 'var(--text-muted)' }} title="Back" aria-label="Back"><ArrowLeft size={22} /></button>
           <div className="text-center">
             <p className="font-bold text-sm" style={{ color: 'var(--navy)' }}>{format(parseISO(selectedDate), 'EEEE')}</p>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{format(parseISO(selectedDate), 'd MMMM yyyy')}</p>
@@ -69,8 +70,10 @@ export function LoggingScreen() {
           {units.length > 1 && (
             <div className="flex justify-center gap-1.5 mt-3">
               {units.map((u, i) => (
-                <button key={u.id} onClick={() => jumpTo(i)} title={u.name} className="rounded-full transition-all duration-300"
-                  style={{ width: i === safeIdx ? 20 : 8, height: 8, background: i === safeIdx ? ACCENT : getTemp(u.id, selectedDate) ? '#34d399' : 'var(--border)', borderRadius: i === safeIdx ? 4 : 999 }} />
+                <button key={u.id} type="button" onClick={() => jumpTo(i)} title={u.name} aria-label={`Go to ${u.name}`} aria-current={i === safeIdx ? 'true' : undefined}
+                  className="min-w-[44px] min-h-[44px] grid place-items-center rounded-full">
+                  <span aria-hidden="true" className="block transition-all duration-300" style={{ width: i === safeIdx ? 20 : 8, height: 8, background: i === safeIdx ? ACCENT : getTemp(u.id, selectedDate) ? '#34d399' : 'var(--border)', borderRadius: i === safeIdx ? 4 : 999 }} />
+                </button>
               ))}
             </div>
           )}
@@ -92,7 +95,7 @@ export function LoggingScreen() {
                   <h3 className="text-2xl font-bold truncate" style={{ color: 'var(--navy)' }}>{unit?.name}</h3>
                   <p className="text-xs font-semibold mt-0.5" style={{ color: 'var(--text-muted)' }}>Range: {unit?.minTemp}°C to {unit?.maxTemp}°C</p>
                 </div>
-                <button onClick={() => unit && setEditId(unit.id)} className="p-2 rounded-xl transition-all shrink-0" style={{ color: 'var(--text-muted)' }} title="Edit"><Pencil size={16} /></button>
+                <button onClick={() => unit && setEditId(unit.id)} className="p-2 min-w-[44px] min-h-[44px] grid place-items-center rounded-xl transition-all shrink-0" style={{ color: 'var(--text-muted)' }} title="Edit" aria-label={`Edit ${unit?.name ?? 'unit'}`}><Pencil size={16} /></button>
               </div>
               <div className="px-5 -mt-1"><ColdVapor /></div>
 

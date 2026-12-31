@@ -233,19 +233,20 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
           <h2 className="section-header">Opening Checks</h2>
           <div className="space-y-2">
             {OPENING_LABELS.map((label, i) => (
-              <div
+              <button
+                type="button"
                 key={i}
-                role="button"
-                tabIndex={0}
+                role="checkbox"
+                aria-checked={entry.openingChecks[i]}
+                aria-label={label}
                 onClick={() => setOpeningCheck(i, !entry.openingChecks[i])}
-                onKeyDown={(e) => e.key === 'Enter' && setOpeningCheck(i, !entry.openingChecks[i])}
-                className={`check-row min-h-[44px] ${entry.openingChecks[i] ? 'checked' : ''}`}
+                className={`check-row min-h-[44px] w-full text-left ${entry.openingChecks[i] ? 'checked' : ''}`}
               >
-                <div className="check-box">
+                <span className="check-box" aria-hidden="true">
                   {entry.openingChecks[i] && <CheckIcon />}
-                </div>
+                </span>
                 <span className="check-label">{label}</span>
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -254,19 +255,20 @@ export default function DailyDiary({ recorder }: DailyDiaryProps) {
           <h2 className="section-header">Closing Checks</h2>
           <div className="space-y-2">
             {CLOSING_LABELS.map((label, i) => (
-              <div
+              <button
+                type="button"
                 key={i}
-                role="button"
-                tabIndex={0}
+                role="checkbox"
+                aria-checked={entry.closingChecks[i]}
+                aria-label={label}
                 onClick={() => setClosingCheck(i, !entry.closingChecks[i])}
-                onKeyDown={(e) => e.key === 'Enter' && setClosingCheck(i, !entry.closingChecks[i])}
-                className={`check-row min-h-[44px] ${entry.closingChecks[i] ? 'checked' : ''}`}
+                className={`check-row min-h-[44px] w-full text-left ${entry.closingChecks[i] ? 'checked' : ''}`}
               >
-                <div className="check-box">
+                <span className="check-box" aria-hidden="true">
                   {entry.closingChecks[i] && <CheckIcon />}
-                </div>
+                </span>
                 <span className="check-label">{label}</span>
-              </div>
+              </button>
             ))}
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -33,7 +34,7 @@ const betaTitlePlugin: Plugin = {
 // self-unregistering kill switch. When a stuck browser's update check
 // fetches it, it deletes every cache, unregisters, and reloads clients
 // from the network — the fresh index then registers the versioned worker.
-const SW_VERSION = 'p0fix-20261230-25'
+const SW_VERSION = 'auditfix2-20261231-28'
 const killSwitchPlugin: Plugin = {
   name: 'kaio-sw-kill-switch',
   apply: 'build',
@@ -71,6 +72,44 @@ const killSwitchPlugin: Plugin = {
   },
 }
 
+// CSP script hashes (S3): index.html's meta-CSP allows script-src 'self'
+// only. The inline bootstrap scripts (design flag, version check, deep
+// link restore — plus Vite/React's dev HMR preamble when serving) are
+// allow-listed by sha256 hash computed from the exact bytes being
+// served, so editing a bootstrap can never silently break boot and
+// 'unsafe-inline' is never needed for scripts.
+const cspHashPlugin: Plugin = {
+  name: 'kaio-csp-script-hashes',
+  enforce: 'post',
+  transformIndexHtml(html) {
+    const hashes: string[] = []
+    for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+      const attrs = match[1]
+      const body = match[2]
+      if (/\bsrc\s*=/.test(attrs) || !body) continue
+      const type = /\btype\s*=\s*["']([^"']*)["']/.exec(attrs)?.[1]?.toLowerCase()
+      if (type && !['text/javascript', 'application/javascript', 'module'].includes(type)) continue
+      const hash = createHash('sha256').update(body).digest('base64')
+      hashes.push(`'sha256-${hash}'`)
+    }
+    if (!hashes.length) return html
+    return html.replace(
+      /script-src 'self'(?:\s+'sha256-[^']+')*/,
+      `script-src 'self' ${[...new Set(hashes)].join(' ')}`,
+    )
+  },
+}
+
+// Response headers for dev/preview. Production is GitHub Pages, which
+// cannot set headers — frame-ancestors/clickjacking protection there
+// still needs a host that can (see index.html CSP comment).
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()',
+}
+
 export default defineConfig({
   // Build-time literal so beta-only design/transition branches fold away
   // completely in live builds (dead-code eliminated, not just unused).
@@ -79,6 +118,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     betaTitlePlugin,
+    cspHashPlugin,
     killSwitchPlugin,
     VitePWA({
       // Live: prompt-to-reload (main.tsx registers via virtual:pwa-register
@@ -199,11 +239,13 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     open: BASE,
+    headers: SECURITY_HEADERS,
   },
   preview: {
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
+    headers: SECURITY_HEADERS,
   },
   build: {
     // No manualChunks (Phase 0 bundle surgery): the previous vendor/date/

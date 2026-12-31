@@ -61,7 +61,6 @@ const CustomerAskView = lazy(() => import('./components/AskKaio').then(m => ({ d
 // Manager ops hidden in simplification (code/data retained, recoverable)
 const AskKaioChat = lazy(() => import('./components/AskKaioChat'));
 
-const DAILY_MODULES: Tab[] = ['temps', 'diary', 'cleaning', 'cooking', 'cooling'];
 const MODULE_IDS = MODULES.map((m) => m.id);
 
 function TabLoader() {
@@ -105,6 +104,7 @@ function App() {
   const [showAbout, setShowAbout] = useState(false);
   const [overlay, setOverlay] = useState<null | 'proven' | 'kitchen'>(null);
   const [staffGroup, setStaffGroup] = useState<StaffGroupId | 'all-staff' | null>(null);
+  const [detailOrigin, setDetailOrigin] = useState<'today' | 'records' | 'verify' | 'settings'>('records');
   const [chompKind, setChompKind] = useState<ChompKind>('receivingSending');
   const [online, setOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [storageError, setStorageError] = useState<StorageErrorDetail | null>(() => getLastStorageError());
@@ -313,6 +313,9 @@ function App() {
     if (restricted && !canAccessStaffView(v)) v = 'staff-home';
     if (!restricted && v === 'hq') v = 'today';
     saveScrollPosition(scrollKey, window.scrollY);
+    if (['today', 'records', 'verify', 'settings'].includes(view) && !['today', 'records', 'verify', 'settings'].includes(v)) {
+      setDetailOrigin(view as 'today' | 'records' | 'verify' | 'settings');
+    }
     if (v === view) {
       // Re-tapping the current screen goes back to its top.
       saveScrollPosition(scrollKey, 0);
@@ -348,7 +351,7 @@ function App() {
   const isDetail = isModule || isChecks || isQuickTemp || isChillerGrid || isGuided || isStaffHome;
   const meta = isModule ? moduleMeta(view as Tab) : undefined;
   const detailTitle = isStaffHome ? 'Tasks' : isChecks ? "Today's checks" : isQuickTemp ? 'Quick check' : isChillerGrid ? 'Chiller grid' : isGuided ? 'Guided checks' : meta?.label;
-  const backTarget = isStaff ? 'staff-home' : isChecks || isQuickTemp || isChillerGrid || isGuided ? 'today' : isModule && DAILY_MODULES.includes(view as Tab) ? 'today' : 'records';
+  const backTarget = isStaff ? 'staff-home' : isChecks || isQuickTemp || isChillerGrid || isGuided ? 'today' : isModule ? detailOrigin : 'records';
 
   const renderArea = () => {
     switch (area) {

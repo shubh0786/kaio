@@ -181,7 +181,7 @@ export default function ExceptionBoard({
                     onClick={() => act(item)}
                     aria-label={`${item.actionLabel}: ${item.title}`}
                     className="flex items-center justify-center gap-1 min-h-11 max-w-full ml-auto text-[13px] font-bold px-3 py-2 rounded-xl shrink-0 text-center leading-tight break-words"
-                    style={{ background: 'var(--mock-grad-soft, rgba(20,184,166,0.16))', color: 'var(--navy)' }}
+                    style={item.severity === 3 ? { background: 'var(--kaio-danger-action-bg)', color: 'var(--kaio-danger-action-text)' } : item.severity === 2 ? { background: 'var(--kaio-warning-action-bg)', color: 'var(--kaio-warning-action-text)' } : { background: 'var(--mock-grad-soft, rgba(20,184,166,0.16))', color: 'var(--navy)' }}
                   >
                     {item.actionLabel}
                     <ArrowRight size={15} />

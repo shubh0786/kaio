@@ -21,6 +21,8 @@ export interface KitchenTask {
   nextOccurrence: string;
   proveDone: number;
   proveTotal: number;
+  archived?: boolean;
+  diary?: { at: string; note: string }[];
 }
 
 export interface KitchenFolder {
@@ -101,6 +103,12 @@ const DEFAULT_STORE: Store = {
   ],
 };
 
+const EMPTY_STORE: Store = {
+  groups: DEFAULT_STORE.groups,
+  folders: DEFAULT_STORE.folders,
+  tasks: [],
+};
+
 const BG = '#0f0f0f';
 const CARD = '#1e1e1e';
 const ORANGE = '#f97316';
@@ -111,8 +119,12 @@ type Props = { onClose: () => void };
 export default function KitchenTaskManager({ onClose }: Props) {
   const [store, setStore] = useState<Store>(() => {
     const s = load<Store | null>(KEY, null);
-    if (s?.tasks?.length) return s;
-    const seed: Store = isDemoMode() ? DEFAULT_STORE : { groups: [], folders: [], tasks: [] };
+    if (s && Array.isArray(s.tasks) && s.groups?.length && s.folders?.length) return s;
+    // K11: a real venue gets usable empty categories, never demo tasks.
+    // Existing tasks (if any) are preserved while categories are repaired.
+    const seed: Store = isDemoMode()
+      ? DEFAULT_STORE
+      : { ...EMPTY_STORE, tasks: Array.isArray(s?.tasks) ? s.tasks : [] };
     save(KEY, seed);
     return seed;
   });
@@ -122,13 +134,22 @@ export default function KitchenTaskManager({ onClose }: Props) {
   const [openFolders, setOpenFolders] = useState<Record<string, boolean>>({
     'f-cool': true, 'f-meat': true, 'f-reheat': false, 'f-eq': false, 'f-team': false, 'f-fac': false,
   });
-  const [selectedId, setSelectedId] = useState<string | null>('t1');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [taskError, setTaskError] = useState('');
+  const [showDiary, setShowDiary] = useState(false);
+  const [diaryNote, setDiaryNote] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editMethod, setEditMethod] = useState('');
   const [wizardOpen, setWizardOpen] = useState(false);
   const wizardProps = useSheetA11y(wizardOpen, () => setWizardOpen(false));
   const [wStep, setWStep] = useState(1);
   const [wGroup, setWGroup] = useState<KitchenGroupId>('food');
   const [wFolder, setWFolder] = useState('');
   const [wTemplate, setWTemplate] = useState('weekly-meat');
+  const [wName, setWName] = useState('');
+  const [wMethod, setWMethod] = useState('');
+  const [wFrequency, setWFrequency] = useState('Weekly');
 
   const selected = useMemo(() => store.tasks.find((t) => t.id === selectedId) || null, [store.tasks, selectedId]);
 
@@ -140,42 +161,58 @@ export default function KitchenTaskManager({ onClose }: Props) {
   const toggleFolder = (id: string) =>
     setOpenFolders((o) => ({ ...o, [id]: !o[id] }));
 
+  const persistStore = (next: Store): boolean => {
+    if (!save(KEY, next)) {
+      setTaskError('Not saved — device storage could not be written. Your task is still here; free up space and try again.');
+      return false;
+    }
+    setTaskError('');
+    setStore(next);
+    return true;
+  };
+
   const addTaskFromWizard = () => {
-    setStore((prev) => {
-      const folder = prev.folders.find((f) => f.id === wFolder) || prev.folders.find((f) => f.groupId === wGroup);
-      if (!folder) return prev;
-      const templates: Record<string, Partial<KitchenTask>> = {
-        'weekly-meat': {
-          name: 'New meat batch test',
-          methodLines: ['Cook to 75°C core.', 'Probe thickest part.', 'Record in Kaio.'],
-          proveTotal: 3,
-          proveDone: 0,
-        },
-        'every-meat': {
-          name: 'Every batch test',
-          methodLines: ['Check each batch to 75°C.', 'Log batch ID.'],
-          proveTotal: 3,
-          proveDone: 0,
-        },
-      };
-      const base = templates[wTemplate] || templates['weekly-meat'];
-      const task: KitchenTask = {
-        id: crypto.randomUUID(),
-        folderId: folder.id,
-        name: base.name || 'New task',
-        methodLines: base.methodLines || [],
-        frequencyLabel: 'Weekly (Thursday)',
-        nextOccurrence: new Date().toISOString(),
-        proveDone: base.proveDone ?? 0,
-        proveTotal: base.proveTotal ?? 3,
-      };
-      const next = { ...prev, tasks: [...prev.tasks, task] };
-      save(KEY, next);
-      setSelectedId(task.id);
-      setWizardOpen(false);
-      setWStep(1);
-      return next;
-    });
+    const folder = store.folders.find((f) => f.id === wFolder) || store.folders.find((f) => f.groupId === wGroup);
+    if (!folder) { setTaskError('Choose a category folder first.'); return; }
+    const templates: Record<string, Partial<KitchenTask>> = {
+      'weekly-meat': { name: 'New meat batch test', methodLines: ['Cook to 75°C core.', 'Probe thickest part.', 'Record in Kaio.'], proveTotal: 3, proveDone: 0 },
+      'every-meat': { name: 'Every batch test', methodLines: ['Check each batch to 75°C.', 'Log batch ID.'], proveTotal: 3, proveDone: 0 },
+      custom: { name: 'New kitchen task', methodLines: [], proveTotal: 3, proveDone: 0 },
+    };
+    const base = templates[wTemplate] || templates['weekly-meat'];
+    const task: KitchenTask = {
+      id: crypto.randomUUID(),
+      folderId: folder.id,
+      name: wName.trim() || base.name || 'New task',
+      methodLines: wMethod.trim() ? wMethod.split('\n').map((x) => x.trim()).filter(Boolean) : (base.methodLines || []),
+      frequencyLabel: wFrequency.trim() || 'Weekly',
+      nextOccurrence: new Date().toISOString(),
+      proveDone: base.proveDone ?? 0,
+      proveTotal: base.proveTotal ?? 3,
+      diary: [],
+    };
+    if (!persistStore({ ...store, tasks: [...store.tasks, task] })) return;
+    setSelectedId(task.id);
+    setWizardOpen(false);
+    setWStep(1); setWName(''); setWMethod('');
+  };
+
+  const saveEdit = () => {
+    if (!selected || !editName.trim()) { setTaskError('Task name cannot be blank.'); return; }
+    const next = { ...store, tasks: store.tasks.map((t) => t.id === selected.id ? { ...t, name: editName.trim(), methodLines: editMethod.split('\n').map((x) => x.trim()).filter(Boolean) } : t) };
+    if (persistStore(next)) setEditing(false);
+  };
+
+  const archiveSelected = () => {
+    if (!selected) return;
+    const next = { ...store, tasks: store.tasks.map((t) => t.id === selected.id ? { ...t, archived: true } : t) };
+    if (persistStore(next)) { setSelectedId(null); setShowDiary(false); }
+  };
+
+  const addDiaryEntry = () => {
+    if (!selected || !diaryNote.trim()) return;
+    const next = { ...store, tasks: store.tasks.map((t) => t.id === selected.id ? { ...t, diary: [{ at: new Date().toISOString(), note: diaryNote.trim() }, ...(t.diary ?? [])] } : t) };
+    if (persistStore(next)) setDiaryNote('');
   };
 
   return (
@@ -216,7 +253,7 @@ export default function KitchenTaskManager({ onClose }: Props) {
                   {open && (
                     <div className="ml-2 sm:ml-4 pl-2 border-l border-white/10">
                       {fds.map((fd) => {
-                        const tasks = store.tasks.filter((t) => t.folderId === fd.id);
+                        const tasks = store.tasks.filter((t) => t.folderId === fd.id && !t.archived);
                         const fo = openFolders[fd.id];
                         return (
                           <div key={fd.id}>
@@ -265,8 +302,13 @@ export default function KitchenTaskManager({ onClose }: Props) {
         </aside>
 
         <main className="flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain p-3 sm:p-4 md:p-6">
+          {taskError && <p role="alert" className="text-sm font-semibold mb-3" style={{ color: '#fca5a5' }}>{taskError}</p>}
           {!selected ? (
-            <p className="text-sm opacity-60">Select a task from the list.</p>
+            <div className="max-w-2xl rounded-xl p-5 border" style={{ background: CARD, borderColor: '#333' }}>
+              <h2 className="text-lg font-bold text-white mb-2">Create your first task</h2>
+              <p className="text-sm opacity-80 mb-4">Categories are ready. Add a task, then edit it, add diary notes, or archive it here. No demo tasks are added to a real venue.</p>
+              <button type="button" onClick={() => { setWizardOpen(true); setWStep(1); }} className="min-h-[48px] px-5 rounded-lg text-sm font-bold text-black" style={{ background: ORANGE }}>Add a new task</button>
+            </div>
           ) : (
             <div className="max-w-2xl w-full rounded-xl p-4 sm:p-5 border" style={{ background: CARD, borderColor: '#333' }}>
               <h2 className="text-lg font-bold text-white mb-1 break-words">{selected.name}</h2>
@@ -299,10 +341,33 @@ export default function KitchenTaskManager({ onClose }: Props) {
                 ))}
               </ul>
               <div className="flex flex-wrap gap-x-2 gap-y-1 mt-8 text-sm">
-                <button type="button" className="font-medium min-h-[44px] px-2" style={{ color: BLUE }}>Edit task</button>
-                <button type="button" className="font-medium min-h-[44px] px-2" style={{ color: BLUE }}>View diary</button>
-                <button type="button" className="font-medium opacity-60 min-h-[44px] px-2">Archive</button>
+                <button type="button" onClick={() => { setEditName(selected.name); setEditMethod(selected.methodLines.join('\n')); setEditing((v) => !v); }} aria-expanded={editing} className="font-medium min-h-[44px] px-2" style={{ color: BLUE }}>Edit task</button>
+                <button type="button" onClick={() => setShowDiary((v) => !v)} aria-expanded={showDiary} className="font-medium min-h-[44px] px-2" style={{ color: BLUE }}>View diary</button>
+                <button type="button" onClick={archiveSelected} className="font-medium opacity-80 min-h-[44px] px-2">Archive</button>
               </div>
+              {editing && (
+                <div className="mt-4 space-y-3">
+                  <label className="block text-sm font-semibold text-white">Task name
+                    <input value={editName} onChange={(e) => setEditName(e.target.value)} className="mt-1 w-full min-h-[48px] rounded-lg px-3 bg-zinc-800 border border-zinc-600 text-white" />
+                  </label>
+                  <label className="block text-sm font-semibold text-white">Method (one step per line)
+                    <textarea value={editMethod} onChange={(e) => setEditMethod(e.target.value)} rows={4} className="mt-1 w-full rounded-lg px-3 py-2 bg-zinc-800 border border-zinc-600 text-white" />
+                  </label>
+                  <button type="button" onClick={saveEdit} className="min-h-[48px] px-5 rounded-lg text-sm font-bold text-black" style={{ background: ORANGE }}>Save task</button>
+                </div>
+              )}
+              {showDiary && (
+                <div className="mt-4 space-y-3">
+                  <h3 className="text-sm font-semibold text-white">Task diary</h3>
+                  {(selected.diary ?? []).length === 0 ? <p className="text-sm opacity-70">No diary entries yet.</p> : (
+                    <ul className="space-y-2">{(selected.diary ?? []).map((d, i) => <li key={`${d.at}-${i}`} className="text-sm opacity-90"><span className="opacity-60">{format(new Date(d.at), 'dd/MM/yyyy HH:mm')}</span> — {d.note}</li>)}</ul>
+                  )}
+                  <label className="block text-sm font-semibold text-white">Add diary note
+                    <textarea value={diaryNote} onChange={(e) => setDiaryNote(e.target.value)} rows={2} className="mt-1 w-full rounded-lg px-3 py-2 bg-zinc-800 border border-zinc-600 text-white" />
+                  </label>
+                  <button type="button" onClick={addDiaryEntry} disabled={!diaryNote.trim()} className="min-h-[48px] px-5 rounded-lg text-sm font-bold text-black disabled:opacity-50" style={{ background: ORANGE }}>Add diary entry</button>
+                </div>
+              )}
             </div>
           )}
         </main>
@@ -355,7 +420,7 @@ export default function KitchenTaskManager({ onClose }: Props) {
                   const f = foldersInGroup(g)[0];
                   setWFolder(f?.id || '');
                 }}
-                className="w-full min-w-0 min-h-[48px] rounded-lg px-3 py-2 text-base sm:text-sm bg-zinc-800 border border-zinc-600 text-white"
+                aria-label="Task group" className="w-full min-w-0 min-h-[48px] rounded-lg px-3 py-2 text-base sm:text-sm bg-zinc-800 border border-zinc-600 text-white"
               >
                 {store.groups.map((g) => (
                   <option key={g.id} value={g.id}>{g.label}</option>
@@ -366,7 +431,7 @@ export default function KitchenTaskManager({ onClose }: Props) {
               <select
                 value={wFolder}
                 onChange={(e) => setWFolder(e.target.value)}
-                className="w-full min-w-0 min-h-[48px] rounded-lg px-3 py-2 text-base sm:text-sm bg-zinc-800 border border-zinc-600 text-white"
+                aria-label="Task folder" className="w-full min-w-0 min-h-[48px] rounded-lg px-3 py-2 text-base sm:text-sm bg-zinc-800 border border-zinc-600 text-white"
               >
                 {foldersInGroup(wGroup).map((f) => (
                   <option key={f.id} value={f.id}>{f.name}</option>
@@ -378,12 +443,26 @@ export default function KitchenTaskManager({ onClose }: Props) {
                 <select
                   value={wTemplate}
                   onChange={(e) => setWTemplate(e.target.value)}
-                  className="w-full min-w-0 min-h-[48px] rounded-lg pl-3 pr-10 py-2 text-base sm:text-sm bg-zinc-800 border border-zinc-600 text-white appearance-none"
+                  aria-label="Task template" className="w-full min-w-0 min-h-[48px] rounded-lg pl-3 pr-10 py-2 text-base sm:text-sm bg-zinc-800 border border-zinc-600 text-white appearance-none"
                 >
                   <option value="weekly-meat">Meat or Poultry Temperatures — Weekly Batch Test</option>
                   <option value="every-meat">Meat or Poultry Temperatures — Every Batch Test</option>
+                  <option value="custom">Custom task</option>
                 </select>
                 <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none opacity-50" size={16} />
+              </div>
+            )}
+            {wStep === 3 && (
+              <div className="space-y-3 mt-4">
+                <label className="block text-sm font-semibold text-white">Task name
+                  <input value={wName} onChange={(e) => setWName(e.target.value)} placeholder="e.g. Check bain-marie" className="mt-1 w-full min-h-[48px] rounded-lg px-3 bg-zinc-800 border border-zinc-600 text-white" />
+                </label>
+                <label className="block text-sm font-semibold text-white">Method (one step per line)
+                  <textarea value={wMethod} onChange={(e) => setWMethod(e.target.value)} rows={3} className="mt-1 w-full rounded-lg px-3 py-2 bg-zinc-800 border border-zinc-600 text-white" />
+                </label>
+                <label className="block text-sm font-semibold text-white">Frequency
+                  <input value={wFrequency} onChange={(e) => setWFrequency(e.target.value)} className="mt-1 w-full min-h-[48px] rounded-lg px-3 bg-zinc-800 border border-zinc-600 text-white" />
+                </label>
               </div>
             )}
             <div className="flex flex-wrap justify-end gap-2 mt-6">

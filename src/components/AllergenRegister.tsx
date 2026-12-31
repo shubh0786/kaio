@@ -430,9 +430,12 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
 
           {items.map((item) => (
             <div key={item.id} className="card rounded-2xl overflow-hidden">
-              <div
+              <button
+                type="button"
+                aria-expanded={expandedId === item.id}
+                aria-label={`${expandedId === item.id ? 'Hide' : 'Show'} details for ${item.name}`}
                 onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}
-                className="p-4 active:scale-[0.98] transition-transform cursor-pointer"
+                className="p-4 active:scale-[0.98] transition-transform cursor-pointer w-full text-left min-h-[44px]"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex-1 min-w-0">
@@ -460,7 +463,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
                     )}
                   </div>
                 </div>
-              </div>
+              </button>
 
               {expandedId === item.id && (
                 <div className="px-4 pb-4 space-y-3" style={{ borderTop: '1px solid var(--border)' }}>
@@ -505,12 +508,12 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
                 <table className="min-w-[600px] w-full text-xs" style={{ color: 'var(--text)' }}>
                   <thead>
                     <tr>
-                      <th className="text-left py-2 pr-3 font-semibold sticky left-0" style={{ background: 'var(--bg-card)', color: 'var(--text-muted)', minWidth: 'min(120px, 34vw)' }}>
+                      <th scope="col" className="text-left py-2 pr-3 font-semibold sticky left-0" style={{ background: 'var(--bg-card)', color: 'var(--text-muted)', minWidth: 'min(120px, 34vw)' }}>
                         Item
                       </th>
                       {ALLERGENS.map((a) => (
-                        <th key={a} className="text-center py-2 px-1 font-semibold" style={{ color: 'var(--text-muted)', minWidth: 36 }}>
-                          {ALLERGEN_ABBR[a]}
+                        <th scope="col" key={a} className="text-center py-2 px-1 font-semibold" style={{ color: 'var(--text-muted)', minWidth: 36 }} aria-label={a} title={a}>
+                          <span aria-hidden="true">{ALLERGEN_ABBR[a]}</span><span className="sr-only">{a}</span>
                         </th>
                       ))}
                     </tr>
@@ -518,20 +521,20 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
                   <tbody>
                     {items.map((item) => (
                       <tr key={item.id} style={{ borderTop: '1px solid var(--border)' }}>
-                        <td className="py-2 pr-3 font-medium truncate sticky left-0" style={{ background: 'var(--bg-card)', maxWidth: 'min(140px, 38vw)' }}>
+                        <th scope="row" className="py-2 pr-3 font-medium truncate sticky left-0 text-left" style={{ background: 'var(--bg-card)', maxWidth: 'min(140px, 38vw)' }}>
                           {item.name}
                           {allergenAssessment(item) === 'not-assessed' && (
                             <span className="block text-[10px] font-semibold" style={{ color: '#b45309' }}>Not assessed</span>
                           )}
-                        </td>
+                        </th>
                         {ALLERGENS.map((a) => (
                           <td key={a} className="text-center py-2 px-1">
                             {item.allergens.includes(a) ? (
-                              <Check size={14} className="mx-auto" style={{ color: '#22c55e' }} />
+                              <><Check size={14} className="mx-auto" style={{ color: '#22c55e' }} aria-hidden="true" /><span className="sr-only">{item.name} contains {a}</span></>
                             ) : allergenAssessment(item) === 'not-assessed' ? (
-                              <span title="Not assessed" style={{ color: '#b45309' }}>?</span>
+                              <><span title="Not assessed" style={{ color: '#b45309' }} aria-hidden="true">?</span><span className="sr-only">{item.name} {a} not assessed</span></>
                             ) : (
-                              <span style={{ color: 'var(--text-faint)' }}>—</span>
+                              <><span style={{ color: 'var(--text-faint)' }} aria-hidden="true">—</span><span className="sr-only">{item.name} does not contain {a}</span></>
                             )}
                           </td>
                         ))}
@@ -567,9 +570,12 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
 
           {outsourced.map((product) => (
             <div key={product.id} className="card rounded-2xl overflow-hidden">
-              <div
+              <button
+                type="button"
+                aria-expanded={outsourcedExpandedId === product.id}
+                aria-label={`${outsourcedExpandedId === product.id ? 'Hide' : 'Show'} details for ${product.name}`}
                 onClick={() => setOutsourcedExpandedId(outsourcedExpandedId === product.id ? null : product.id)}
-                className="p-4 active:scale-[0.98] transition-transform cursor-pointer"
+                className="p-4 active:scale-[0.98] transition-transform cursor-pointer w-full text-left min-h-[44px]"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex-1 min-w-0">
@@ -621,7 +627,7 @@ export default function AllergenRegister({ recorder }: { recorder: string }) {
                     )}
                   </div>
                 </div>
-              </div>
+              </button>
 
               {outsourcedExpandedId === product.id && (
                 <div className="px-4 pb-4 space-y-3" style={{ borderTop: '1px solid var(--border)' }}>

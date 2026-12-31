@@ -1,5 +1,6 @@
 import { format, parseISO, isValid } from 'date-fns';
 import { load, loadStr } from './storage';
+import { isDemoVenueActive } from './demoMode';
 import { STORAGE_KEYS } from './storageKeys';
 import { loadPdfTools, lastAutoTableY, addDetailTable, type PdfDoc } from './exportPdf';
 import { filterAuditTrail, listAuditTrail, auditModuleLabel, verifyAuditTrail, type AuditChainVerification, type AuditEntry } from './auditTrail';
@@ -8,7 +9,13 @@ import { isOpeningDay, loadSetupConfig } from './setupConfig';
 import { listCorrectiveActions } from './correctiveActions';
 import { loadCertificates, CATEGORY_LABELS, expiryInfo } from './expiry';
 import type { Unit, TemperatureRecord } from '../temp-log/types';
-import { assessReceivingItem, listChompRecords, receivingCategoryLabel, receivingIssues, type ReceivingSendingRecord } from './chompRecords';
+import { assessReceivingItem, groupedDeliverySummary, listChompRecords, receivingCategoryLabel, receivingIssues, type ReceivingSendingRecord } from './chompRecords';
+import {
+  allergenAssessment, allergenAssessmentLabel, cookingQualifyingCount, coolingQualifyingCount,
+  diaryComplete, isCookingProven, isCoolingProven, reviewsOverdueCount,
+  weeklyCookingCheckStatus, weeklyCoolingCheckStatus,
+  type CookingAttemptLike, type CoolingAttemptLike,
+} from './recordsStatus';
 
 export interface PackSection {
   id: string;
@@ -27,8 +34,18 @@ export interface PackDetailTable {
   total: number;
 }
 
+export interface VerificationPackOptions {
+  /** Deliberately include names/symptoms/contacts. Default: minimized. */
+  includeSensitiveDetails?: boolean;
+}
+
 export interface VerificationPack {
   business: string;
+  /** True when generated from demo data; PDF is labelled SAMPLE. */
+  isDemo?: boolean;
+  includeSensitiveDetails?: boolean;
+  /** Exact personal-data fields present/absent, shown before export. */
+  personalDataNotice?: string;
   from: string;
   to: string;
   sections: PackSection[];
@@ -67,10 +84,13 @@ export const PACK_ROW_CAPS = {
   deliveries: 300,
   training: 200,
   complaints: 100,
+  sickness: 100,
   incidents: 100,
   calibration: 200,
   reviews: 60,
   allergens: 200,
+  cooking: 100,
+  cooling: 100,
   closed: 200,
   audit: 200,
 } as const;
@@ -143,6 +163,7 @@ interface DiaryEntry {
 interface TrainingRecord {
   staffName: string; topic: string; date: string; competent: boolean;
   employeeSigned?: string; supervisorSigned?: string;
+  traineeSignature?: string; trainerSignature?: string;
 }
 interface Supplier {
   id: string; name: string; contactPerson?: string; phone?: string; email?: string;
@@ -150,6 +171,7 @@ interface Supplier {
   registrationNumber?: string; registrationType?: string; registrationVerified?: boolean;
 }
 interface DeliveryRecord {
+  id?: string;
   date: string; supplierId: string; itemsReceived?: string;
   tempRequired?: boolean; temperature?: string; tempOk?: boolean;
   conditionOk?: boolean; packagingIntact?: boolean; useByDateOk?: boolean;
@@ -157,6 +179,7 @@ interface DeliveryRecord {
 }
 interface Complaint {
   customerName?: string; purchaseDate?: string; affectedFood?: string;
+  batchLot?: string; cause?: string;
   complaint?: string; actionTaken?: string; prevention?: string;
   recordedBy?: string; createdAt?: string; date?: string;
 }
@@ -174,7 +197,11 @@ interface Review {
   answers?: Record<string, boolean>; details?: Record<string, string>;
   councilApproval?: boolean; councilNotes?: string; signedBy?: string;
 }
-interface MenuItem { name: string; category?: string; allergens?: string[]; notes?: string }
+interface MenuItem { name: string; category?: string; allergens?: string[]; allergensAssessed?: boolean; notes?: string }
+interface CookingMethodRow { id?: string; dishName?: string; method?: string; attempts?: (CookingAttemptLike & { date?: string })[]; provenDate?: string }
+interface CoolingMethodRow { id?: string; dishName?: string; method?: string; attempts?: (CoolingAttemptLike & { date?: string })[]; provenDate?: string }
+interface WeeklyCookingRow extends CookingAttemptLike { dishId?: string; date?: string }
+interface WeeklyCoolingRow extends CoolingAttemptLike { dishId?: string; date?: string }
 
 /** Load a record list, dropping non-object rows (M15 shape guard). */
 function rows<T>(key: string): T[] {
@@ -207,7 +234,7 @@ export interface MissingDaysInput {
  * record exists. Previously any single (even blank) temperature record or
  * diary key cleared the whole day, and the count was capped at 60.
  * Expected: a non-blank temperature for every configured unit, and a
- * diary entry with at least one opening and one closing check done.
+ * diary entry with ALL opening and closing checks done (K05).
  * Closed and non-trading days are excluded; the result is uncapped.
  */
 export function computeMissingDays(input: MissingDaysInput): string[] {
@@ -238,12 +265,7 @@ export function computeMissingDays(input: MissingDaysInput): string[] {
     if (day <= today && isOpenDay(day) && !isClosedDay(day, closedRanges)) {
       const tempsDone = !tempsExpected ||
         unitIds.every((id) => recordedUnitsByDay.get(day)?.has(id));
-      const entry = diary[day];
-      const diaryDone = !diaryExpected || Boolean(
-        entry &&
-        Array.isArray(entry.openingChecks) && entry.openingChecks.some(Boolean) &&
-        Array.isArray(entry.closingChecks) && entry.closingChecks.some(Boolean),
-      );
+      const diaryDone = !diaryExpected || diaryComplete(diary[day]);
       if (!tempsDone || !diaryDone) missing.push(day);
     }
     cur = new Date(cur.getTime() + 86400000);
@@ -252,7 +274,8 @@ export function computeMissingDays(input: MissingDaysInput): string[] {
   return missing;
 }
 
-export function gatherPack(from: string, to: string): VerificationPack {
+export function gatherPack(from: string, to: string, options: VerificationPackOptions = {}): VerificationPack {
+  const includeSensitiveDetails = options.includeSensitiveDetails === true;
   // Venue title is stored as a plain string (saveStr), not JSON.
   const rawTitle = loadStr(STORAGE_KEYS.venueTitle).trim();
   const business = (rawTitle.startsWith('"') ? load<string>(STORAGE_KEYS.venueTitle, rawTitle) : rawTitle) || 'Kaio venue';
@@ -277,6 +300,9 @@ export function gatherPack(from: string, to: string): VerificationPack {
   const training = rows<TrainingRecord>(STORAGE_KEYS.trainingRecords);
   const trainingIn = training.filter((t) => inRange(t.date, from, to)).sort(byDate((t) => t.date));
 
+  const sickness = rows<{ name?: string; symptoms?: string; date?: string; actionTaken?: string; returnDate?: string }>(STORAGE_KEYS.sicknessLog);
+  const sicknessIn = sickness.filter((r) => inRange(r.date, from, to)).sort(byDate((r) => r.date));
+
   const deliveries = rows<DeliveryRecord>(STORAGE_KEYS.deliveries);
   const deliveriesIn = deliveries.filter((d) => inRange(d.date, from, to)).sort(byDate((d) => d.date));
   const receiving = listChompRecords<ReceivingSendingRecord>('receivingSending')
@@ -285,6 +311,14 @@ export function gatherPack(from: string, to: string): VerificationPack {
   const supplierById = new Map(suppliers.map((s) => [s.id, s]));
 
   const menuItems = rows<MenuItem>(STORAGE_KEYS.menuItems);
+  const cookingMethods = rows<CookingMethodRow>(STORAGE_KEYS.cookingMethods);
+  const weeklyCooking = rows<WeeklyCookingRow>(STORAGE_KEYS.weeklyCookingChecks)
+    .filter((c) => inRange(c.date, from, to));
+  const coolingMethods = rows<CoolingMethodRow>(STORAGE_KEYS.coolingMethods);
+  const weeklyCooling = rows<WeeklyCoolingRow>(STORAGE_KEYS.weeklyCoolingChecks)
+    .filter((c) => inRange(c.date, from, to));
+  const diaryCompleteDays = diaryDays.filter((d) => diaryComplete(diary[d])).length;
+  const allergensNotAssessed = menuItems.filter((m) => allergenAssessment(m) === 'not-assessed').length;
 
   const incidents = rows<Incident>(STORAGE_KEYS.incidents);
   const incidentsIn = incidents.filter((i) => inRange(i.date, from, to)).sort(byDate((i) => i.date));
@@ -301,20 +335,25 @@ export function gatherPack(from: string, to: string): VerificationPack {
   const reviewsIn = reviews
     .filter((r) => inRange(r.periodEnd || r.date, from, to))
     .sort(byDate((r) => r.periodEnd || r.date));
-  const reviewsOverdue = reviews.filter((r) => {
-    const days = Math.floor((Date.now() - new Date(r.periodEnd || r.date || '').getTime()) / 86400000);
-    return days > 28;
-  }).length;
+  // Overdue is a property of the NEWEST review only (0/1) — old reviews
+  // in history are not each "overdue", and stored order may be unsorted.
+  const reviewsOverdue = reviewsOverdueCount(reviews, format(new Date(), 'yyyy-MM-dd'));
 
   const certificates = loadCertificates()
     .filter((c) => typeof c?.name === 'string' && typeof c?.expiryDate === 'string')
     .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
 
   // --- Corrective actions: dedicated records plus actions embedded in
-  // other records. A temperature record's embedded text is a copy of the
-  // dedicated record (same refId), so skip it when that record exists.
+  // other records. A temperature/delivery record's embedded text is a
+  // copy of the dedicated record (same refId; deliveries also carry
+  // sourceKey `delivery:<id>`), so skip it when that record exists —
+  // counting both double-counts one action.
   const dedicated = listCorrectiveActions().filter((a) => inRange(a.date, from, to));
-  const dedicatedRefs = new Set(dedicated.map((a) => a.refId));
+  const dedicatedRefs = new Set<string>();
+  for (const a of dedicated) {
+    dedicatedRefs.add(a.refId);
+    if (a.sourceKey?.startsWith('delivery:')) dedicatedRefs.add(a.sourceKey.slice('delivery:'.length));
+  }
   interface CorrectiveRow { date: string; cells: string[] }
   const correctiveRows: CorrectiveRow[] = dedicated.map((a) => ({
     date: a.date,
@@ -342,9 +381,11 @@ export function gatherPack(from: string, to: string): VerificationPack {
     embedded(r.date, 'Temperatures', `${unitById.get(r.unitId)?.name || r.unitId} at ${r.temperature || '—'}°C`, r.correctiveAction, r.recorder || '');
   }
   for (const d of deliveriesIn) {
+    if (d.id && dedicatedRefs.has(d.id)) continue;
     embedded(d.date, 'Deliveries', d.itemsReceived || 'Delivery', d.correctiveAction, d.recordedBy || '');
   }
   for (const r of receiving) {
+    if (r.id && dedicatedRefs.has(r.id)) continue;
     embedded(r.date, 'Delivery receiving',
       `${r.supplierName}: ${r.problemDetail || receivingIssues(r.items).join('; ') || 'anything wrong'}`,
       r.correctiveAction, `${r.recorder || ''}${r.signed ? ' (PIN)' : ''}`);
@@ -370,11 +411,14 @@ export function gatherPack(from: string, to: string): VerificationPack {
     { id: 'temps', label: 'Temperature logs', count: tempIn.length, detail: `${units.length} equipment units` },
     { id: 'cleaning', label: 'Cleaning records', count: cleaningIn.length },
     { id: 'maintenance', label: 'Maintenance records', count: maintenanceIn.length },
-    { id: 'diary', label: 'Daily diary', count: diaryDays.length, detail: 'days with checks' },
+    { id: 'diary', label: 'Daily diary', count: diaryCompleteDays, detail: `complete days of ${diaryDays.length} recorded` },
     { id: 'staff', label: 'Staff training', count: trainingIn.length },
+    { id: 'sickness', label: 'Staff sickness', count: sicknessIn.length, detail: includeSensitiveDetails ? 'names and symptoms included by choice' : 'minimized: dates/action/return only, no names or symptoms' },
     { id: 'suppliers', label: 'Suppliers & deliveries', count: deliveriesIn.length + receiving.length, detail: `${suppliers.length} suppliers` },
     { id: 'certificates', label: 'Certificates', count: certificates.length, detail: 'current, by expiry' },
-    { id: 'allergens', label: 'Allergen records', count: menuItems.length, detail: 'menu items' },
+    { id: 'allergens', label: 'Allergen records', count: menuItems.length, detail: allergensNotAssessed > 0 ? `menu items · ${allergensNotAssessed} not assessed` : 'menu items' },
+    { id: 'cooking', label: 'Cooking validation', count: cookingMethods.length, detail: `${cookingMethods.filter((m) => isCookingProven(m.attempts)).length} proven methods · ${weeklyCooking.length} weekly checks in period` },
+    { id: 'cooling', label: 'Cooling validation', count: coolingMethods.length, detail: `${coolingMethods.filter((m) => isCoolingProven(m.attempts)).length} proven methods · ${weeklyCooling.length} weekly checks in period` },
     { id: 'incidents', label: 'Incidents', count: incidentsIn.length },
     { id: 'complaints', label: 'Complaints', count: complaintsIn.length },
     { id: 'corrective', label: 'Corrective actions', count: correctiveActions },
@@ -457,7 +501,7 @@ export function gatherPack(from: string, to: string): VerificationPack {
           yesNo(s.approved),
           [s.registrationType, s.registrationNumber].filter(Boolean).join(' ') +
             (s.registrationNumber ? (s.registrationVerified ? ' (verified)' : ' (not verified)') : '') || '—',
-          [s.contactPerson, s.phone, s.email].filter(Boolean).join(' · ') || '—',
+          includeSensitiveDetails ? ([s.contactPerson, s.phone, s.email].filter(Boolean).join(' · ') || '—') : 'Withheld (minimized pack)',
         ])),
     detailTable('deliveries', 'Deliveries & receiving checks',
       ['Date', 'Supplier', 'Items (category, qty, batch, temp)', 'Anything wrong / checks', 'Corrective action', 'Recorded by'],
@@ -494,28 +538,35 @@ export function gatherPack(from: string, to: string): VerificationPack {
               if (assessReceivingItem(i) === 'fail') bits.push('OUT OF LIMIT');
               return `${i.name} (${bits.join(', ')})`;
             }).join('; ')),
-            r.problems ? clip(r.problemDetail || receivingIssues(r.items).join('; ') || 'Yes') : 'No — nothing wrong',
+            clip(`${r.problems ? (r.problemDetail || receivingIssues(r.items).join('; ') || 'Yes') : 'No — nothing wrong'}${groupedDeliverySummary(r) ? ` · Grouped check: ${groupedDeliverySummary(r)}` : ''}`),
             clip(r.correctiveAction),
             `${r.recorder || '—'}${r.signed ? ' (PIN)' : ''}${r.photoDataUrl ? ' · photo' : ''}`,
           ],
         })),
       ].sort((a, b) => a.date.localeCompare(b.date)).map((x) => x.cells)),
     detailTable('training', 'Staff training',
-      ['Date', 'Staff member', 'Topic', 'Competent', 'Signed (staff / supervisor)'],
+      ['Date', 'Staff member', 'Topic', 'Competent', 'Signed (trainee / trainer)'],
       trainingIn.map((t) => [
         fmtDate(t.date),
         t.staffName || '—',
         clip(t.topic),
         yesNo(t.competent),
-        [t.employeeSigned, t.supervisorSigned].filter(Boolean).join(' / ') || '—',
+        [t.traineeSignature || t.employeeSigned, t.trainerSignature || t.supervisorSigned].filter(Boolean).join(' / ') || '—',
       ])),
+    detailTable('sickness', includeSensitiveDetails ? 'Staff sickness (sensitive details included)' : 'Staff sickness (minimized)',
+      includeSensitiveDetails ? ['Date', 'Staff member', 'Symptoms', 'Action taken', 'Return to work'] : ['Date', 'Action taken', 'Return to work'],
+      sicknessIn.map((r) => includeSensitiveDetails
+        ? [fmtDate(r.date), r.name || '—', clip(r.symptoms), clip(r.actionTaken), r.returnDate ? fmtDate(r.returnDate) : 'Not recorded']
+        : [fmtDate(r.date), clip(r.actionTaken), r.returnDate ? fmtDate(r.returnDate) : 'Not recorded'])),
     detailTable('complaints', 'Customer complaints',
-      ['Date', 'Customer', 'Food', 'Complaint', 'Action taken', 'Prevention', 'Recorded by'],
+      ['Date', 'Customer', 'Food', 'Batch/lot', 'Complaint', 'Suspected cause', 'Action taken', 'Prevention', 'Recorded by'],
       complaintsIn.map((c) => [
         fmtDateTime(c.purchaseDate || c.createdAt || c.date),
-        c.customerName || '—',
+        includeSensitiveDetails ? (c.customerName || '—') : 'Withheld (minimized pack)',
         clip(c.affectedFood),
+        clip(c.batchLot),
         clip(c.complaint),
+        clip(c.cause),
         clip(c.actionTaken),
         clip(c.prevention),
         c.recordedBy || '—',
@@ -555,7 +606,37 @@ export function gatherPack(from: string, to: string): VerificationPack {
       ['Menu item', 'Category', 'Allergens', 'Notes'],
       [...menuItems]
         .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
-        .map((m) => [typeof m.name === 'string' && m.name ? m.name : '—', typeof m.category === 'string' ? m.category : '—', (Array.isArray(m.allergens) ? m.allergens.filter((a) => typeof a === 'string') : []).join(', ') || 'None recorded', clip(m.notes)])),
+        .map((m) => [typeof m.name === 'string' && m.name ? m.name : '—', typeof m.category === 'string' ? m.category : '—', allergenAssessmentLabel(m), clip(m.notes)])),
+    detailTable('cooking', 'Cooking validation (proven methods)',
+      ['Dish', 'Method', 'Qualifying proving records', 'Status', 'Proven date', 'Weekly checks in period (pass/fail/incomplete)'],
+      [...cookingMethods]
+        .sort((a, b) => (a.dishName || '').localeCompare(b.dishName || ''))
+        .map((m) => {
+          const weekly = weeklyCooking.filter((c) => c.dishId === m.id);
+          return [
+            m.dishName || '—',
+            clip(m.method),
+            `${cookingQualifyingCount(m.attempts)}/3`,
+            isCookingProven(m.attempts) ? 'Proven' : 'Not proven',
+            isCookingProven(m.attempts) && m.provenDate ? fmtDate(m.provenDate) : '—',
+            `${weekly.filter((c) => weeklyCookingCheckStatus(c) === 'pass').length}/${weekly.filter((c) => weeklyCookingCheckStatus(c) === 'fail').length}/${weekly.filter((c) => weeklyCookingCheckStatus(c) === 'incomplete').length}`,
+          ];
+        })),
+    detailTable('cooling', 'Cooling validation (proven methods)',
+      ['Dish', 'Method', 'Qualifying attempts', 'Status', 'Proven date', 'Weekly checks in period (pass/fail/incomplete)'],
+      [...coolingMethods]
+        .sort((a, b) => (a.dishName || '').localeCompare(b.dishName || ''))
+        .map((m) => {
+          const weekly = weeklyCooling.filter((c) => c.dishId === m.id);
+          return [
+          m.dishName || '—',
+          clip(m.method),
+          `${coolingQualifyingCount(m.attempts)}/3`,
+          isCoolingProven(m.attempts) ? 'Proven' : 'Not proven',
+          isCoolingProven(m.attempts) && m.provenDate ? fmtDate(m.provenDate) : '—',
+          `${weekly.filter((c) => weeklyCoolingCheckStatus(c) === 'pass').length}/${weekly.filter((c) => weeklyCoolingCheckStatus(c) === 'fail').length}/${weekly.filter((c) => weeklyCoolingCheckStatus(c) === 'incomplete').length}`,
+          ];
+        })),
     // M13: closed periods with when each closure was declared, so a
     // retrospective declaration is visible to the verifier.
     detailTable('closed', 'Closed days (declared)',
@@ -577,7 +658,7 @@ export function gatherPack(from: string, to: string): VerificationPack {
           e.signed ? 'PIN' : 'No',
           auditModuleLabel(e.module),
           e.action,
-          clip(e.detail),
+          includeSensitiveDetails ? clip(e.detail) : 'Detail withheld in minimized pack',
         ]));
       if (table) table.rows.reverse();
       return table;
@@ -604,6 +685,11 @@ export function gatherPack(from: string, to: string): VerificationPack {
 
   return {
     business, from, to, sections, details, missingDays, closedDays, closedRanges,
+    isDemo: isDemoVenueActive(),
+    includeSensitiveDetails,
+    personalDataNotice: includeSensitiveDetails
+      ? 'Sensitive details included by choice: staff sickness names/symptoms, customer complaint names, supplier contact details and audit detail text.'
+      : 'Minimized pack: staff sickness names/symptoms, customer complaint names, supplier contact details and audit detail text are withheld. Staff/recorder names on compliance records remain.',
     auditEntries: auditIn, auditChain: verifyAuditTrail(),
     correctiveActions, reviewsOverdue, totalRecords,
   };
@@ -630,16 +716,17 @@ export async function exportVerificationPdf(pack: VerificationPack): Promise<voi
   const doc: PdfDoc = new jsPDF();
 
   doc.setFontSize(18);
-  doc.text('Kaio Verification Pack', 14, 20);
+  doc.text(pack.isDemo ? 'SAMPLE — Kaio Verification Pack (demo data)' : 'Kaio Verification Pack', 14, 20);
   doc.setFontSize(10);
   doc.setTextColor(100);
   doc.text(`${pack.business}`, 14, 27);
   doc.text(`Period: ${format(parseISO(pack.from), 'd MMM yyyy')} - ${format(parseISO(pack.to), 'd MMM yyyy')}`, 14, 33);
   doc.text(`Generated: ${format(new Date(), 'dd MMM yyyy HH:mm')}`, 14, 39);
+  doc.text(pack.personalDataNotice ?? 'Minimized pack: sensitive details withheld.', 14, 44, { maxWidth: 180 });
   doc.setTextColor(0);
 
   autoTable(doc, {
-    startY: 46,
+    startY: 54,
     head: [['Summary', 'Count']],
     body: [
       ['Total records', String(pack.totalRecords)],
@@ -729,5 +816,5 @@ export async function exportVerificationPdf(pack: VerificationPack): Promise<voi
     }
   }
 
-  doc.save(`kaio-verification-pack-${format(new Date(), 'yyyy-MM-dd')}.pdf`);
+  doc.save(`kaio-${pack.isDemo ? 'sample-' : ''}verification-pack-${pack.includeSensitiveDetails ? 'sensitive-' : 'minimized-'}${format(new Date(), 'yyyy-MM-dd')}.pdf`);
 }

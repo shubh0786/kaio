@@ -58,7 +58,9 @@ export function reportStorageError(key: string, error: unknown): StorageErrorDet
     quota,
     message: quota
       ? 'This device’s storage is full, so your latest change could not be saved. Download a backup of your saved records, then free up space and try again.'
-      : 'Your latest change could not be saved on this device. Download a backup of your saved records, then try again.',
+      : /unreadable/i.test(error instanceof Error ? error.message : '')
+        ? 'Some saved data could not be read. Kaio preserved the original on this device for recovery and did not overwrite it. Download a backup before making changes.'
+        : 'Your latest change could not be saved on this device. Download a backup of your saved records, then try again.',
   };
   lastStorageError = detail;
   if (typeof window !== 'undefined') {
@@ -105,9 +107,34 @@ export function ensureSchemaVersion(): boolean {
   return writeRaw(STORAGE_KEYS.schemaVersion, String(KAIO_SCHEMA_VERSION));
 }
 
+export const UNREADABLE_RECOVERY_SUFFIX = ':unreadable-recovery';
+
+/**
+ * Preserve a value Kaio could not interpret before any later save can
+ * replace it (K12). The first unreadable value wins; repeated loads do
+ * not churn recovery copies. Recovery keys are deliberately not backup
+ * keys, so a crafted backup cannot plant/overwrite them.
+ */
+export function preserveUnreadableValue(key: string, raw: string): boolean {
+  if (!raw || key.endsWith(UNREADABLE_RECOVERY_SUFFIX)) return false;
+  try {
+    const recoveryKey = physicalStorageKey(`${key}${UNREADABLE_RECOVERY_SUFFIX}`);
+    if (localStorage.getItem(recoveryKey) === raw) return true;
+    if (localStorage.getItem(recoveryKey)) return true;
+    localStorage.setItem(recoveryKey, raw);
+    reportStorageError(key, new Error('unreadable stored data preserved for recovery'));
+    return true;
+  } catch (error) {
+    reportStorageError(key, error);
+    return false;
+  }
+}
+
 export function load<T>(key: string, fallback: T): T {
+  let raw: string | null = null;
   try {
     const s = localStorage.getItem(physicalStorageKey(key));
+    raw = s;
     if (!s) return fallback;
     if (typeof fallback === 'string') {
       // Plain-string keys (e.g. business name) are stored raw, not JSON.
@@ -124,16 +151,20 @@ export function load<T>(key: string, fallback: T): T {
     // the wrong shape (e.g. an object where a record list belongs) must
     // not reach screens that call .filter/.map on it. A null fallback
     // means "any shape" and is returned as-is.
-    if (Array.isArray(fallback)) return (Array.isArray(parsed) ? parsed : fallback) as T;
+    if (Array.isArray(fallback)) { if (!Array.isArray(parsed)) preserveUnreadableValue(key, s); return (Array.isArray(parsed) ? parsed : fallback) as T; }
     if (fallback !== null && typeof fallback === 'object') {
       const ok = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed);
+      if (!ok) preserveUnreadableValue(key, s);
       return (ok ? parsed : fallback) as T;
     }
     if (typeof fallback === 'number' || typeof fallback === 'boolean') {
-      return (typeof parsed === typeof fallback ? parsed : fallback) as T;
+      if (typeof parsed !== typeof fallback) preserveUnreadableValue(key, s); return (typeof parsed === typeof fallback ? parsed : fallback) as T;
     }
     return parsed as T;
-  } catch { return fallback; }
+  } catch {
+    if (raw && typeof fallback !== 'string') preserveUnreadableValue(key, raw);
+    return fallback;
+  }
 }
 
 /** Save JSON data. Returns false (and raises the storage warning) on failure. */
@@ -178,3 +209,65 @@ export function isDemoMode(): boolean {
 export function setDemoMode(on: boolean) {
   saveStr(STORAGE_KEYS.demoMode, on ? '1' : '0');
 }
+
+/* ---- setup re-run merge (K06): preserve existing IDs ---- */
+
+export interface ExistingStaff { id: string; name: string; [k: string]: unknown }
+
+/**
+ * Merge wizard answers into existing staff WITHOUT changing identities:
+ * existing people keep their id and every other field (PINs, training and
+ * assignments reference the id); a renamed row keeps its id; genuinely
+ * new names are appended with ids that cannot collide with existing ones;
+ * nobody is deleted by re-running setup.
+ */
+export interface StaffDraft { id: string | null; name: string }
+
+export function mergeSetupStaff(
+  existing: ExistingStaff[], drafts: (string | StaffDraft)[],
+): ExistingStaff[] {
+  const clean: StaffDraft[] = drafts
+    .map((d) => (typeof d === 'string' ? { id: null, name: d.trim() } : { id: d.id, name: d.name.trim() }))
+    .filter((d) => d.name);
+  const renameById = new Map(clean.filter((d) => d.id).map((d) => [d.id as string, d.name]));
+  const merged = existing.map((person) => {
+    const renamed = renameById.get(person.id);
+    return renamed && renamed !== person.name ? { ...person, name: renamed } : person;
+  });
+  const used = new Set(merged.map((person) => person.id));
+  for (const { id: draftId, name } of clean.filter((d) => !d.id || !used.has(d.id))) {
+    if (merged.some((person) => person.name === name)) continue;
+    let n = merged.length;
+    let id = draftId && !used.has(draftId) ? draftId : `s-${n}`;
+    while (used.has(id)) { n += 1; id = `s-${n}`; }
+    used.add(id);
+    merged.push({ id, name, position: '', startDate: '', email: '', phone: '' });
+  }
+  return merged;
+}
+
+/**
+ * Merge wizard equipment counts into existing units, preserving every
+ * existing unit's id/name/range (temperature history references the id).
+ * Asking for more equipment appends fresh units with unique ids; asking
+ * for fewer never deletes a unit or its history.
+ */
+export interface SetupUnit { id: string; name: string; minTemp: number; maxTemp: number }
+
+export function mergeSetupUnits<T extends SetupUnit>(existing: T[], generated: SetupUnit[]): (T | SetupUnit)[] {
+  if (!existing.length) return generated;
+  const wanted = generated.length;
+  if (wanted <= existing.length) return existing;
+  const merged: (T | SetupUnit)[] = [...existing];
+  const used = new Set(merged.map((u) => u.id));
+  let fridgeCount = merged.filter((u) => u.maxTemp > 0).length;
+  while (merged.length < wanted) {
+    fridgeCount += 1;
+    let id = `f-${fridgeCount}`;
+    while (used.has(id)) { fridgeCount += 1; id = `f-${fridgeCount}`; }
+    used.add(id);
+    merged.push({ id, name: `Fridge ${fridgeCount}`, minTemp: 0, maxTemp: 5 });
+  }
+  return merged;
+}
+

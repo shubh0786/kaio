@@ -42,6 +42,7 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm(recorder));
   const [errors, setErrors] = useState<ComplaintErrors>({});
+  const [saveError, setSaveError] = useState('');
 
   function emptyForm(rec: string) {
     return {
@@ -75,8 +76,13 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
       createdAt: new Date().toISOString(),
     };
     const updated = [entry, ...complaints];
+    if (!save(STORAGE_KEY, updated)) {
+      // K12: keep the draft open and editable; do not claim it saved.
+      setSaveError('Not saved — device storage could not be written. Your complaint draft is still here; free up space and tap Save again.');
+      return;
+    }
+    setSaveError('');
     setComplaints(updated);
-    save(STORAGE_KEY, updated);
     setShowSheet(false);
   };
 
@@ -208,6 +214,7 @@ export default function CustomerComplaints({ recorder }: { recorder: string }) {
               <AreaField label="Action Taken Immediately" value={form.actionTaken} onChange={(v) => set('actionTaken', v)} />
               <AreaField label="Steps to Prevent Recurrence" value={form.prevention} onChange={(v) => set('prevention', v)} />
               <InputField label="Recorded By" value={form.recordedBy} onChange={(v) => set('recordedBy', v)} />
+              {saveError && <p role="alert" className="text-sm font-semibold" style={{ color: 'var(--kaio-danger-text)' }}>{saveError}</p>}
               <div className="flex gap-3 pt-2">
                 <button onClick={() => setShowSheet(false)} className="btn-outline flex-1 py-3 min-h-[44px] rounded-xl text-sm">
                   Cancel

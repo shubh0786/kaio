@@ -29,11 +29,12 @@ export default function VerifyHome({ onOpen }: { onOpen?: (tab: Tab) => void }) 
   const [to, setTo] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [pack, setPack] = useState<VerificationPack | null>(null);
   const [busy, setBusy] = useState(false);
+  const [includeSensitive, setIncludeSensitive] = useState(false);
   const isNew = useNewDesign();
 
-  const build = () => setPack(gatherPack(from, to));
+  const build = () => setPack(gatherPack(from, to, { includeSensitiveDetails: includeSensitive }));
   const generate = async () => {
-    const p = pack || gatherPack(from, to);
+    const p = pack?.includeSensitiveDetails === includeSensitive ? pack : gatherPack(from, to, { includeSensitiveDetails: includeSensitive });
     setPack(p);
     setBusy(true);
     try {
@@ -78,6 +79,14 @@ export default function VerifyHome({ onOpen }: { onOpen?: (tab: Tab) => void }) 
             <input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPack(null); }} className="kinput min-w-0 max-w-full" />
           </div>
         </div>
+        <div className="mt-4 rounded-xl p-3" style={{ background: 'var(--kaio-warning-bg)', color: 'var(--kaio-warning-text)' }}>
+          <label className="flex items-start gap-3 min-h-[44px] cursor-pointer">
+            <input type="checkbox" checked={includeSensitive} onChange={(e) => { setIncludeSensitive(e.target.checked); setPack(null); }} className="mt-1 w-5 h-5 shrink-0" />
+            <span className="text-sm leading-snug">
+              <strong>Include sensitive details</strong> — off by default. Minimized packs withhold sickness names/symptoms, customer complaint names, supplier contacts and audit detail text. Turn this on only if the verifier needs those fields.
+            </span>
+          </label>
+        </div>
         <div className="flex flex-wrap gap-2 mt-3 min-w-0">
           <Button variant="secondary" size="md" onClick={build} className="max-w-full whitespace-normal break-words [&>svg]:shrink-0" style={isNew ? { background: FL.surface, border: `1px solid ${FL.border}`, borderRadius: 999, color: FL.limeDeep, minHeight: 48 } : undefined}>Preview summary</Button>
         </div>
@@ -91,6 +100,7 @@ export default function VerifyHome({ onOpen }: { onOpen?: (tab: Tab) => void }) 
               <p className="text-sm font-semibold flex-1 min-w-[10rem] break-words" style={{ color: isNew ? FL.ink : 'var(--text)' }}>Summary · {rangeLabel}</p>
               {isNew ? <FlPill tone="pass">{pack.business}</FlPill> : <span className="status-badge badge-info ml-auto max-w-full shrink-0 whitespace-normal! break-words text-center leading-tight">{pack.business}</span>}
             </div>
+            <p className="text-xs mb-3 break-words" role="note" style={{ color: 'var(--text-muted)' }}>{pack.isDemo ? 'SAMPLE demo pack. ' : ''}{pack.personalDataNotice}</p>
             <div className="verify-stats-row min-w-0 motion-stagger motion-stagger--pop">
               <SummaryStat value={pack.totalRecords} label="Total records" color="var(--text)" />
               <SummaryStat value={pack.correctiveActions} label="Corrective" color="var(--kaio-purple)" />

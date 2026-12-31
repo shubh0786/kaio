@@ -81,7 +81,7 @@ html[data-design="new"] {
   --kaio-navy:#131a2e; --kaio-blue:#0369a1; --kaio-orange:#ea580c;
   --kaio-red:#dc2626; --kaio-purple:#be185d; --kaio-grey:#5b6478;
   --kaio-warning-bg:#fef3c7; --kaio-warning-text:#92400e;
-  --kaio-danger-bg:#fee2e2; --kaio-danger-text:#991b1b;
+  --kaio-danger-bg:#fee2e2; --kaio-danger-action-bg:#991b1b; --kaio-danger-action-text:#ffffff; --kaio-warning-action-bg:#92400e; --kaio-warning-action-text:#ffffff; --kaio-danger-text:#991b1b;
   --kaio-info-bg:#cffafe; --kaio-info-text:#155e75;
   --kaio-success-bg:#d1fae5; --kaio-success-text:#047857;
   --kaio-shadow-sm:0 2px 6px rgba(255,45,120,.06);
@@ -130,7 +130,7 @@ html[data-design="new"].dark {
   --kaio-navy:#ffffff; --kaio-blue:#67e8f9; --kaio-orange:#ff7a18;
   --kaio-red:#f87171; --kaio-purple:#ff8fb8; --kaio-grey:#aeb8cc;
   --kaio-warning-bg:rgba(245,158,11,.14); --kaio-warning-text:#fcd34d;
-  --kaio-danger-bg:rgba(239,68,68,.16); --kaio-danger-text:#fca5a5;
+  --kaio-danger-bg:rgba(239,68,68,.16); --kaio-danger-action-bg:#fca5a5; --kaio-danger-action-text:#450a0a; --kaio-warning-action-bg:#fcd34d; --kaio-warning-action-text:#451a03; --kaio-danger-text:#fca5a5;
   --kaio-info-bg:rgba(0,194,232,.16); --kaio-info-text:#67e8f9;
   --kaio-success-bg:rgba(18,183,106,.18); --kaio-success-text:#6ee7b7;
   --kaio-shadow-sm:0 4px 14px rgba(0,0,0,.3);
