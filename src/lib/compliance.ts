@@ -9,6 +9,11 @@
  * open/skip reminders, so guided step counts are never labelled "due".
  */
 
+import {
+  complianceStatusFromStatuses, type ComplianceStatus,
+} from './mpiRules';
+
+export type { ComplianceStatus };
 export type TaskStatus = 'completed' | 'due' | 'overdue' | 'needs_action';
 
 export interface ComplianceSummary {
@@ -20,6 +25,8 @@ export interface ComplianceSummary {
   remaining: number;
   total: number;
   insideLabel: string;
+  /** 0.5 one-status view: Not started/In progress/Needs action/Complete. */
+  status: ComplianceStatus;
   statusLabel: string;
   statusTone: 'good' | 'warn' | 'bad';
 }
@@ -55,5 +62,9 @@ export function computeCompliance(tasks: { status: TaskStatus }[]): ComplianceSu
     else { statusLabel = "You're doing great!"; statusTone = 'good'; }
   }
 
-  return { pct, completed, missing, overdue, remaining, total, insideLabel, statusLabel, statusTone };
+  return {
+    pct, completed, missing, overdue, remaining, total, insideLabel,
+    status: complianceStatusFromStatuses(tasks.map((t) => t.status)),
+    statusLabel, statusTone,
+  };
 }

@@ -1,6 +1,10 @@
 import { load, save } from './storage';
 import { appendAudit } from './auditTrail';
 import type { SignOff } from './pinAuth';
+import {
+  FRIDGE_MAX_C, assessCoolingCheckpoints, assessReheat,
+  calibrationWithinTolerance, fridgeOk,
+} from './mpiRules';
 
 /**
  * Chomp-parity records that had no home in the existing modules
@@ -249,7 +253,7 @@ export function assessReceivingItem(item: ReceivingItem): 'pass' | 'fail' | 'na'
       if (item.frozenFirm === false) return 'fail';
       // Legacy records recorded a frozen temperature instead of firmness.
       return item.tempC === null ? 'na' : item.tempC <= -18 ? 'pass' : 'fail';
-    case 'chilled': return item.tempC === null ? 'na' : item.tempC <= 5 ? 'pass' : 'fail';
+    case 'chilled': return item.tempC === null ? 'na' : fridgeOk(item.tempC) ? 'pass' : 'fail';
     case 'live-shellfish': return item.tempC === null ? 'na' : item.tempC <= 10 ? 'pass' : 'fail';
     case 'hot': return item.tempC === null ? 'na' : item.tempC >= 60 ? 'pass' : 'fail';
   }
@@ -320,12 +324,16 @@ export function receivingTempChips(c: StorageClass): number[] {
 export const assessHotHolding = (tempC: number | null): 'pass' | 'fail' | 'na' =>
   tempC === null ? 'na' : tempC >= 60 ? 'pass' : 'fail';
 
-/** Reheat rapidly to at least 75°C (once only). */
-export const assessReheating = (tempC: number | null): 'pass' | 'fail' | 'na' =>
-  tempC === null ? 'na' : tempC >= 75 ? 'pass' : 'fail';
+/** Reheat rapidly to above 75°C, once only (S39-00006: exactly 75 fails). */
+export const assessReheating = (tempC: number | null): 'pass' | 'fail' | 'na' => {
+  const result = assessReheat(tempC);
+  return result === 'incomplete' ? 'na' : result;
+};
 
-/** Weekly meat/poultry batch check: core temp at least 75°C. */
-export const assessMeatPoultry = assessReheating;
+/** Weekly meat/poultry batch check: core temp at least 75°C (cooking,
+ *  not reheating — the strict >75 reheat rule does not apply here). */
+export const assessMeatPoultry = (tempC: number | null): 'pass' | 'fail' | 'na' =>
+  tempC === null ? 'na' : tempC >= 75 ? 'pass' : 'fail';
 
 /**
  * Boiling point falls ~1°C per 285 m of altitude, so a thermometer that
@@ -348,19 +356,8 @@ export function assessCalibration(
   altitudeM: number | null,
 ): { expectedC: number; accurate: boolean } {
   const expectedC = calibrationExpectedC(method, altitudeM);
-  return { expectedC, accurate: readingC !== null && Math.abs(readingC - expectedC) <= 1 };
-}
-
-function minutesBetween(from: string, to: string): number | null {
-  const parse = (t: string) => {
-    const m = /^(\d{1,2}):(\d{2})$/.exec(t.trim());
-    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
-  };
-  const a = parse(from);
-  const b = parse(to);
-  if (a === null || b === null) return null;
-  // Cooling can run past midnight.
-  return b >= a ? b - a : b + 24 * 60 - a;
+  // ±1°C inclusive (ice −1..1°C, boiling 99..101°C at sea level).
+  return { expectedC, accurate: calibrationWithinTolerance(readingC, expectedC) };
 }
 
 export interface CoolingAssessment {
@@ -372,14 +369,19 @@ export interface CoolingAssessment {
 }
 
 export function assessCooling(r: Pick<CoolingRecord, 'startTempC' | 'startTime' | 'midTempC' | 'midTime' | 'endTempC' | 'endTime'>): CoolingAssessment {
-  const stage1Minutes = minutesBetween(r.startTime, r.midTime);
-  const stage2Minutes = minutesBetween(r.midTime, r.endTime);
-  const problems: string[] = [];
-  if (r.midTempC === null || r.midTempC > 21) problems.push('Stage 1 did not reach 21°C');
-  if (stage1Minutes === null || stage1Minutes > 120) problems.push('Stage 1 took over 2 hours (or times missing)');
-  if (r.endTempC === null || r.endTempC > 5) problems.push('Stage 2 did not reach 5°C');
-  if (stage2Minutes === null || stage2Minutes > 240) problems.push('Stage 2 took over 4 hours (or times missing)');
-  return { stage1Minutes, stage2Minutes, pass: problems.length === 0, problems };
+  // All checkpoints required (S39-00006): a missing/start-only record
+  // never passes, and a start below 60°C does not show the 60→21 leg.
+  const result = assessCoolingCheckpoints({
+    startTemp: r.startTempC, startTime: r.startTime,
+    midTemp: r.midTempC, midTime: r.midTime,
+    endTemp: r.endTempC, endTime: r.endTime,
+  });
+  return {
+    stage1Minutes: result.firstLegMinutes,
+    stage2Minutes: result.secondLegMinutes,
+    pass: result.status === 'pass',
+    problems: result.problems,
+  };
 }
 
 /* ---------------- validation (pure, tested) ---------------- */
@@ -425,7 +427,7 @@ export function validateRecord(kind: ChompKind, r: ChompRecord): string[] {
           if (!probe) errors.push('Choose the one chilled item you probed');
           if (grouped.chilledTempC === null) {
             errors.push(`Probe temperature required for chilled item "${grouped.chilledProbeItemName || probe?.name.trim() || ''}" (limit ≤5°C)`);
-          } else if (grouped.chilledTempC > 5) {
+          } else if (grouped.chilledTempC > FRIDGE_MAX_C) {
             const label = `${grouped.chilledProbeItemName || probe?.name.trim() || 'Chilled probe'}: ${grouped.chilledTempC}°C (above 5°C)`;
             if (!issues.some((i) => i.includes('above 5°C'))) issues.push(label);
             if (grouped.recheckHours !== 2 && grouped.recheckHours !== 4) {

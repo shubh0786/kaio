@@ -5,6 +5,11 @@ import type { Unit, TemperatureRecord } from '../temp-log/types';
 import type { DiaryEntryLike as DiaryEntry } from './recordsStatus';
 import { diaryComplete, daysSinceNewestReview, isTradingToday } from './recordsStatus';
 import { latestTempRecord } from '../temp-log/tempSecurity';
+import {
+  complianceStatusFromCounts, parseNumber, type ComplianceStatus,
+} from './mpiRules';
+
+export type { ComplianceStatus };
 
 interface ReviewSummary {
   periodEnd?: string;
@@ -20,6 +25,12 @@ export interface DashboardStats {
   closedToday: boolean;
   tempUnits: number;
   tempsLogged: number;
+  /** 0.5 one-status views (mpiRules). tempsStatus is Needs action when
+   *  any logged unit is outside its range (fridges: above 5°C). */
+  tempsStatus: ComplianceStatus;
+  diaryStatus: ComplianceStatus;
+  /** Temps + diary combined through the same one-status calculation. */
+  overallStatus: ComplianceStatus;
   diaryDone: boolean;
   cleaningToday: number;
   deliveriesToday: number;
@@ -43,6 +54,25 @@ export function computeDashboardStats(today = format(new Date(), 'yyyy-MM-dd'), 
   const diary = load<Record<string, DiaryEntry>>(STORAGE_KEYS.diaryChecks, {});
   // Complete only when ALL opening + closing checks are done.
   const diaryDone = diaryComplete(diary[today]);
+  const diaryStarted = Boolean(
+    diary[today]?.openingChecks?.some(Boolean) || diary[today]?.closingChecks?.some(Boolean),
+  );
+  const tempsOutOfRange = tempUnits.filter((u) => {
+    const value = parseNumber(latestTempRecord(tempRecords, u.id, today)?.temperature);
+    return value !== null && (value < u.minTemp || value > u.maxTemp);
+  }).length;
+  const tempsStatus = complianceStatusFromCounts({
+    total: tempUnits.length, completed: tempsLogged, needsAction: tempsOutOfRange,
+  });
+  const diaryStatus = complianceStatusFromCounts({
+    total: 1, completed: diaryDone ? 1 : 0, started: diaryStarted,
+  });
+  const overallStatus = complianceStatusFromCounts({
+    total: tempUnits.length + 1,
+    completed: tempsLogged + (diaryDone ? 1 : 0),
+    needsAction: tempsOutOfRange,
+    started: diaryStarted || tempsLogged > 0,
+  });
 
   const cleaning = load<{ date: string }[]>(STORAGE_KEYS.cleaningLog, []);
   const cleaningToday = cleaning.filter((c) => c.date === today).length;
@@ -64,6 +94,9 @@ export function computeDashboardStats(today = format(new Date(), 'yyyy-MM-dd'), 
     closedToday: !isTradingToday(today),
     tempUnits: tempUnits.length,
     tempsLogged,
+    tempsStatus,
+    diaryStatus,
+    overallStatus,
     diaryDone,
     cleaningToday,
     deliveriesToday,
