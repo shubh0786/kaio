@@ -20,7 +20,7 @@ function audio(): AudioContext | null {
       || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;
     if (!ctx) ctx = new AC();
-    try { (navigator as unknown as { audioSession?: { type: string } }).audioSession && ((navigator as unknown as { audioSession: { type: string } }).audioSession.type = 'playback'); } catch { /* ignore */ }
+    try { const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession; if (session) session.type = 'playback'; } catch { /* ignore */ }
     if (ctx.state === 'suspended') void ctx.resume();
     return ctx;
   } catch { return null; }

@@ -1,0 +1,26 @@
+# Cloudflare Pages placeholder (Phase 0, 0.3 prep only — NOT configured).
+# No account, project, domain or keys exist yet; nothing here deploys.
+# Plan and open questions: docs/phase0/deploy-cloudflare-pages.md
+#
+# TODO(config-later): set the real Pages project name once the Cloudflare
+# account/project is created by the owner.
+name = "kaio-placeholder"
+compatibility_date = "2026-12-31"
+pages_build_output_dir = "dist"
+
+# Environment variable NAMES only — never put secret values in this file.
+# Values are set later in the Cloudflare Pages dashboard (per environment:
+# Production / Preview) or as CI secrets. Anything prefixed VITE_ is baked
+# into the client bundle at build time and is public by design.
+#
+# [vars]
+# BASE_PATH = ""                    # build-time base path (see vite.config.ts)
+# VITE_KAIO_BETA = ""               # "1" marks a beta build
+# VITE_SUPABASE_URL = ""            # later: Supabase project URL (public)
+# VITE_SUPABASE_ANON_KEY = ""       # later: Supabase anon/publishable key (public, RLS-gated)
+#
+# Server/CI-only secrets (dashboard/CI secret store, NEVER in this file,
+# NEVER prefixed VITE_):
+#   SUPABASE_SERVICE_ROLE_KEY       # bypasses RLS — server-side only, if ever needed
+#   CLOUDFLARE_ACCOUNT_ID           # CI deploy step, if/when added
+#   CLOUDFLARE_API_TOKEN            # CI deploy step, least-privilege Pages token

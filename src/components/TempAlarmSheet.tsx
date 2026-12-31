@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Minus, Plus, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { KaioLogo } from './KaioLogo';
 import type { Unit } from '../temp-log/types';
 import { isInRange } from '../lib/chillerGrid';
 import { hapticSelect, hapticSuccess, hapticTick, hapticWarning, unlockTickSound } from '../lib/haptics';
@@ -211,96 +212,62 @@ export default function TempAlarmSheet({ unit, initial, onSave, onClose }: {
   const pickDec = (i: number) => { setTouched(true); setDecIdx(i); };
 
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-stretch sm:items-center justify-center dark" role="dialog"
-      aria-modal="true" aria-label={`Set ${unit.name} temperature`}
-      style={{ overscrollBehavior: 'none', touchAction: 'none' }}
-      onPointerDown={unlockTickSound}
-      onTouchMove={(e) => e.preventDefault()}>
-      <button type="button" aria-label="Close temperature sheet" onClick={onClose}
-        className="absolute inset-0" style={{ background: 'rgba(0,0,0,.55)' }} />
-      <div className="relative w-full sm:max-w-[430px] sm:rounded-[32px] overflow-y-auto kaio-sheet-in flex flex-col justify-center"
-        style={{ background: '#1c1c1e', color: '#fff',
-                 boxShadow: '0 -12px 48px rgba(0,0,0,.4)',
-                 paddingBottom: 'calc(env(safe-area-inset-bottom) + 16px)' }}>
-        {/* Alarm header: X circle, title, orange check — as the screenshot */}
-        <div className="flex items-center justify-between px-4 pt-4">
-          <button type="button" onClick={onClose} aria-label="Cancel"
-            className="w-12 h-12 rounded-full grid place-items-center focus-visible:outline-2 active:scale-95 transition-transform"
-            style={{ background: '#3a3a3c', color: '#fff' }}>
-            <X size={22} strokeWidth={2.4} aria-hidden="true" />
-          </button>
-          <p className="text-[18px] font-semibold truncate px-2">{unit.name}</p>
-          <button type="button" onClick={save} disabled={!touched}
-            aria-label={touched ? `Save ${value.toFixed(1)} degrees` : 'Set the temperature first'}
-            className="w-12 h-12 rounded-full grid place-items-center text-white focus-visible:outline-2 active:scale-95 transition-transform disabled:opacity-40"
-            style={{ background: '#ff9500' }}>
-            <Check size={23} strokeWidth={3} aria-hidden="true" />
-          </button>
-        </div>
-
-        {/* Wheels with full-width centre pill, selected sharp / rest blurred */}
-        <div className="relative mt-2 px-3" style={touched ? undefined : { opacity: 0.45 }}>
-          <div aria-hidden="true" className="absolute left-3 right-3 rounded-full pointer-events-none"
-            style={{ top: WHEEL_H / 2 - ITEM_H / 2, height: ITEM_H, background: 'var(--kaio-wheel-band)' }} />
+    <div className="mock-screen fixed inset-0 z-[70] overflow-y-auto" role="dialog" aria-modal="true"
+      aria-label={`Set ${unit.name} temperature`} style={{overscrollBehavior:'none'}}
+      onPointerDown={unlockTickSound}>
+      <div className="mock-top"><KaioLogo className="mock-logo" />
+        <div className="mock-date">{new Date().toLocaleDateString('en-NZ',{weekday:'long'}).toUpperCase()}<br/>{new Date().toLocaleDateString('en-NZ',{day:'numeric',month:'short'}).toUpperCase()}</div></div>
+      <button type="button" onClick={onClose} aria-label="Cancel" className="mock-x"><X size={20}/></button>
+      <h1 className="mock-h1">{unit.name}</h1>
+      <div className="mock-sub">Flick or tap above / below · click · vibration</div>
+      <div className="mock-glass" style={{marginTop:20,padding:8}}>
+        <div className="relative" style={touched?undefined:{opacity:.45}}>
+          <div aria-hidden="true" className="mock-pillbg" style={{top:WHEEL_H/2-ITEM_H/2,height:ITEM_H}}/>
+          <input type="checkbox" {...({switch:''} as object)} className="mock-wheelzone top" aria-label="Step down 0.1" onChange={()=>step(-1)}/>
+          <input type="checkbox" {...({switch:''} as object)} className="mock-wheelzone bottom" aria-label="Step up 0.1" onChange={()=>step(1)}/>
           <div className="relative flex items-center justify-center">
-            <Wheel label="Degrees" values={degrees} index={degIdx} onIndex={pickDeg} onInteract={() => setTouched(true)}
-              format={(v) => `${Math.trunc(v)}`} width={96} />
-            <span aria-hidden="true" className="text-[30px] font-semibold w-4 text-center"
-              style={{ color: 'var(--kaio-wheel-selected)' }}>.</span>
-            <Wheel label="Decimal" values={decimals} index={decIdx} onIndex={pickDec} onInteract={() => setTouched(true)}
-              format={(v) => `${v}`} width={60} />
-            <span aria-hidden="true" className="pl-3 text-[24px] font-semibold w-14"
-              style={{ color: 'var(--kaio-wheel-selected)' }}>°C</span>
+            <Wheel label="Degrees" values={degrees} index={degIdx} onIndex={pickDeg} onInteract={()=>setTouched(true)} format={v=>`${Math.trunc(v)}`} width={96}/>
+            <span aria-hidden="true" className="text-[30px] font-semibold w-4 text-center" style={{color:'#104a70'}}>.</span>
+            <Wheel label="Decimal" values={decimals} index={decIdx} onIndex={pickDec} onInteract={()=>setTouched(true)} format={v=>`${v}`} width={60}/>
+            <span aria-hidden="true" className="pl-3 text-[24px] font-semibold w-14" style={{color:'#104a70'}}>°C</span>
           </div>
         </div>
-
-        <p aria-live="polite" className="text-center text-[14px] font-semibold"
-          style={{ color: !touched ? '#aeaeb2' : ok ? '#30d158' : '#ff453a' }}>
-          {!touched
-            ? '— °C · not set — spin to the reading you just took'
-            : `${value.toFixed(1)} °C · ${ok ? 'in safe range' : 'out of safe range'}`}
+        <p aria-live="polite" className="mock-safe" style={{color:!touched?'#4a6b7f':ok?'#248a3d':'#d92323'}}>
+          {!touched?'— °C · not set — spin to the reading':ok?`✓ SAFE · ${unit.minTemp}–${unit.maxTemp}°C`:`⚠ UNSAFE · ${value.toFixed(1)}°C`}
         </p>
-
-        {/* Grouped card like Repeat / Label / Sound in the screenshot */}
-        <div className="mx-4 mt-3 rounded-[20px] overflow-hidden" style={{ background: '#2c2c2e' }}>
-          {[
-            ['Fridge', unit.name],
-            ['Safe zone', `${unit.minTemp}–${unit.maxTemp} °C`],
-            ['Next fridge', 'Automatic'],
-          ].map(([k, v], i) => (
-            <div key={k} className="flex items-center justify-between min-h-[54px] px-4"
-              style={i > 0 ? { borderTop: '0.5px solid var(--kaio-sheet-hairline)', marginLeft: 16, paddingLeft: 0 } : undefined}>
-              <span className="text-[17px]">{k}</span>
-              <span className="text-[17px]" style={{ color: '#aeaeb2' }}>{v}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="px-4 pt-4">
-          <div className="flex items-center justify-center gap-3" aria-label="Fine adjust temperature">
-            <button type="button" aria-label="Decrease by 0.1 degrees" onClick={() => step(-1)}
-              className="w-12 h-12 rounded-full grid place-items-center focus-visible:outline-2 active:scale-95"
-              style={{ background: '#3a3a3c', color: '#fff' }}><Minus size={20} /></button>
-            <span className="text-[15px] font-medium min-w-[120px] text-center" style={{ color: '#aeaeb2' }}>
-              {touched ? 'Tap ✓ to save' : 'Spin the wheel first'}
-            </span>
-            <button type="button" aria-label="Increase by 0.1 degrees" onClick={() => step(1)}
-              className="w-12 h-12 rounded-full grid place-items-center focus-visible:outline-2 active:scale-95"
-              style={{ background: '#3a3a3c', color: '#fff' }}><Plus size={20} /></button>
-          </div>
-          {touched && !ok && <p className="text-center text-[13px] font-semibold mt-2.5" style={{ color: '#ff453a' }}>
-            Out of range — corrective action opens after saving.</p>}
-        </div>
       </div>
-      <style>{`
-        :root{--kaio-sheet-bg:#f2f2f7;--kaio-sheet-card:#fff;--kaio-sheet-chip:#e5e5ea;
-          --kaio-sheet-hairline:rgba(60,60,67,.18);--kaio-wheel-band:#e5e5ea;
-          --kaio-wheel-selected:#000;--kaio-wheel-dim:#8e8e93}
-        .dark{--kaio-sheet-bg:#1c1c1e;--kaio-sheet-card:#2c2c2e;--kaio-sheet-chip:#3a3a3c;
-          --kaio-sheet-hairline:rgba(84,84,88,.5);--kaio-wheel-band:#3a3a3c;
-          --kaio-wheel-selected:#fff;--kaio-wheel-dim:#98989f}
-        @keyframes kaioSheetIn{from{transform:translateY(36px);opacity:.4}to{transform:none;opacity:1}}
-        .kaio-sheet-in{animation:kaioSheetIn .34s cubic-bezier(.32,.72,.24,1)}
-        @media (prefers-reduced-motion: reduce){.kaio-sheet-in{animation:none}}`}</style>
+      {touched&&!ok&&<p className="text-center text-[13px] font-semibold mt-3" style={{color:'#d92323'}}>Out of range — corrective action opens after saving.</p>}
+      <div className="mock-stepbtns">
+        <button type="button" aria-label="Decrease 0.1 degrees" onClick={() => step(-1)} className="mock-stepbtn">−</button>
+        <button type="button" aria-label="Increase 0.1 degrees" onClick={() => step(1)} className="mock-stepbtn">+</button>
+      </div>
+      <button type="button" onClick={save} disabled={!touched} className="ocean-cta mock-btn disabled:opacity-40">
+        {touched?`Save ${value.toFixed(1)}° & Next →`:'Spin to set temperature'}</button>
+      <style>{`:root{--kaio-wheel-selected:#104a70;--kaio-wheel-dim:#4a6b7f}`}</style>
     </div>, document.body);
+}
+
+/** ONE temperature type everywhere: tap -> iPhone clock wheel sheet. */
+export function TempWheelButton({ label, value, min, max, onChange }: {
+  label: string; value: number | null; min: number; max: number;
+  onChange: (temp: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const unit = { id: label, name: label, minTemp: min, maxTemp: max } as Unit;
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog"
+        className="ocean-cta w-full min-h-[64px] flex items-center justify-between gap-3 px-5 text-left">
+        <span>
+          <span className="block text-[11px] font-extrabold uppercase tracking-[.14em]">{label}</span>
+          <span className="block text-[26px] leading-tight font-extrabold tabular-nums">
+            {value !== null && !isNaN(value) ? `${value.toFixed(1)} °C` : '— °C'}
+          </span>
+        </span>
+        <span aria-hidden="true" className="text-[13px] font-bold">Wheel ›</span>
+      </button>
+      {open && <TempAlarmSheet unit={unit} initial={value} onClose={() => setOpen(false)}
+        onSave={(v) => { setOpen(false); onChange(v); }} />}
+    </>
+  );
 }

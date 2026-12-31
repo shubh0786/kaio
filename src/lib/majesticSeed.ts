@@ -24,6 +24,24 @@ export const MAJESTIC_SEED = {
     'Anchor', 'Bidfood Auckland', 'Coca Cola', 'Coffee and Tea Lovers', 'DKSH',
     'Molly Woppy', 'Pandora', 'Reso', 'Service Foods', 'Sweet Moments', 'Van H', 'Vivace',
   ],
+  // Supplier certificate expiries exactly as extracted 30 Dec 2026.
+  // Bidfood Auckland / DKSH / Molly Woppy were already expired and
+  // Anchor expires 2026-12-31 — seeding them into the certificate store
+  // makes the existing Today/Verify expiry alerts fire for them.
+  supplierCertificates: [
+    { holder: 'Anchor', expiryDate: '2026-12-31' },
+    { holder: 'Bidfood Auckland', expiryDate: '2026-08-07' },
+    { holder: 'Coca Cola', expiryDate: '2027-10-30' },
+    { holder: 'Coffee and Tea Lovers', expiryDate: '2027-02-16' },
+    { holder: 'DKSH', expiryDate: '2026-11-27' },
+    { holder: 'Molly Woppy', expiryDate: '2026-11-06' },
+    { holder: 'Pandora', expiryDate: '2027-09-17' },
+    { holder: 'Reso', expiryDate: '2027-08-03' },
+    { holder: 'Service Foods', expiryDate: '2027-02-15' },
+    { holder: 'Sweet Moments', expiryDate: '2027-02-20' },
+    { holder: 'Van H', expiryDate: '2028-02-04' },
+    { holder: 'Vivace', expiryDate: '2028-11-05' },
+  ],
   fridges: ['Prep Fridge', 'Fridge', 'Storage Fridge', 'Milk Fridge', 'Drink Fridge'],
   freezers: ['Freezer', 'Storage Freezer', 'Freezer 2'],
 } as const;
@@ -33,6 +51,7 @@ export interface SeedResult {
   teamAdded: number;
   suppliersAdded: number;
   unitsAdded: number;
+  certificatesAdded: number;
 }
 
 interface Row { id: string; name: string; [k: string]: unknown }
@@ -44,7 +63,7 @@ export function majesticSeedImported(): boolean {
 }
 
 export function importMajesticSeed(): SeedResult {
-  const result: SeedResult = { venueSet: false, teamAdded: 0, suppliersAdded: 0, unitsAdded: 0 };
+  const result: SeedResult = { venueSet: false, teamAdded: 0, suppliersAdded: 0, unitsAdded: 0, certificatesAdded: 0 };
 
   if (!loadStr(STORAGE_KEYS.venueTitle)) {
     result.venueSet = saveStr(STORAGE_KEYS.venueTitle, MAJESTIC_SEED.venue);
@@ -85,6 +104,30 @@ export function importMajesticSeed(): SeedResult {
   ];
   if (newUnits.length && save(STORAGE_KEYS.tempUnits, [...(Array.isArray(units) ? units : []), ...newUnits])) {
     result.unitsAdded = newUnits.length;
+  }
+
+  // Supplier certificates -> the expiry store (expiry.ts), so expired /
+  // expiring-soon alerts show on Today and Verify. Additive: a holder
+  // who already has a supplier certificate is left untouched (a renewed
+  // date entered by hand must never be rolled back to the seed date).
+  const certs = load<Row[]>(STORAGE_KEYS.certificates, []);
+  const certRows = Array.isArray(certs) ? certs : [];
+  const certHolders = new Set(
+    certRows
+      .filter((c) => c?.category === 'supplier')
+      .map((c) => String(c?.holder ?? '').toLowerCase()),
+  );
+  const newCerts = MAJESTIC_SEED.supplierCertificates
+    .filter((c) => !certHolders.has(c.holder.toLowerCase()))
+    .map((c) => ({
+      id: `majestic-cert-${slug(c.holder)}`,
+      name: 'Supplier certificate',
+      category: 'supplier',
+      holder: c.holder,
+      expiryDate: c.expiryDate,
+    }));
+  if (newCerts.length && save(STORAGE_KEYS.certificates, [...certRows, ...newCerts])) {
+    result.certificatesAdded = newCerts.length;
   }
 
   saveStr('kaio-majestic-seed-v1', '1');

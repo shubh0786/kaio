@@ -13,7 +13,7 @@ import { hapticSelect } from '../lib/haptics';
  * experience, manager PIN opens the manager experience. No role picker,
  * no manager reference on this screen.
  */
-export default function PinLogin({ dark, onLogin }: {
+export default function PinLogin({ onLogin }: {
   dark: boolean;
   onLogin: (session: RoleSession) => void;
 }) {
@@ -70,39 +70,23 @@ export default function PinLogin({ dark, onLogin }: {
   }, [pin, busy]);
 
   return (
-    <main className="kaio-pinlogin" aria-label="Enter your PIN">
-      <div className="kaio-pinlogin-card">
-        <KaioLogo dark={dark} className="kaio-pinlogin-logo" />
-        <p className="kaio-pinlogin-venue">{venue}</p>
-        <h1 className="kaio-pinlogin-title">Enter your PIN</h1>
-        <div
-          key={shake}
-          className={`kaio-pinlogin-dots${shake ? ' is-shake' : ''}`}
-          role="status"
-          aria-label={`${pin.length} of 4 digits entered`}
-        >
-          {[0, 1, 2, 3].map((i) => (
-            <span key={i} className={i < pin.length ? 'is-filled' : ''} aria-hidden="true" />
-          ))}
-        </div>
-        <p className="kaio-pinlogin-error" role="alert">
-          {lockMs > 0 ? pinLockoutMessage(lockMs) : busy ? 'Checking…' : error || ' '}
-        </p>
-        <div className="kaio-pinlogin-pad" role="group" aria-label="PIN keypad">
-          {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
-            <button key={d} type="button" disabled={busy || lockMs > 0} onClick={() => press(d)}
-              aria-label={`Digit ${d}`}>{d}</button>
-          ))}
-          <span aria-hidden="true" />
-          <button type="button" disabled={busy || lockMs > 0} onClick={() => press('0')} aria-label="Digit 0">0</button>
-          <button type="button" disabled={busy || lockMs > 0 || pin.length === 0}
-            onClick={() => setPin((p) => p.slice(0, -1))}
-            aria-label="Delete last digit" className="kaio-pinlogin-del">
-            <Delete size={26} aria-hidden="true" />
-          </button>
-        </div>
-        <p className="kaio-pinlogin-foot">Your PIN signs your checks with your name.</p>
+    <main className="mock-screen kaio-pinlogin" aria-label="Enter your PIN">
+      <div className="mock-top"><KaioLogo dark={false} className="mock-logo" />
+        <div className="mock-date">{new Date().toLocaleDateString('en-NZ',{weekday:'long'}).toUpperCase()}<br/>{new Date().toLocaleDateString('en-NZ',{day:'numeric',month:'short'}).toUpperCase()}<br/>{venue.toUpperCase()}</div></div>
+      <h1 className="mock-h1">Who is<br/>recording?</h1>
+      <div className="mock-sub">Enter your PIN</div>
+      <div key={shake} className={`kaio-pinlogin-dots${shake?' is-shake':''}`} role="status" aria-label={`${pin.length} of 4 digits entered`}>
+        {[0,1,2,3].map(i=><span key={i} className={i<pin.length?'is-filled':''} aria-hidden="true"/>)}
       </div>
+      <p className="kaio-pinlogin-error" role="alert">{lockMs>0?pinLockoutMessage(lockMs):busy?'Checking…':error||' '}</p>
+      <div className="kaio-pinlogin-pad" role="group" aria-label="PIN keypad">
+        {['1','2','3','4','5','6','7','8','9'].map(d=>(
+          <button key={d} type="button" disabled={busy||lockMs>0} onClick={()=>press(d)} aria-label={`Digit ${d}`}>{d}</button>))}
+        <span aria-hidden="true"/>
+        <button type="button" disabled={busy||lockMs>0} onClick={()=>press('0')} aria-label="Digit 0">0</button>
+        <button type="button" disabled={busy||lockMs>0||pin.length===0} onClick={()=>setPin(x=>x.slice(0,-1))} aria-label="Delete last digit" className="kaio-pinlogin-del"><Delete size={26} aria-hidden="true"/></button>
+      </div>
+      <p className="mock-hint">Your PIN signs your checks with your name</p>
     </main>
   );
 }

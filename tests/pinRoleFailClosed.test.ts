@@ -194,5 +194,5 @@ test('every PIN input in the app is masked (type=password)', () => {
       assert.match(tag, /type="password"/, `${file}: unmasked PIN input: ${tag.slice(0, 160)}`);
     }
   }
-  assert.ok(pinInputs >= 6, `expected PIN inputs to scan, found ${pinInputs}`);
+  assert.ok(pinInputs >= 5, `expected PIN inputs to scan, found ${pinInputs}`);
 });

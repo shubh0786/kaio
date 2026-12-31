@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ListChecks, Thermometer, Sparkles, SprayCan } from 'lucide-react';
 
 /**
@@ -28,14 +28,27 @@ const RINGS = [
   { key: 'temps', label: 'Temperatures', icon: Thermometer, from: '#00c2e8', to: '#38bdf8', glow: 'rgba(0,194,232,.5)' },
 ] as const;
 
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
+function subscribeReducedMotion(onStoreChange: () => void): () => void {
+  const mq = window.matchMedia(REDUCED_MOTION_QUERY);
+  mq.addEventListener('change', onStoreChange);
+  return () => mq.removeEventListener('change', onStoreChange);
+}
+
+function reducedMotionSnapshot(): boolean {
+  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+}
+
 function useCountUp(target: number, run: boolean) {
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    reducedMotionSnapshot,
+    () => false,
+  );
   const [value, setValue] = useState(0);
   useEffect(() => {
-    if (!run) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setValue(target);
-      return;
-    }
+    if (!run || reducedMotion) return;
     let raf = 0;
     const start = performance.now();
     const tick = (now: number) => {
@@ -46,8 +59,9 @@ function useCountUp(target: number, run: boolean) {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [target, run]);
-  return value;
+  }, [target, run, reducedMotion]);
+  // Reduced motion: show the final value directly, no count-up.
+  return run && reducedMotion ? target : value;
 }
 
 export default function ActivityRings(p: RingsProps) {

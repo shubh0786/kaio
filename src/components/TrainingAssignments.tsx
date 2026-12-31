@@ -17,6 +17,7 @@ export interface AssignmentStaff { id: string; name: string }
 export interface AssignmentTrainingRecord {
   id: string; staffId: string; staffName: string; topic: string;
   employeeSigned: string; supervisorSigned: string; date: string; competent: boolean;
+  traineeSignature?: string; trainerSignature?: string;
 }
 
 const card = {
@@ -102,10 +103,10 @@ export default function TrainingAssignments({ staff, training, onTrainingChange,
     // person/topic. Either way it starts pending manager verification.
     const existing = training.find((t) => t.staffId === assignment.staffId && t.topic === assignment.topic);
     const record: AssignmentTrainingRecord = existing
-      ? { ...existing, date: today, competent: true, employeeSigned: existing.employeeSigned || name, supervisorSigned: '' }
+      ? { ...existing, date: today, competent: true, employeeSigned: existing.employeeSigned || name, traineeSignature: existing.traineeSignature || existing.employeeSigned || name, supervisorSigned: '', trainerSignature: '' }
       : {
           id: crypto.randomUUID(), staffId: assignment.staffId, staffName: name,
-          topic: assignment.topic, employeeSigned: name, supervisorSigned: '',
+          topic: assignment.topic, employeeSigned: name, traineeSignature: name, supervisorSigned: '', trainerSignature: '',
           date: today, competent: true,
         };
     onTrainingChange(existing
@@ -126,7 +127,7 @@ export default function TrainingAssignments({ staff, training, onTrainingChange,
   const verify = (assignment: TrainingAssignment) => {
     persistReviews(verifyTraining(reviews, assignment.trainingId, recorder, new Date().toISOString()));
     onTrainingChange(training.map((t) => (t.id === assignment.trainingId
-      ? { ...t, supervisorSigned: recorder } : t)));
+      ? { ...t, supervisorSigned: recorder, trainerSignature: recorder } : t)));
     appendAudit(signOff(), 'training', assignment.trainingId, 'complete',
       `Training verified by manager: ${assignment.topic} — ${staffName(assignment.staffId)}`);
     toast.success('Training verified');

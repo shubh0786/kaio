@@ -1,43 +1,221 @@
-/* Kaio v30 — approved mock kaio-pro.html (Shubh 31 Dec 2026): glass+neo, ocean, light */
-html[data-design="new"]:not(.dark){
+/* Kaio v32 — approved mock kaio-pro.html exactly: glass+neo light, ocean */
+html[data-design="new"]{
  --bg:#eef4f6;--bg-alt:#eef4f6;--bg-content:transparent;--bg-card:rgba(255,255,255,.45);
- --bg-sidebar:rgba(255,255,255,.45);--bg-input:rgba(255,255,255,.55);--bg-sheet:rgba(255,255,255,.92);--bg-bar:rgba(255,255,255,.45);
- --border:rgba(16,74,112,.14);--text:#104a70;--text-secondary:#104a70;--text-muted:#4a6b7f;--text-faint:#4a6b7f;
- --text-nav:#4a6b7f;--text-nav-active:#104a70;--navy:#104a70;--kaio-primary:#0aa6c2;--kaio-text:#104a70;
+ --bg-sidebar:rgba(255,255,255,.45);--bg-input:rgba(255,255,255,.55);--bg-sheet:rgba(255,255,255,.94);--bg-bar:rgba(255,255,255,.45);
+ --border:rgba(16,74,112,.14);--text:#0d2f47;--text-secondary:#104a70;--text-muted:#4a6b7f;--text-faint:#4a6b7f;
+ --text-nav:#4a6b7f;--text-nav-active:#104a70;--navy:#104a70;--navy-light:#0aa6c2;--navy-bright:#0aa6c2;
+ --kaio-primary:#0aa6c2;--kaio-primary-strong:#104a70;--kaio-primary-soft:rgba(53,196,216,.18);--kaio-primary-text:#104a70;--kaio-text:#104a70;
+ --mock-grad:rgba(255,255,255,.35);--mock-grad-soft:rgba(53,196,216,.18);
+ --fl-paper:#eef4f6;--fl-surface:rgba(255,255,255,.45);--fl-ink:#0d2f47;--fl-muted:#4a6b7f;
+ --fl-lime:#0aa6c2;--fl-on-lime:#104a70;--fl-lime-deep:#104a70;--fl-lime-mid:#35c4d8;--fl-lime-border:rgba(16,74,112,.25);
+ --fl-pale:rgba(53,196,216,.18);--fl-pale-soft:rgba(255,194,28,.18);--fl-border:rgba(16,74,112,.14);
+ --fl-pass-bg:rgba(63,174,42,.15);--fl-pass-text:#2c7a1e;--fl-fail-bg:#fee2e2;--fl-fail-text:#991b1b;
+ --fl-warn-bg:#fef3c7;--fl-warn-text:#92400e;--focus-ring:#0aa6c2;
  --shadow-card:8px 8px 18px rgba(16,74,112,.14),-8px -8px 18px rgba(255,255,255,.9),inset 0 1px 0 #fff;
+ --ring-pink:#0aa6c2;--ring-orange:#ffc21c;--ring-green:#3fae2a;--ring-lime:#78c83c;--ring-cyan:#35c4d8;--ring-blue:#104a70;
 }
-html[data-design="new"]:not(.dark) body{font-family:'IBM Plex Sans',system-ui,sans-serif!important;
- background:radial-gradient(420px 260px at 100% 0%,rgba(53,196,216,.35),transparent 60%),radial-gradient(380px 240px at 0% 100%,rgba(255,194,28,.28),transparent 60%),#eef4f6!important;color:#104a70}
-html[data-design="new"]:not(.dark) *{font-family:'IBM Plex Sans',system-ui,sans-serif!important}
-html[data-design="new"]:not(.dark) .kaio-shell-main,html[data-design="new"]:not(.dark) main{background:transparent!important}
-html[data-design="new"]:not(.dark) .mock-checklist,html[data-design="new"]:not(.dark) .mock-check-rows,
-html[data-design="new"]:not(.dark) .kaio-sidebar,html[data-design="new"]:not(.dark) .bottom-bar{
+html[data-design="new"] body{font-family:'IBM Plex Sans',system-ui,sans-serif!important;
+ background:radial-gradient(420px 260px at 100% 0%,rgba(53,196,216,.35),transparent 60%),radial-gradient(380px 240px at 0% 100%,rgba(255,194,28,.28),transparent 60%),#eef4f6!important;color:#0d2f47}
+html[data-design="new"] *{font-family:'IBM Plex Sans',system-ui,sans-serif!important}
+html[data-design="new"] .kaio-shell-main,html[data-design="new"] main{background:transparent!important}
+html[data-design="new"] h1{color:#104a70!important;font-size:30px!important;letter-spacing:-.02em;font-weight:800}
+html[data-design="new"] h2,html[data-design="new"] h3{color:#104a70!important}
+/* glass+neo surfaces everywhere */
+html[data-design="new"] .mock-card,html[data-design="new"] .card,
+html[data-design="new"] .mock-checklist,html[data-design="new"] .fl-card,
+html[data-design="new"] .kaio-sidebar,html[data-design="new"] .sheet{
  background:rgba(255,255,255,.45)!important;backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);
- border:1px solid rgba(255,255,255,.8)!important;border-radius:24px!important;
- box-shadow:8px 8px 18px rgba(16,74,112,.14),-8px -8px 18px rgba(255,255,255,.9),inset 0 1px 0 #fff!important}
-html[data-design="new"]:not(.dark) .bottom-bar{border-radius:26px!important;padding:8px!important}
-html[data-design="new"]:not(.dark) .bottom-bar-item>span{display:none!important}
-html[data-design="new"]:not(.dark) .bottom-bar-item{border-radius:18px!important;color:#4a6b7f!important}
-html[data-design="new"]:not(.dark) .bottom-bar-item[aria-current="page"]{background:rgba(255,255,255,.4)!important;color:#104a70!important;
+ border:1px solid rgba(16,74,112,.14)!important;border-radius:24px!important;
+ box-shadow:8px 8px 18px rgba(16,74,112,.14),-8px -8px 18px rgba(255,255,255,.9),inset 0 1px 0 #fff!important;color:#0d2f47}
+html[data-design="new"] input,html[data-design="new"] select,html[data-design="new"] textarea{
+ background:rgba(255,255,255,.55)!important;border:1px solid rgba(16,74,112,.18)!important;border-radius:14px!important;color:#0d2f47!important;
+ box-shadow:inset 3px 3px 7px rgba(16,74,112,.10),inset -3px -3px 7px #fff!important}
+/* transparent glass primary CTA — never blue/pink solid */
+html[data-design="new"] .kbtn-primary,html[data-design="new"] .btn-primary,
+html[data-design="new"] .today-start-btn,html[data-design="new"] .ocean-cta,
+html[data-design="new"] .fab{
+ background:rgba(255,255,255,.35)!important;color:#104a70!important;border:1.5px solid rgba(16,74,112,.35)!important;
+ backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);
+ box-shadow:6px 6px 14px rgba(16,74,112,.16),-6px -6px 14px #fff,inset 0 1px 0 #fff!important;border-radius:999px!important}
+html[data-design="new"] .kbtn-primary:active,html[data-design="new"] .ocean-cta:active{
+ box-shadow:inset 4px 4px 9px rgba(16,74,112,.18),inset -4px -4px 9px #fff!important;transform:scale(.98)}
+html[data-design="new"] .kbtn-secondary,html[data-design="new"] .mock-select-all{
+ background:rgba(255,255,255,.45)!important;color:#104a70!important;border:1px solid rgba(255,255,255,.9)!important;
+ box-shadow:4px 4px 10px rgba(16,74,112,.13),-4px -4px 10px #fff!important;backdrop-filter:blur(12px);border-radius:999px!important}
+html[data-design="new"] .mock-select-all:active{box-shadow:inset 3px 3px 8px rgba(16,74,112,.18),inset -3px -3px 8px #fff!important;transform:scale(.97)}
+/* header logo+date */
+html[data-design="new"] .kaio-topbar{background:rgba(255,255,255,.35)!important;backdrop-filter:blur(16px) saturate(1.5);border-bottom:1px solid rgba(255,255,255,.7)!important}
+html[data-design="new"] .kaio-logo-img{width:92px!important;height:auto!important;object-fit:contain}
+html[data-design="new"] .kaio-top-date{font-size:10px;letter-spacing:.18em;line-height:1.5;text-align:right;color:#104a70;font-weight:600}
+@media(max-width:430px){html[data-design="new"] .kaio-top-date{display:none}}
+/* bottom nav icons only floating glass */
+html[data-design="new"] .bottom-bar{position:fixed!important;left:18px!important;right:18px!important;bottom:20px!important;
+ background:rgba(255,255,255,.45)!important;backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);
+ border:1px solid rgba(16,74,112,.14)!important;border-radius:26px!important;padding:8px!important;
+ box-shadow:8px 8px 18px rgba(16,74,112,.14),-8px -8px 18px rgba(255,255,255,.9),inset 0 1px 0 #fff!important;z-index:70}
+html[data-design="new"] .bottom-bar .motion-tab-pill{display:none!important}
+html[data-design="new"] .bottom-bar-item{border-radius:18px!important;color:#4a6b7f!important;padding:12px 0!important;flex:1}
+html[data-design="new"] .bottom-bar-item[aria-current="page"]{background:rgba(255,255,255,.4)!important;color:#104a70!important;
  box-shadow:inset 4px 4px 9px rgba(16,74,112,.18),inset -4px -4px 9px #fff!important}
-html[data-design="new"]:not(.dark) .bottom-bar .bar-icon svg{width:28px;height:28px}
-html[data-design="new"]:not(.dark) .mock-select-all{background:rgba(255,255,255,.45)!important;color:#104a70!important;
- border:1px solid rgba(255,255,255,.9)!important;box-shadow:4px 4px 10px rgba(16,74,112,.13),-4px -4px 10px #fff!important;backdrop-filter:blur(12px)}
-html[data-design="new"]:not(.dark) .mock-check-row{border-radius:18px;transition:transform .25s cubic-bezier(.32,.72,0,1),background .3s}
-html[data-design="new"]:not(.dark) .mock-check-row.is-done{border:2px solid #3fae2a!important;background:rgba(255,255,255,.8)!important}
-html[data-design="new"]:not(.dark) .mock-check-row.is-flying{animation:kaioFly .76s cubic-bezier(.32,.72,0,1) forwards;overflow:hidden}
+html[data-design="new"] .bottom-bar .bar-icon svg{width:28px;height:28px}
+html[data-design="new"] .mock-staff-tabbar{display:none!important}
+html[data-design="new"] .content-area-mobile,html[data-design="new"] main{padding-bottom:120px}
+html[data-design="new"] .guided-footer{bottom:104px!important;background:transparent!important}
+@media(min-width:768px){html[data-design="new"] .guided-footer{bottom:0!important}
+ html[data-design="new"] main{padding-bottom:24px}}
+/* checks */
+html[data-design="new"] .mock-check-row{border-radius:18px!important;margin:4px;border:1px solid transparent!important;
+ transition:transform .25s cubic-bezier(.32,.72,0,1),background .3s;color:#0d2f47!important}
+html[data-design="new"] .mock-check-row.is-done{border:2px solid #3fae2a!important;background:rgba(255,255,255,.8)!important;
+ box-shadow:0 12px 28px rgba(63,174,42,.22)!important}
+html[data-design="new"] .mock-check-row.is-flying{animation:kaioFly .76s cubic-bezier(.32,.72,0,1) forwards;overflow:hidden}
 @keyframes kaioFly{0%{transform:translateX(0) scale(1);opacity:1;background:transparent}
  30%{transform:translateX(0) scale(.985);opacity:1;background:rgba(52,199,89,.30)}
  75%{transform:translateX(110%) scale(.96);opacity:0;background:rgba(52,199,89,.22)}
- 100%{transform:translateX(110%) scale(.96);opacity:0;height:0;min-height:0;padding-top:0;padding-bottom:0}}
-html[data-design="new"]:not(.dark) .kaio-logo-img{width:92px!important;height:auto!important;object-fit:contain}
+ 100%{transform:translateX(110%) scale(.96);opacity:0;height:0;min-height:0;padding-top:0;padding-bottom:0;margin:0}}
+html[data-design="new"] .completed-check,html[data-design="new"] .seal{
+ background:#fff!important;color:#3fae2a!important;border:2px solid #78c83c!important;box-shadow:0 8px 18px rgba(63,174,42,.25)!important}
+/* PIN */
+html[data-design="new"] .kaio-pinlogin{background:radial-gradient(420px 260px at 100% 0%,rgba(53,196,216,.35),transparent 60%),radial-gradient(380px 240px at 0% 100%,rgba(255,194,28,.28),transparent 60%),#eef4f6!important;color:#104a70}
+html[data-design="new"] .kaio-pinlogin-logo{width:92px!important;height:auto!important;margin:0 auto}
+html[data-design="new"] .kaio-pinlogin-title{color:#104a70;font-size:30px;font-weight:800}
+html[data-design="new"] .kaio-pinlogin-dots span{border-color:#104a70}
+html[data-design="new"] .kaio-pinlogin-dots span.is-filled{background:#0aa6c2;border-color:#0aa6c2}
+html[data-design="new"] .kaio-pinlogin-pad button{
+ background:rgba(255,255,255,.5)!important;color:#104a70!important;border:1px solid rgba(16,74,112,.14)!important;border-radius:18px!important;
+ box-shadow:5px 5px 12px rgba(16,74,112,.16),-5px -5px 12px #fff!important;backdrop-filter:blur(12px)}
+html[data-design="new"] .kaio-pinlogin-pad button:active{box-shadow:inset 4px 4px 9px rgba(16,74,112,.18),inset -4px -4px 9px #fff!important}
+/* tiles / sidebar */
+html[data-design="new"] .mock-nav-tile{box-shadow:4px 4px 10px rgba(16,74,112,.2),-4px -4px 10px #fff;border-radius:13px!important}
+html[data-design="new"] .mock-nav-tile[data-area="today"]{background:#0aa6c2!important}
+html[data-design="new"] .mock-nav-tile[data-area="records"]{background:#104a70!important}
+html[data-design="new"] .mock-nav-tile[data-area="verify"]{background:#ffc21c!important;color:#104a70!important}
+html[data-design="new"] .mock-nav-tile[data-area="settings"]{background:#35c4d8!important}
+html[data-design="new"] .motion-nav-item.is-active{background:rgba(255,255,255,.4)!important;color:#104a70!important;
+ box-shadow:inset 4px 4px 9px rgba(16,74,112,.18),inset -4px -4px 9px #fff!important;border-radius:18px!important}
 @media(min-width:768px) and (max-width:1279px){
- html[data-design="new"]:not(.dark) .kaio-sidebar{display:flex!important;width:84px!important}
- html[data-design="new"]:not(.dark) .kaio-sidebar .motion-nav-item>span:last-child,
- html[data-design="new"]:not(.dark) .kaio-sidebar .mock-search,html[data-design="new"]:not(.dark) .kaio-sidebar .kaio-role-chip,html[data-design="new"]:not(.dark) .kaio-sidebar .kaio-brand-label,html[data-design="new"]:not(.dark) .kaio-sidebar .kaio-logo-img{display:none!important}
- html[data-design="new"]:not(.dark) .kaio-shell-main{margin-left:84px!important}
+ html[data-design="new"] .kaio-sidebar{display:flex!important;width:84px!important}
+ html[data-design="new"] .kaio-sidebar .motion-nav-item>span:last-child,
+ html[data-design="new"] .kaio-sidebar .mock-search,html[data-design="new"] .kaio-sidebar .kaio-role-chip,
+ html[data-design="new"] .kaio-sidebar .kaio-brand-label,html[data-design="new"] .kaio-sidebar .kaio-logo-img{display:none!important}
+ html[data-design="new"] .kaio-shell-main{margin-left:84px!important}
 }
 @media(min-width:1280px){
- html[data-design="new"]:not(.dark) .kaio-sidebar{width:260px!important}
- html[data-design="new"]:not(.dark) .kaio-shell-main{margin-left:260px!important}
+ html[data-design="new"] .kaio-sidebar{width:260px!important}
+ html[data-design="new"] .kaio-shell-main{margin-left:260px!important}
+}
+/* v32 mock layout structure */
+html[data-design="new"] .mock-screen{padding:18px 22px 120px;color:#0d2f47;
+ background:radial-gradient(420px 260px at 100% 0%,rgba(53,196,216,.35),transparent 60%),radial-gradient(380px 240px at 0% 100%,rgba(255,194,28,.28),transparent 60%),#eef4f6}
+html[data-design="new"] .mock-top{display:flex;justify-content:space-between;align-items:center}
+html[data-design="new"] .mock-logo{width:92px!important;height:auto}
+html[data-design="new"] .mock-date{text-align:right;font-size:11px;letter-spacing:.22em;line-height:1.7;color:#104a70}
+html[data-design="new"] .mock-h1{font-size:30px!important;font-weight:800;letter-spacing:-.02em;line-height:1.08;margin:26px 0 6px;color:#104a70!important}
+html[data-design="new"] .mock-sub{font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.75;font-weight:700;color:#104a70}
+html[data-design="new"] .mock-big{font-size:44px;font-weight:800;letter-spacing:-.03em;line-height:1;color:#104a70}
+html[data-design="new"] .mock-rule{height:1.5px;background:#104a70;margin:18px 0;opacity:.7}
+html[data-design="new"] .mock-glass{background:rgba(255,255,255,.45)!important;backdrop-filter:blur(16px) saturate(1.5);
+ border:1px solid rgba(16,74,112,.14)!important;border-radius:24px!important;
+ box-shadow:8px 8px 18px rgba(16,74,112,.14),-8px -8px 18px rgba(255,255,255,.9),inset 0 1px 0 #fff!important}
+html[data-design="new"] .mock-index{margin-top:18px;padding:6px}
+html[data-design="new"] .mock-irow{display:flex;align-items:center;gap:14px;padding:17px 16px;width:100%;text-align:left;font-size:17px;font-weight:600;color:#0d2f47}
+html[data-design="new"] .mock-irow+.mock-irow{border-top:1px solid rgba(16,74,112,.1)}
+html[data-design="new"] .mock-tile{width:40px;height:40px;border-radius:13px;display:flex;align-items:center;justify-content:center;color:#fff;flex:none;box-shadow:4px 4px 10px rgba(16,74,112,.2),-4px -4px 10px #fff}
+html[data-design="new"] .mock-meta{margin-left:auto;font-size:13px;opacity:.65}
+html[data-design="new"] .mock-head{display:flex;align-items:center;justify-content:space-between;margin:18px 2px 10px}
+html[data-design="new"] .mock-head b{font-size:17px;color:#104a70}
+html[data-design="new"] .mock-complete{color:#16a34a;font-weight:800;font-size:13px}
+html[data-design="new"] .mock-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;margin-top:12px}
+html[data-design="new"] .mock-day{aspect-ratio:1;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:13px;background:rgba(255,255,255,.45);border:1px solid rgba(255,255,255,.7)}
+html[data-design="new"] .mock-day.bad{background:#d92323;color:#fff;font-weight:700}
+html[data-design="new"] .mock-day.today{outline:2px solid #0aa6c2}
+html[data-design="new"] .mock-btn{display:block;width:100%;text-align:center;padding:17px;font-size:16px;font-weight:700;margin-top:20px}
+html[data-design="new"] .mock-stamp{width:34px;height:34px;border-radius:50%}
+html[data-design="new"] .mock-x,html[data-design="new"] .mock-avatar{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;
+ background:rgba(255,255,255,.45);border:1px solid rgba(16,74,112,.14);color:#104a70;box-shadow:4px 4px 10px rgba(16,74,112,.13),-4px -4px 10px #fff;font-weight:800}
+html[data-design="new"] .mock-pillbg{position:absolute;left:10px;right:10px;border-radius:16px;background:rgba(255,255,255,.65);border:1px solid rgba(255,255,255,.9);pointer-events:none}
+html[data-design="new"] .mock-safe{text-align:center;font-size:14px;font-weight:700;min-height:22px;letter-spacing:.06em}
+html[data-design="new"] .mock-switchrow{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;font-size:16px;color:#0d2f47}
+html[data-design="new"] .mock-switchrow input{width:56px;height:34px;flex:none;box-shadow:none!important}
+html[data-design="new"] .mock-hint{text-align:center;font-size:12px;letter-spacing:.14em;opacity:.55;margin-top:16px;text-transform:uppercase}
+html[data-design="new"] .kaio-pinlogin{display:block;min-height:100dvh}
+html[data-design="new"] .kaio-pinlogin-dots{display:flex;gap:16px;justify-content:center;margin:22px 0}
+html[data-design="new"] .kaio-pinlogin-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:270px;margin:0 auto}
+html[data-design="new"] .kaio-pinlogin-pad button{height:70px;font-size:27px;font-weight:300}
+@media(max-width:767px){html[data-design="new"] .kaio-topbar{display:block!important}}
+html[data-design="new"] .guided-footer button{background:rgba(255,255,255,.35)!important;color:#104a70!important;
+ border:1.5px solid rgba(16,74,112,.35)!important;backdrop-filter:blur(14px);
+ box-shadow:6px 6px 14px rgba(16,74,112,.16),-6px -6px 14px #fff,inset 0 1px 0 #fff!important}
+html[data-design="new"] .mock-head .mock-select-all{flex:none;padding:8px 14px!important;min-height:44px!important;font-size:13px!important}
+html[data-design="new"] .mock-check-row{border:none!important;box-shadow:none!important;background:transparent!important}
+html[data-design="new"] .mock-check-row.is-done{border:2px solid #3fae2a!important;background:rgba(255,255,255,.8)!important}
+html[data-design="new"] .mock-screen.fixed{background:radial-gradient(420px 260px at 100% 0%,rgba(53,196,216,.35),transparent 60%),radial-gradient(380px 240px at 0% 100%,rgba(255,194,28,.28),transparent 60%),#eef4f6!important;z-index:90}
+html[data-design="new"] .mock-top{width:100%}
+html[data-design="new"] .kaio-pinlogin{max-width:520px;margin:0 auto;width:100%}
+
+/* v33 hidden wheel switch zones + PIN force-light */
+.mock-wheelzone{position:absolute;left:0;right:0;height:72px;z-index:5;opacity:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.mock-wheelzone.top{top:0}.mock-wheelzone.bottom{bottom:0}
+html[data-design="new"] .kaio-pinlogin{background:radial-gradient(420px 260px at 100% 0%,rgba(53,196,216,.35),transparent 60%),radial-gradient(380px 240px at 0% 100%,rgba(255,194,28,.28),transparent 60%),#eef4f6!important;color:#104a70!important}
+html[data-design="new"] .mock-logo{width:92px!important;height:auto!important}
+
+/* v34 collapsed done bar (mock): white inside, green outline */
+html[data-design="new"] .mock-done-bar{background:rgba(255,255,255,.85)!important;border:2px solid #3fae2a!important;border-radius:20px!important;
+ box-shadow:0 10px 24px rgba(63,174,42,.18),inset 0 1px 0 #fff!important;cursor:pointer}
+html[data-design="new"] .mock-done-bar:active{transform:scale(.99)}
+/* v34 unnecessary: theme toggle (light only), guided sticky footer overlap */
+html[data-design="new"] .kaio-topbar button[aria-label*="mode"]{display:none!important}
+
+/* v34 ONE design system every screen */
+html[data-design="new"] .mock-head{display:flex!important;align-items:center;justify-content:space-between;gap:12px}
+html[data-design="new"] .mock-head b{flex:1;min-width:0}
+html[data-design="new"] .mock-head .mock-select-all{width:auto!important;flex:none!important;padding:8px 16px!important;min-height:44px!important}
+html[data-design="new"] .mock-check-row>span:nth-child(2){display:block!important;flex:1;min-width:0}
+html[data-design="new"] main h1{font-size:30px!important;font-weight:800!important;letter-spacing:-.02em;color:#104a70!important;margin:18px 0 6px}
+html[data-design="new"] main h2{font-size:20px!important;font-weight:800!important;color:#104a70!important}
+html[data-design="new"] main .card,html[data-design="new"] main [class*="rounded-2xl"],html[data-design="new"] main [class*="rounded-3xl"]{border-radius:20px!important}
+html[data-design="new"] main button{font-family:'IBM Plex Sans',system-ui,sans-serif!important}
+html[data-design="new"] .kaio-topbar{height:64px}
+html[data-design="new"] .content-area-mobile{padding-left:16px;padding-right:16px}
+/* v34 unify: no solid blue/lime/pink leftovers anywhere */
+html[data-design="new"] main button[style*="background: rgb(0, 122, 255)"],html[data-design="new"] main .bg-blue-600,html[data-design="new"] main .bg-teal-600{background:rgba(255,255,255,.4)!important;color:#104a70!important;border:1.5px solid rgba(16,74,112,.35)!important}
+html[data-design="new"] .fab{display:none!important}
+html[data-design="new"] input[type="checkbox"]{accent-color:#3fae2a}
+html[data-design="new"] main img{border-radius:20px}
+.bl{background:radial-gradient(420px 260px at 100% 0%,rgba(53,196,216,.35),transparent 60%),radial-gradient(380px 240px at 0% 100%,rgba(255,194,28,.28),transparent 60%),#eef4f6!important;color:#0d2f47!important;font-family:'IBM Plex Sans',system-ui,sans-serif!important}
+.bl *{font-family:'IBM Plex Sans',system-ui,sans-serif!important}
+.bl h1,.bl h2,.bl h3{color:#104a70!important}
+.bl .bl-btn{background:rgba(255,255,255,.4)!important;color:#104a70!important;border:1.5px solid rgba(16,74,112,.35)!important;backdrop-filter:blur(14px);box-shadow:6px 6px 14px rgba(16,74,112,.16),-6px -6px 14px #fff!important;border-radius:999px!important}
+.bl .bl-eyebrow{background:#104a70!important;color:#fff!important}
+.bl .kaio-grad-word{color:#0aa6c2!important;background:none!important;-webkit-text-fill-color:#0aa6c2!important}
+.bl .bl-icon{display:none!important}
+
+.mock-stepbtns{display:none}
+@media(min-width:768px){.mock-stepbtns{display:flex;gap:16px;justify-content:center;margin-top:16px}
+.mock-stepbtn{width:64px;height:64px;border-radius:50%;font-size:32px;font-weight:700;color:#104a70;background:rgba(255,255,255,.45);border:1px solid rgba(16,74,112,.2);box-shadow:6px 6px 14px rgba(16,74,112,.16),-6px -6px 14px #fff;cursor:pointer}
+.mock-stepbtn:active{box-shadow:inset 4px 4px 9px rgba(16,74,112,.18),inset -4px -4px 9px #fff;transform:scale(.97)}}
+@media(min-width:768px){html[data-design="new"] main{max-width:980px;margin:0 auto;width:100%}}
+@media(min-width:1280px){html[data-design="new"] main{max-width:1100px}}
+
+/* v35 device fixes: force light, no clipping on small phones */
+html[data-design="new"]{color-scheme:light}
+html[data-design="new"] body,html[data-design="new"] #root{max-width:100vw;overflow-x:clip}
+html[data-design="new"] *,html[data-design="new"] *::before,html[data-design="new"] *::after{box-sizing:border-box}
+html[data-design="new"] img,html[data-design="new"] video,html[data-design="new"] svg{max-width:100%}
+html[data-design="new"] .mock-screen{width:100%;max-width:560px;margin:0 auto;padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:max(18px,env(safe-area-inset-right,0px));padding-top:max(18px,env(safe-area-inset-top,0px))}
+html[data-design="new"] .mock-top{gap:12px;min-width:0}
+html[data-design="new"] .mock-logo{flex:none}
+html[data-design="new"] .mock-date{min-width:0;overflow-wrap:anywhere}
+html[data-design="new"] .kaio-pinlogin-pad{width:min(270px,100%)}
+html[data-design="new"] .kaio-pinlogin-pad button{min-width:0}
+html[data-design="new"] .mock-h1,html[data-design="new"] main h1{overflow-wrap:break-word}
+html[data-design="new"] .bottom-bar{left:max(18px,env(safe-area-inset-left,0px))!important;right:max(18px,env(safe-area-inset-right,0px))!important;bottom:max(20px,env(safe-area-inset-bottom,0px))!important}
+html[data-design="new"] .content-area-mobile{max-width:100vw;overflow-x:clip}
+.bl{max-width:100vw;overflow-x:clip;color-scheme:light}
+@media(max-width:360px){
+ html[data-design="new"] .mock-screen{padding-left:14px;padding-right:14px}
+ html[data-design="new"] .mock-logo{width:76px!important}
+ html[data-design="new"] .mock-date{font-size:9px;letter-spacing:.14em}
+ html[data-design="new"] .mock-h1{font-size:26px!important}
+ html[data-design="new"] .kaio-pinlogin-pad button{height:62px;font-size:24px}
 }
