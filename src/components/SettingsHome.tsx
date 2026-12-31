@@ -110,7 +110,7 @@ export default function SettingsHome({
         <h2 className="text-[13px] font-semibold uppercase tracking-wide px-1 mb-2" style={{ color: FL.muted }}>Venue</h2>
         <div className="mock-card overflow-hidden">
           {[
-            { icon: Store, label: venue || 'Majestic Whangaparāoa', sub: '', colour: '#007aff', target: 'settings-venue' },
+            { icon: Store, label: venue || 'Majestic Whangaparāoa', sub: '', colour: '#0aa6c2', target: 'settings-venue' },
             { icon: Users, label: 'Team & PINs', sub: '', colour: '#34c759', target: 'settings-pins' },
             { icon: ListChecks, label: 'Tasks & schedules', sub: '', colour: '#ff9500', target: 'settings-closed' },
           ].map((r, i) => (
@@ -126,12 +126,12 @@ export default function SettingsHome({
         <h2 className="text-[13px] font-semibold uppercase tracking-wide px-1 mb-2" style={{ color: FL.muted }}>Records</h2>
         <div className="mock-card overflow-hidden">
           <button type="button" onClick={onVerifier ?? onBackup} className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] text-left">
-            <span className="grid shrink-0 place-items-center" style={{ width: 30, height: 30, borderRadius: 8, background: '#af52de', color: '#fff' }}><ShieldCheck size={17} /></span>
+            <span className="grid shrink-0 place-items-center" style={{ width: 30, height: 30, borderRadius: 8, background: '#104a70', color: '#fff' }}><ShieldCheck size={17} /></span>
             <span className="flex-1 text-[16px] font-medium" style={{ color: FL.ink }}>Verifier pack</span>
             <ChevronRight size={16} style={{ color: FL.muted }} />
           </button>
           <button type="button" onClick={onBackup} className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] text-left" style={{ borderTop: `0.5px solid ${FL.border}` }}>
-            <span className="grid shrink-0 place-items-center" style={{ width: 30, height: 30, borderRadius: 8, background: '#32ade6', color: '#fff' }}><CloudUpload size={17} /></span>
+            <span className="grid shrink-0 place-items-center" style={{ width: 30, height: 30, borderRadius: 8, background: '#35c4d8', color: '#fff' }}><CloudUpload size={17} /></span>
             <span className="flex-1 text-[16px] font-medium" style={{ color: FL.ink }}>Backup &amp; sync</span>
             <span className="text-[15px]" style={{ color: FL.muted }}>{loadStr(STORAGE_KEYS.lastBackupAt) ? 'Backed up' : 'Not yet'}</span>
             <ChevronRight size={16} style={{ color: FL.muted }} />

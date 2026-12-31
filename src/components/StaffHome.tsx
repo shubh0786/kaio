@@ -75,7 +75,7 @@ export default function StaffHome({
 
   const first = cards[0];
   const dueRows = cards; // ALL due groups (v24 P0: no hidden groups)
-  const tile = ['#007aff','#32ade6','#34c759','#ff9500','#af52de'];
+  const tile = ['#0aa6c2','#35c4d8','#34c759','#ff9500','#104a70'];
   return (
     <div className="mock-staff w-full min-w-0 max-w-3xl mx-auto px-4 sm:px-6 pt-2 pb-36">
       <p className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: FL.muted }}>
@@ -104,8 +104,8 @@ export default function StaffHome({
           <h2 className="text-[19px] font-bold mt-1" style={{ color: FL.ink }}>{first.label}</h2>
           {d && <span className="mock-pill-due mt-2">{d.overdue ? d.text : `Due ${g?.dueTime ?? ''} · ${d.text}`}</span>}
           <button type="button" onClick={() => onGroup(first.id)} aria-label={`Start ${first.label}`}
-            className="mt-3.5 w-full min-h-[50px] rounded-full text-[17px] font-semibold text-white focus-visible:outline-2"
-            style={{ background: '#007aff' }}>
+            className="ocean-cta mt-3.5 w-full min-h-[50px] rounded-full text-[17px] font-semibold focus-visible:outline-2"
+             >
             Start · {first.due} {first.due === 1 ? 'check' : 'checks'}
           </button>
         </section> ); })()}

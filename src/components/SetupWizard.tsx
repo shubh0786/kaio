@@ -12,6 +12,8 @@ import {
 } from '../lib/setupConfig';
 import type { Unit } from '../temp-log/types';
 import { Stepper } from './ui/Stepper';
+import { enterDemoMode } from '../lib/demoMode';
+import { expireAllPendingDeletes } from '../lib/undoDelete';
 import { Card } from './ui/Card';
 import { Button } from './ui/Button';
 import { InputField, SelectField } from './ui/InputField';
@@ -105,6 +107,17 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
       return;
     }
     onComplete();
+  };
+
+  const tryDemo = () => {
+    try {
+      expireAllPendingDeletes();
+      enterDemoMode();
+      window.location.hash = '#/app/guided';
+      window.location.reload();
+    } catch {
+      setFinishError('Demo could not be started. Nothing was changed — finish setup or skip instead.');
+    }
   };
 
   const skip = () => {
@@ -266,6 +279,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
         <div className="flex gap-2 mt-5 min-w-0">
           {step > 0 && <Button variant="secondary" className="shrink-0" onClick={() => setStep((s) => s - 1)}>Back</Button>}
           {step === 0 && <Button variant="secondary" className="shrink-0" onClick={skip}>Skip setup</Button>}
+          {step === 0 && <Button variant="secondary" className="shrink-0" onClick={tryDemo}>Try demo</Button>}
           {step < STEPS.length - 1 ? (
             <Button block className="flex-1 min-w-0" onClick={() => setStep((s) => s + 1)} disabled={!canNext()}>Continue</Button>
           ) : (

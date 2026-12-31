@@ -126,7 +126,6 @@ export default function TodayHome({
   onBackup: () => void;
   onStaffMode?: () => void;
 }) {
-  const [range, setRange] = useState<'today'|'week'>('today');
   const isNew = useNewDesign();
   const now = new Date();
   const today = format(now, 'yyyy-MM-dd');
@@ -184,19 +183,6 @@ export default function TodayHome({
     };
   });
   const tempsDone = fridgeTemps.filter(f=>f.temp!==null).length;
-  const tempsPct = fridgeTemps.length? Math.round(tempsDone/fridgeTemps.length*100):0;
-  const cleaningTasks = tasks.filter((t) => t.id.startsWith('cleaning'));
-  const cleaningDone = cleaningTasks.filter((t) => t.status === 'completed').length;
-  const cleaningPct = cleaningTasks.length ? Math.round(cleaningDone / cleaningTasks.length * 100) : 100;
-  const cleaningLog = load<{ date: string }[]>(STORAGE_KEYS.cleaningLog, []);
-  const weekDays = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(now); d.setDate(d.getDate() - (6 - i));
-    const key = format(d, 'yyyy-MM-dd');
-    const count = fridgeRecords.filter((r) => r.date === key).length
-      + cleaningLog.filter((r) => r.date === key).length;
-    return { label: 'SMTWTFS'[d.getDay()], count, isToday: i === 6 };
-  });
-  const weekMax = Math.max(1, ...weekDays.map((d) => d.count));
   /* Due-check cards (new design): attention first, completed last. */
   const statusRank = { overdue: 0, needs_action: 1, due: 2, completed: 3 } as const;
   const flDueTasks = [...tasks]
@@ -365,156 +351,42 @@ export default function TodayHome({
       background: kind === 'pass' ? FL.pale : kind === 'fail' ? FL.failBg : FL.warnBg,
       color: kind === 'pass' ? FL.deep : kind === 'fail' ? FL.failText : FL.warnText,
     });
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth()+1, 0).getDate();
     return (
-      <div
-        className="w-full min-w-0 max-w-[1180px] mx-auto px-4 md:px-6 pt-5 md:pt-7 pb-6"
-        style={{ color: FL.ink }}
-      >
-        {/* ---- H1 + greeting/date, bell + avatar right ---- */}
-        <div className="flex items-start justify-between gap-3 min-w-0">
-          <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-semibold uppercase tracking-wide" style={{color:FL.muted}}>Manager</p><h1 className="text-[34px] md:text-[40px] font-bold tracking-tight leading-none mt-0.5">Dashboard</h1>
-            <p className="text-[15px] mt-2 leading-snug break-words" style={{ color: FL.muted }}>
-              Kia ora{recorder ? `, ${recorder}` : ''} — here&rsquo;s your cafe at a glance.
-            </p>
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm mt-2 min-w-0">
-              <span className="flex items-center gap-1 min-w-0" style={{ color: FL.muted }}>
-                <MapPin size={15} style={{ color: FL.deep }} className="shrink-0" />
-                <span className="truncate">{venue || 'Your venue — add its name in Settings'}</span>
-              </span>
-              <span className="fl-pill-pass" style={pill(closedToday ? 'fail' : 'pass')}>
-                <span className="w-1.5 h-1.5 rounded-full" style={{ background: closedToday ? '#dc2626' : FL.deep }} />
-                {closedToday ? 'Closed today' : `Open • ${shiftLabel}`}
-              </span>
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0 pt-1">
-            <span className="hidden min-[480px]:flex flex-col items-center justify-center text-center px-3.5 py-1.5 rounded-2xl leading-tight"
-              style={{ background: FL.white, border: `1px solid ${FL.border}` }}
-              aria-label={format(now, 'EEEE d MMMM yyyy')}>
-              <span className="text-[11px] font-bold" style={{ color: FL.muted }}>Today</span>
-              <span className="text-[13px] font-bold whitespace-nowrap">{format(now, 'EEE d MMM')}</span>
-            </span>
-            <button
-              type="button"
-              onClick={onChecks}
-              aria-label={bellCount > 0 ? `${bellCount} alerts — view checks` : 'No alerts — view checks'}
-              className="relative w-11 h-11 rounded-full flex items-center justify-center focus-visible:outline-2 focus-visible:outline-[#171717]"
-              style={{ background: FL.white, border: `1px solid ${FL.border}`, color: FL.ink }}
-            >
-              <Bell size={19} />
-              {bellCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center text-white"
-                  style={{ background: '#dc2626' }}>
-                  {bellCount}
-                </span>
-              )}
-            </button>
-            <span
-              aria-hidden="true"
-              className="w-11 h-11 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0"
-              style={{ background: FL.lime, color: FL.onLime }}
-            >
-              {initials(recorder || venue || 'Kaio')}
-            </span>
+      <div className="mock-screen w-full min-w-0 max-w-[1180px] mx-auto" style={{color:FL.ink}}>
+        <h1 className="mock-h1">Manager</h1>
+        <div className="mock-sub">{recorder||venue||'Manager'} · exceptions only</div>
+        <div className="mock-glass" style={{padding:20,marginTop:20}}>
+          <div className="mock-sub">Safety score</div>
+          <div className="mock-big">{verifier.score}<span style={{color:verifier.score>=90?'#3fae2a':'#d92323'}}>%</span></div>
+          <div className="mock-rule"/>
+          <div style={{fontSize:15,lineHeight:1.9}}>
+            <div>● {c.overdue} missed checks</div>
+            <div>● {expiry.length?`${expiry[0].cert.name??'Certificate'} expires soon`:'No certificate alerts'}</div>
+            <div>● {critical} critical to follow up · {remaining} due now</div>
           </div>
         </div>
-
-        {/* Mock board: search + Today/Week segmented */}
-        <div className="mt-4"><SearchBox onHit={(h) => (h.id === 'chiller-grid' ? onChillerGrid() : onOpen(h.id))} /></div>
-        <div className="mock-segmented mt-3" role="tablist" aria-label="Dashboard range">
-          <button type="button" role="tab" aria-selected={range==="today"} className={range==="today"?"is-active":""} onClick={()=>setRange("today")}>Today</button>
-          <button type="button" role="tab" aria-selected={range==="week"} className={range==="week"?"is-active":""} onClick={()=>{setRange("week");document.getElementById("kaio-week")?.scrollIntoView({behavior:"smooth"});}}>Week</button>
+        <div className="mock-glass mock-index">
+          <button type="button" className="mock-irow" onClick={onChecks}>
+            <span className="mock-tile" style={{background:'#0aa6c2'}}><ListChecks size={22}/></span>
+            <span>Checks</span><span className="mock-meta">{c.completed}/{c.total} done ›</span></button>
+          <button type="button" className="mock-irow" onClick={onChillerGrid}>
+            <span className="mock-tile" style={{background:'#104a70'}}><Thermometer size={22}/></span>
+            <span>Temperatures</span><span className="mock-meta">{tempsDone}/{fridgeTemps.length} recorded ›</span></button>
+          <button type="button" className="mock-irow" onClick={()=>onOpen('suppliers')}>
+            <span className="mock-tile" style={{background:'#ffc21c',color:'#104a70'}}><Truck size={22}/></span>
+            <span>Delivery</span><span className="mock-meta">Record ›</span></button>
+          <button type="button" className="mock-irow" onClick={()=>onOpen('admin')}>
+            <span className="mock-tile" style={{background:'#35c4d8'}}><ShieldCheck size={22}/></span>
+            <span>Settings</span><span className="mock-meta">Team · Tasks ›</span></button>
         </div>
-        {/* ---- Today's progress: native iOS grouped list (no rings) ---- */}
-        <section aria-label="Today's progress" className="mt-5">
-          <h2 className="text-[13px] font-semibold uppercase tracking-wide px-1 mb-2" style={{ color: FL.muted }}>
-            Today&rsquo;s progress
-          </h2>
-          <div className="fl-card overflow-hidden" style={flCard}>
-            {[
-              { icon: ListChecks, label: 'Checks', detail: closedToday ? 'Paused — closed today' : `${c.completed} of ${c.total} done`, pct: closedToday ? 100 : c.pct, colour: '#ff2d55' },
-              { icon: Thermometer, label: 'Temperatures', detail: fridgeTemps.length ? `${tempsDone} of ${fridgeTemps.length} recorded` : 'No fridges set up yet', pct: tempsPct, colour: '#007aff' },
-              { icon: Check, label: 'Cleaning', detail: cleaningTasks.length ? `${cleaningDone} of ${cleaningTasks.length} done` : 'Nothing due', pct: cleaningPct, colour: '#34c759' },
-            ].map((row, i) => (
-              <div key={row.label} className="flex items-center gap-3 px-4 py-3 min-h-[52px]"
-                style={i > 0 ? { borderTop: `0.5px solid ${FL.border}` } : undefined}>
-                <span className="grid shrink-0 place-items-center" aria-hidden="true"
-                  style={{ width: 30, height: 30, borderRadius: 8, background: row.colour, color: '#fff' }}>
-                  <row.icon size={17} strokeWidth={2.2} />
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[16px] font-semibold leading-tight">{row.label}</span>
-                  <span className="block text-[13px] leading-snug" style={{ color: FL.muted }}>{row.detail}</span>
-                </span>
-                <span className="text-[16px] font-semibold tabular-nums shrink-0" style={{ color: FL.muted }}>
-                  {row.pct}%
-                </span>
-              </div>
-            ))}
-            {(c.overdue > 0 || critical > 0) && !closedToday && (
-              <p className="px-4 py-3 text-[14px] font-semibold" role="alert"
-                style={{ borderTop: `0.5px solid ${FL.border}`, color: '#ff3b30' }}>
-                {c.overdue > 0 ? `${c.overdue} overdue` : ''}{c.overdue > 0 && critical > 0 ? ' · ' : ''}{critical > 0 ? `${critical} critical to follow up` : ''}
-              </p>
-            )}
-          </div>
-          <p className="text-[13px] px-1 mt-2" style={{ color: FL.muted }}>{remainingText}</p>
-        </section>
-        <section aria-label="Needs attention" className="mt-5">
-          <h2 className="text-[13px] font-semibold uppercase tracking-wide px-1 mb-2" style={{ color: FL.muted }}>Needs attention</h2>
-          <div className="fl-card overflow-hidden" style={flCard}>
-            <button type="button" onClick={onChecks} className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] text-left">
-              <span className="grid shrink-0 place-items-center" style={{width:30,height:30,borderRadius:8,background:'#ff9500',color:'#fff'}}><Bell size={17}/></span>
-              <span className="flex-1 min-w-0"><span className="block text-[16px] font-semibold">{c.overdue} missed checks</span>
-              <span className="block text-[13px]" style={{color:FL.muted}}>Manager only to complete</span></span>
-              {c.overdue>0 && <span className="mock-pill-late">Late</span>}<ChevronRight size={16} style={{color:FL.muted}}/>
-            </button>
-            <button type="button" onClick={() => onOpen('admin')} className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] text-left" style={{borderTop:`0.5px solid ${FL.border}`}}>
-              <span className="grid shrink-0 place-items-center" style={{width:30,height:30,borderRadius:8,background:'#af52de',color:'#fff'}}><ShieldCheck size={17}/></span>
-              <span className="flex-1 min-w-0"><span className="block text-[16px] font-semibold">Verifier pack</span>
-              <span className="block text-[13px]" style={{color:FL.muted}}>{verifier.score >= 90 ? 'Ready to share' : 'Not ready yet'} · {verifier.score}/100</span></span>
-              <ChevronRight size={16} style={{color:FL.muted}}/>
-            </button>
-          </div>
-        </section>
-
-        {/* Stat cards + weekly bars, Apple system colours */}
-        <section aria-label="Today at a glance" className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
-          {[
-            { label: 'Due now', value: remaining, sub: 'checks to do', grad: '#ff9500' },
-            { label: 'Done today', value: c.completed, sub: `of ${c.total} checks`, grad: '#34c759' },
-            { label: 'Overdue', value: c.overdue, sub: c.overdue ? 'needs attention' : 'all on time', grad: '#ff3b30' },
-            { label: 'Verifier pack', value: verifier.score, sub: verifier.score >= 90 ? 'ready / 100' : `${verifier.label} / 100`, grad: '#007aff' },
-          ].map((card) => (
-            <div key={card.label} className="fl-card p-4" style={flCard}>
-              <span className="block h-1.5 w-10 rounded-full" style={{ background: card.grad }} aria-hidden="true" />
-              <span className="block text-[28px] leading-none font-bold tabular-nums mt-3">{card.value}</span>
-              <span className="block text-sm font-extrabold mt-1.5">{card.label}</span>
-              <span className="block text-xs font-semibold" style={{ color: FL.muted }}>{card.sub}</span>
-            </div>
-          ))}
-        </section>
-        <section id="kaio-week" aria-label="Records this week" className="fl-card mt-4 p-4 md:p-5" style={flCard}>
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-lg font-extrabold tracking-tight">This week</h2>
-            <span className="text-xs font-bold" style={{ color: FL.muted }}>temps + cleaning records</span>
-          </div>
-          <div className="flex items-end gap-2 sm:gap-3 mt-4 h-28" role="img"
-            aria-label={weekDays.map((d) => `${d.label} ${d.count}`).join(', ')}>
-            {weekDays.map((d, i) => (
-              <div key={i} className="flex-1 flex flex-col items-center justify-end gap-1.5 h-full min-w-0">
-                <span className="text-xs font-extrabold tabular-nums" style={{ color: d.isToday ? '#007aff' : FL.muted }}>{d.count || ''}</span>
-                <span className="w-full max-w-[44px] rounded-t-xl transition-all duration-500"
-                  style={{ height: `${Math.max(6, d.count / weekMax * 72)}px`,
-                    background: d.isToday ? '#007aff' : '#c7c7cc',
-                    opacity: d.isToday ? 1 : 0.55 }} />
-                <span className="text-xs font-extrabold" style={{ color: d.isToday ? '#007aff' : FL.muted }}>{d.label}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-
+        <div className="mock-head"><b>{format(now,'MMMM')}</b><span className="mock-complete">Red = failed</span></div>
+        <div className="mock-grid">
+          {Array.from({length:daysInMonth},(_,i)=>i+1).map(d=>(
+            <div key={d} className={`mock-day${d===now.getDate()&&c.overdue>0?' bad':''}${d===now.getDate()?' today':''}`}>{d}</div>))}
+        </div>
+        <button type="button" onClick={onGuided} className="ocean-cta mock-btn">
+          {guidedDue>0?`Begin Checks · ${guidedDue} due →`:'Begin Checks →'}</button>
         {/* ---- Direct delivery access (was buried in Records > Suppliers) ---- */}
         <button type="button" onClick={() => onOpen('suppliers')}
           className="fl-card mt-4 w-full min-h-[72px] p-4 flex items-center gap-3.5 text-left focus-visible:outline-2 focus-visible:outline-[#171717]"
