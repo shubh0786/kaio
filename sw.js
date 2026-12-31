@@ -1,4 +1,4 @@
-/* Kaio SW kill switch auditfix-20261231-27 — see vite.config.ts */
+/* Kaio SW kill switch auditfix2-20261231-28 — see vite.config.ts */
 self.addEventListener('install', () => { self.skipWaiting(); });
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
@@ -9,7 +9,7 @@ self.addEventListener('activate', (event) => {
     for (const client of clients) {
       const url = new URL(client.url);
       if (url.pathname.indexOf('/beta/') !== -1) continue;
-      url.searchParams.set('v', 'auditfix-20261231-27');
+      url.searchParams.set('v', 'auditfix2-20261231-28');
       client.navigate(url.href);
     }
   })());
