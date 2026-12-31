@@ -2,19 +2,36 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <!-- The redirect script below is allow-listed by sha256 hash.
+         If you edit it, recompute: the hash is over the exact bytes
+         between the script tags. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-y3ECoLkKWS11Daq2ZqgIv0S1Ae/a3gy9Kioayp25OHk='; base-uri 'none'; form-action 'none'" />
     <title>Kaio — food safety, sorted.</title>
     <script>
-      // GitHub Pages fallback: redirect any unknown path under /kaio/ back to the
-      // app shell. Hash routing handles the rest client-side (no deep-link 404s).
+      // GitHub Pages fallback: send unknown paths back to the app shell,
+      // preserving the route. Hash routing means /kaio/app/today becomes
+      // /kaio/#/app/today instead of being dropped. Beta testers stay in
+      // beta; a root deployment (custom domain) redirects to /.
       (function () {
         var l = window.location;
-        var parts = l.pathname.split('/');
-        // Keep beta testers in beta: /kaio/beta/<unknown> -> /kaio/beta/
-        var depth = parts[2] === 'beta' ? 3 : 2;
-        var base = parts.slice(0, depth).join('/') + '/';
-        l.replace(l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') + base + l.hash);
+        var base = '/';
+        if (l.pathname === '/kaio/beta' || l.pathname.indexOf('/kaio/beta/') === 0) {
+          base = '/kaio/beta/';
+        } else if (l.pathname === '/kaio' || l.pathname.indexOf('/kaio/') === 0) {
+          base = '/kaio/';
+        }
+        var rest = l.pathname.slice(base.length).replace(/^\/+/, '');
+        var hash = l.hash;
+        if (!hash && rest && rest !== 'index.html') {
+          hash = '#/' + rest;
+        }
+        l.replace(l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') + base + l.search + hash);
       })();
     </script>
   </head>
-  <body></body>
+  <body>
+    <noscript><p><a href="/kaio/">Open Kaio</a></p></noscript>
+  </body>
 </html>
